@@ -14,11 +14,37 @@ val localProperties = Properties().apply {
     }
 }
 
+val rootEnvProperties = Properties().apply {
+    listOf(
+        rootProject.file("../.env"),
+        rootProject.file("../.env.production"),
+        rootProject.file("../.env.local")
+    ).forEach { envFile ->
+        if (envFile.exists()) {
+            envFile.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && trimmed.contains("=")) {
+                        val parts = trimmed.split("=", limit = 2)
+                        val key = parts[0].trim()
+                        val value = parts[1].trim().removeSurrounding("\"").removeSurrounding("'")
+                        putIfAbsent(key, value)
+                    }
+                }
+            }
+        }
+    }
+}
+
 val mapsApiKey: String = (
     localProperties.getProperty("MAPS_API_KEY")
+        ?: rootEnvProperties.getProperty("GOOGLE_MAPS_API_KEY")
+        ?: rootEnvProperties.getProperty("VITE_GOOGLE_MAPS_API_KEY")
+        ?: rootEnvProperties.getProperty("MAPS_API_KEY")
         ?: System.getenv("MAPS_API_KEY")
+        ?: System.getenv("GOOGLE_MAPS_API_KEY")
         ?: ""
-).trim().replace("\"", "\\\"")
+).trim().removeSurrounding("\"").removeSurrounding("'")
 
 val routesProxyBaseUrl: String = (
     localProperties.getProperty("ROUTES_PROXY_BASE_URL")

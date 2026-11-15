@@ -3,8 +3,13 @@ import { APIProvider, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { apiClient } from '../services/apiClient';
 
 export const GMP_SOLUTION_CHANNEL = 'gmp_mcp_codeassist_v1_aistudio';
-export const DEFAULT_GOOGLE_MAP_ID =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_MAPS_MAP_ID) || 'DEMO_MAP_ID';
+export const DEFAULT_GOOGLE_MAP_ID = (() => {
+  const envId =
+    (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_GOOGLE_MAPS_MAP_ID as string | undefined)) ||
+    'DEMO_MAP_ID';
+  const cleanId = envId.trim().replace(/^["']|["']$/g, '');
+  return !cleanId || cleanId.startsWith('AIza') ? 'DEMO_MAP_ID' : cleanId;
+})();
 
 export const JALPAIGURI_CORE_CENTER = { lat: 26.5228, lng: 88.7245 };
 
@@ -14,10 +19,16 @@ let inflightKeyPromise: Promise<string> | null = null;
 export async function resolveGoogleMapsApiKey(): Promise<string> {
   if (cachedMapsApiKey) return cachedMapsApiKey;
 
-  const envKey =
-    typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_GOOGLE_MAPS_API_KEY as string | undefined) : undefined;
-  if (envKey && envKey.trim()) {
-    cachedMapsApiKey = envKey.trim();
+  const rawEnvKey =
+    typeof import.meta !== 'undefined'
+      ? (import.meta.env?.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ||
+        (import.meta.env?.GOOGLE_MAPS_API_KEY as string | undefined) ||
+        ((import.meta as any).env?.MAPS_API_KEY as string | undefined)
+      : undefined;
+
+  const envKey = rawEnvKey?.trim().replace(/^["']|["']$/g, '');
+  if (envKey) {
+    cachedMapsApiKey = envKey;
     return cachedMapsApiKey;
   }
 

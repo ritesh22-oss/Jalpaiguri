@@ -12,5 +12,7 @@ bun.lock
 **/.gradle/
 **/build/
 **/google-services.json
+**/local.properties
+local.properties
 **/FINAL_APK/
 *.hprof
