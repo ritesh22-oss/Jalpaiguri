@@ -16,7 +16,6 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.gms.maps.MapsApiSettings
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.libraries.places.api.Places
 import com.myjpg.app.BuildConfig
@@ -53,13 +52,11 @@ class NativeMapActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // Configure Google Maps SDK & Places SDK (New) usage attribution before rendering map
-        MapsApiSettings.addInternalUsageAttributionId(this, GMP_SOLUTION_CHANNEL)
+        // Configure Google Maps SDK & Places SDK (New) before rendering map
         val mapsKey = BuildConfig.MAPS_API_KEY
         if (mapsKey.isNotBlank() && !Places.isInitialized()) {
             Places.initializeWithNewPlacesApiEnabled(applicationContext, mapsKey)
         }
-        Places.addInternalUsageAttributionId(GMP_SOLUTION_CHANNEL)
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         hasLocationPermission = checkLocationPermission()

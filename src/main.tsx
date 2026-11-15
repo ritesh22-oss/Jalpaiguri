@@ -115,15 +115,34 @@ requestAnimationFrame(() => {
 // Register service worker for Progressive Web App (PWA) support
 // APK assets are already offline-capable. Do not install a PWA service worker in WebView: it
 // can retain a stale app shell across APK upgrades and mask the newly bundled UI.
-if ('serviceWorker' in navigator && !(window as any).AndroidGoogleAuth) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js')
-      .then((reg) => {
-        console.log('[Service Worker] Registered successfully with scope:', reg.scope);
-      })
-      .catch((err) => {
-        console.warn('[Service Worker] Registration failed:', err);
-      });
-  });
+if ('serviceWorker' in navigator) {
+  if ((window as any).AndroidGoogleAuth) {
+    try {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const reg of registrations) {
+          reg.unregister().catch(() => {});
+        }
+      }).catch(() => {});
+    } catch (_) {}
+    if ('caches' in window) {
+      try {
+        caches.keys().then((keys) => {
+          for (const key of keys) {
+            caches.delete(key).catch(() => {});
+          }
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  } else {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then((reg) => {
+          console.log('[Service Worker] Registered successfully with scope:', reg.scope);
+        })
+        .catch((err) => {
+          console.warn('[Service Worker] Registration failed:', err);
+        });
+    });
+  }
 }
 

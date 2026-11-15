@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(appSurfaceColor)
+            clearCache(true)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                 cacheMode = WebSettings.LOAD_NO_CACHE
-                userAgentString = "${settings.userAgentString} MYJPGNativeApp/1.0.9"
+                userAgentString = "${settings.userAgentString} MYJPGNativeApp/1.1.1"
             }
 
             addJavascriptInterface(AndroidGoogleAuthInterface(), "AndroidGoogleAuth")
@@ -107,12 +108,24 @@ class MainActivity : ComponentActivity() {
                     view: WebView?,
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
-                    return request?.url?.let(webViewAssetLoader::shouldInterceptRequest)
+                    val response = request?.url?.let(webViewAssetLoader::shouldInterceptRequest) ?: return null
+                    val headers = response.responseHeaders?.toMutableMap() ?: mutableMapOf()
+                    headers["Access-Control-Allow-Origin"] = "*"
+                    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS, HEAD"
+                    headers["Access-Control-Allow-Headers"] = "*"
+                    response.responseHeaders = headers
+                    return response
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun shouldInterceptRequest(view: WebView?, url: String?): WebResourceResponse? {
-                    return url?.let(Uri::parse)?.let(webViewAssetLoader::shouldInterceptRequest)
+                    val response = url?.let(Uri::parse)?.let(webViewAssetLoader::shouldInterceptRequest) ?: return null
+                    val headers = response.responseHeaders?.toMutableMap() ?: mutableMapOf()
+                    headers["Access-Control-Allow-Origin"] = "*"
+                    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS, HEAD"
+                    headers["Access-Control-Allow-Headers"] = "*"
+                    response.responseHeaders = headers
+                    return response
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -123,9 +136,9 @@ class MainActivity : ComponentActivity() {
 
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     super.onReceivedError(view, request, error)
-                    Log.e(TAG, "WebView error: ${error?.description}")
-                    if (request?.isForMainFrame == true) {
-                        loadHostedFallbackOrShowFailure()
+                    Log.e(TAG, "WebView error: ${error?.description} for ${request?.url}")
+                    if (request?.isForMainFrame == true && !webContentReady) {
+                        showStartupFailure()
                     }
                 }
             }
@@ -168,25 +181,17 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         applySystemBarInsets(root)
 
-        // Fallback for unexpected WebView or JS loading failure
+        // Release splash screen timeout if not marked ready
         root.postDelayed({
-            if (!webContentReady) loadHostedFallbackOrShowFailure()
-        }, 10_000)
-
-        // Initialize and load bundled web app in background while animation runs
-        try {
-            val files = assets.list("www")
-            if (files != null && files.contains("index.html")) {
-                Log.d(TAG, "Loading local web app through WebViewAssetLoader")
-                webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
-            } else {
-                Log.d(TAG, "Loading live web app URL $WEB_APP_URL")
-                webView.loadUrl(WEB_APP_URL)
+            if (!webContentReady) {
+                Log.w(TAG, "webContentReady not received after 8s; dismissing splash screen")
+                webContentReady = true
             }
-        } catch (e: Exception) {
-            Log.d(TAG, "Defaulting to live web app URL $WEB_APP_URL: ${e.message}")
-            webView.loadUrl(WEB_APP_URL)
-        }
+        }, 8_000)
+
+        // Always load bundled local web app through WebViewAssetLoader
+        Log.d(TAG, "Loading local web app through WebViewAssetLoader")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
 
     private fun configureSystemBars() {
@@ -256,21 +261,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun loadHostedFallbackOrShowFailure() {
-        if (webContentReady) return
-        if (hasTriedHostedFallback) {
-            showStartupFailure()
-            return
-        }
-
-        hasTriedHostedFallback = true
-        Log.w(TAG, "Bundled web app did not start; loading hosted fallback")
-        webView.loadUrl(WEB_APP_URL)
-        webView.postDelayed({
-            if (!webContentReady) showStartupFailure()
-        }, 10_000)
-    }
-
     private fun requestLocationPermissions() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             locationPermissionLauncher.launch(
@@ -294,10 +284,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun reportWebAppError(message: String?) {
-            Log.e(TAG, "Web application startup error: $message")
-            runOnUiThread {
-                loadHostedFallbackOrShowFailure()
-            }
+            Log.e(TAG, "Web application startup note: $message")
         }
 
         @JavascriptInterface
@@ -360,7 +347,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "1.1.0"
+        fun getAppVersion(): String = "1.1.1"
     }
 
     override fun onBackPressed() {

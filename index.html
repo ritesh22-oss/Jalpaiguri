@@ -17,7 +17,7 @@
           reportNativeStartupError(event.message || 'JavaScript startup error');
         });
         window.addEventListener('unhandledrejection', function(event) {
-          reportNativeStartupError(event.reason && event.reason.message ? event.reason.message : event.reason);
+          console.warn('[WebView] Unhandled promise rejection:', event.reason);
         });
 
         function makeFetchWritable(obj) {

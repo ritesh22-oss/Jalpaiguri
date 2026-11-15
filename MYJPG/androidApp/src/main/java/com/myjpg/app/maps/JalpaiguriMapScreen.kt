@@ -540,9 +540,7 @@ fun JalpaiguriMapScreen(
                     isLoadingAlongRoute = true
                     try {
                         val encodedPolyline = EncodedPolyline.newInstance(route.encodedPolyline)
-                        val alongParams = SearchAlongRouteParameters.builder()
-                            .setPolyline(encodedPolyline)
-                            .build()
+                        val alongParams = SearchAlongRouteParameters.newInstance(encodedPolyline)
                         val routingParams = RoutingParameters.builder()
                             .setOrigin(origin)
                             .build()
@@ -1203,6 +1201,7 @@ fun JalpaiguriMapScreen(
                                 TravelModeOption.DRIVE -> Icons.Default.DirectionsCar
                                 TravelModeOption.WALK -> Icons.AutoMirrored.Filled.DirectionsWalk
                                 TravelModeOption.BICYCLE -> Icons.AutoMirrored.Filled.DirectionsBike
+                                else -> Icons.Default.DirectionsCar
                             }
                             OutlinedButton(
                                 onClick = {

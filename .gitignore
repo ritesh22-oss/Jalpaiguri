@@ -9,7 +9,8 @@ coverage/
 bun.lock
 .vercel
 .gradle/
+**/.gradle/
 **/build/
-*.hprof
-*.hprof
+**/google-services.json
+**/FINAL_APK/
 *.hprof

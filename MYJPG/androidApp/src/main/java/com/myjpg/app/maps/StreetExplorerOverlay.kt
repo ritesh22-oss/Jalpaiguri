@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.google.android.gms.maps.MapsApiSettings
 import com.google.android.gms.maps.OnStreetViewPanoramaReadyCallback
 import com.google.android.gms.maps.StreetViewPanorama
 import com.google.android.gms.maps.StreetViewPanoramaView
@@ -65,7 +64,6 @@ fun StreetExplorerOverlay(
     var selectedStopIndex by remember { mutableStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
-        MapsApiSettings.addInternalUsageAttributionId(context, SOLUTION_CHANNEL)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> panoramaViewRef?.onResume()
@@ -79,7 +77,7 @@ fun StreetExplorerOverlay(
             lifecycleOwner.lifecycle.removeObserver(observer)
             try {
                 panoramaViewRef?.onDestroy()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {}
         }
     }
 
@@ -92,12 +90,11 @@ fun StreetExplorerOverlay(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                MapsApiSettings.addInternalUsageAttributionId(ctx, SOLUTION_CHANNEL)
                 StreetViewPanoramaView(ctx).apply {
                     onCreate(null)
                     panoramaViewRef = this
                     getStreetViewPanoramaAsync(object : OnStreetViewPanoramaReadyCallback {
-                        onStreetViewPanoramaReady(panorama: StreetViewPanorama) {
+                        override fun onStreetViewPanoramaReady(panorama: StreetViewPanorama) {
                             activePanorama = panorama
                             panorama.isUserNavigationEnabled = true
                             panorama.isPanningGesturesEnabled = true
