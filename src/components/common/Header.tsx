@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Search, Shield, Sparkles, Sun, Moon, Globe, Home } from 'lucide-react';
+import { ArrowLeft, Search, Shield, Sun, Moon, Globe, Home } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -26,7 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
   showLogo = false,
   rightAction
 }) => {
-  const { goBack, navigate, setIsAssistantOpen } = useNav();
+  const { goBack, navigate } = useNav();
   const { isDarkMode, toggleTheme } = useTheme();
   const { language, toggleLanguage, isBengali } = useLanguage();
   const { user } = useAuth();
@@ -91,15 +91,6 @@ export const Header: React.FC<HeaderProps> = ({
           aria-label="Toggle theme"
         >
           {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#55685F]" />}
-        </button>
-
-        {/* AI Assistant Quick Trigger */}
-        <button
-          onClick={() => setIsAssistantOpen(true)}
-          className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-900/30 text-[#007AFF] dark:text-[#38BDF8] flex items-center justify-center hover:bg-blue-100 dark:hover:bg-blue-800/40 active:scale-95 transition-all cursor-pointer"
-          title="Ask JPG AI Assistant"
-        >
-          <Sparkles className="w-4 h-4" />
         </button>
 
         {showSearch && (

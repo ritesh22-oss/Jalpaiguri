@@ -422,19 +422,6 @@ export interface Translations {
     workerBooking: string;
     bloodEmergency: string;
   };
-  chat: {
-    title: string;
-    aiAssistantName: string;
-    aiAssistantSubtitle: string;
-    welcomeMsg: string;
-    inputPlaceholder: string;
-    send: string;
-    suggestedTopics: string;
-    topicHospital: string;
-    topicWorker: string;
-    topicReport: string;
-    topicWeather: string;
-  };
   faq: {
     title: string;
     subtitle: string;

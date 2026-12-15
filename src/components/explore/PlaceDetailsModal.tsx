@@ -5,7 +5,6 @@ import {
   Star,
   ExternalLink,
   Navigation,
-  Sparkles,
   Phone,
   Clock,
   ShieldCheck,
@@ -24,13 +23,11 @@ import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
 interface PlaceDetailsModalProps {
   place: ExplorePlaceItem | null;
   onClose: () => void;
-  onAskAI: (place: ExplorePlaceItem) => void;
 }
 
 export const PlaceDetailsModal: React.FC<PlaceDetailsModalProps> = ({
   place,
-  onClose,
-  onAskAI
+  onClose
 }) => {
   const [resolvedImage, setResolvedImage] = useState<ResolvedPlaceImage | null>(null);
   const [loadingPhoto, setLoadingPhoto] = useState<boolean>(true);
@@ -382,17 +379,6 @@ export const PlaceDetailsModal: React.FC<PlaceDetailsModalProps> = ({
             <Compass className="w-4 h-4 text-[#007AFF] dark:text-blue-400" />
             <span>Directions</span>
           </a>
-
-          <button
-            onClick={() => {
-              onClose();
-              onAskAI(place);
-            }}
-            className="bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-800/40 py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Ask AI</span>
-          </button>
 
           <button
             onClick={() => setIsUploadModalOpen(true)}

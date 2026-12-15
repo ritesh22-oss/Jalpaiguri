@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Send,
-  Sparkles,
   ShieldCheck,
   Building2,
   FileText,
@@ -24,7 +23,6 @@ import { ReportMediaUploader } from '../report/ReportMediaUploader';
 import { ReportLocationSection, ReportLocationData } from '../report/ReportLocationSection';
 import { ReportDescriptionSection } from '../report/ReportDescriptionSection';
 import { ReportAdditionalDetails } from '../report/ReportAdditionalDetails';
-import { ReportAiAssistModal } from '../report/ReportAiAssistModal';
 import { ReportSuccessScreen } from '../report/ReportSuccessScreen';
 import { MyReportsList } from '../report/MyReportsList';
 import { ReportDetailsModal } from '../report/ReportDetailsModal';
@@ -66,10 +64,8 @@ export const ReportProblemView: React.FC = () => {
   const [landmark, setLandmark] = useState('');
   const [noticedWhen, setNoticedWhen] = useState('Just now');
   const [severity, setSeverity] = useState<CivicSeverity>('Medium');
-  const [isAiAssisted, setIsAiAssisted] = useState(false);
 
   // Modals and submission state
-  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedReport, setSubmittedReport] = useState<CivicReport | null>(null);
   const [selectedReportDetails, setSelectedReportDetails] = useState<CivicReport | null>(null);
@@ -122,7 +118,6 @@ export const ReportProblemView: React.FC = () => {
         landmark: landmark.trim() || undefined,
         noticedWhen,
         severity,
-        aiAssisted: isAiAssisted,
         userId: user?.id
       });
 
@@ -142,7 +137,6 @@ export const ReportProblemView: React.FC = () => {
     setLandmark('');
     setNoticedWhen('Just now');
     setSeverity('Medium');
-    setIsAiAssisted(false);
     setValidationError(null);
     setSubmittedReport(null);
   };
@@ -297,7 +291,7 @@ export const ReportProblemView: React.FC = () => {
               }}
             />
 
-            {/* 4. Description with AI Assist trigger */}
+            {/* 4. Description */}
             <ReportDescriptionSection
               description={description}
               onChangeDescription={(val) => {
@@ -305,8 +299,6 @@ export const ReportProblemView: React.FC = () => {
                 if (validationError) setValidationError(null);
               }}
               category={category}
-              isAiAssisted={isAiAssisted}
-              onOpenAiAssist={() => setIsAiModalOpen(true)}
             />
 
             {/* 5. Additional Optional Details (Landmark, when noticed, severity) */}
@@ -368,20 +360,6 @@ export const ReportProblemView: React.FC = () => {
           </form>
         )}
       </div>
-
-      {/* AI Enhancement Modal */}
-      <ReportAiAssistModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        originalDescription={description}
-        category={category}
-        location={locationData.formattedAddress}
-        onApplyEnhancement={(enhancedText, suggestedCat) => {
-          setDescription(enhancedText);
-          setIsAiAssisted(true);
-          if (suggestedCat) setCategory(suggestedCat);
-        }}
-      />
 
       {/* Detailed Report View Modal */}
       <ReportDetailsModal

@@ -10,7 +10,6 @@ import {
   ChevronRight,
   FileSpreadsheet,
   Wrench,
-  Sparkles,
   LayoutDashboard,
   LogIn,
   Phone,

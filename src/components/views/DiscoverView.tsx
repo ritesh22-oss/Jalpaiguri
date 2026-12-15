@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   Search,
-  Sparkles,
   Wrench,
   Stethoscope,
   Droplet,
@@ -32,7 +31,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const DiscoverView: React.FC = () => {
-  const { navigate, setIsAssistantOpen } = useNav();
+  const { navigate } = useNav();
   const { isDarkMode, toggleTheme } = useTheme();
   const { isBengali, toggleLanguage } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -241,14 +240,6 @@ export const DiscoverView: React.FC = () => {
                 )}
               </button>
 
-              {/* AI Assistant Button */}
-              <button
-                onClick={() => setIsAssistantOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#EFF6FF] dark:bg-[#172554] text-[#007AFF] dark:text-[#60A5FA] text-xs font-bold shadow-2xs cursor-pointer hover:scale-105 active:scale-95 transition-all duration-300"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>AI</span>
-              </button>
             </div>
           </div>
 

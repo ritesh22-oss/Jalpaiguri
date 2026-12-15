@@ -462,50 +462,52 @@ export const MerchantDashboardView: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#020617] pb-28 max-w-md mx-auto select-none transition-colors">
+    <div className="w-full min-h-full bg-[#FAF8F5] dark:bg-[#020617] pb-16 sm:pb-12 select-none transition-colors overflow-x-clip">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 dark:bg-[#020617]/95 backdrop-blur-md px-4 py-3 border-b border-[#E8E4DA]/60 dark:border-white/10 transition-colors flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={goBack}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-          </button>
-          <button
-            onClick={() => navigate('home')}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#007AFF] dark:text-blue-400 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
-            aria-label="Home"
-            title="Return to Dashboard"
-          >
-            <Home className="w-5 h-5 stroke-[2.5]" />
-          </button>
-          <div>
-            <h1 className="text-base font-black text-[#11241C] dark:text-white leading-tight flex items-center gap-1.5">
-              <span>{shop.name}</span>
-            </h1>
-            <p className="text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA]">
-              Merchant Control Hub • {shop.locality}
-            </p>
+      <header className="sticky top-0 z-30 w-full bg-[#FAF8F5] dark:bg-[#0B1224] border-b border-[#E8E4DA] dark:border-white/10 transition-colors">
+        <div className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <button
+              onClick={goBack}
+              className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+            </button>
+            <button
+              onClick={() => navigate('home')}
+              className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#007AFF] dark:text-blue-400 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
+              aria-label="Home"
+              title="Return to Dashboard"
+            >
+              <Home className="w-5 h-5 stroke-[2.5]" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm sm:text-base font-black text-[#11241C] dark:text-white leading-tight truncate">
+                {shop.name}
+              </h1>
+              <p className="text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA] truncate">
+                Merchant Control Hub • {shop.locality}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {/* Live Open/Closed Toggle */}
-        <button
-          onClick={handleToggleShopOpen}
-          className={`px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer ${
-            shop.isOpen
-              ? 'bg-blue-500 text-white'
-              : 'bg-rose-500 text-white'
-          }`}
-          title="Click to toggle store open/closed status"
-        >
-          <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-          <span>{shop.isOpen ? 'Store Open' : 'Store Closed'}</span>
-        </button>
+          {/* Live Open/Closed Toggle */}
+          <button
+            onClick={handleToggleShopOpen}
+            className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-black flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer shrink-0 ${
+              shop.isOpen
+                ? 'bg-blue-500 text-white'
+                : 'bg-rose-500 text-white'
+            }`}
+            title="Click to toggle store open/closed status"
+          >
+            <span className="w-2 h-2 rounded-full bg-white shrink-0"></span>
+            <span className="whitespace-nowrap">{shop.isOpen ? 'Store Open' : 'Store Closed'}</span>
+          </button>
+        </div>
       </header>
 
-      <div className="p-4 space-y-4">
+      <div className="w-full max-w-4xl mx-auto p-3.5 sm:p-6 space-y-4 min-w-0">
         {/* Premium Upgrade Banner */}
         <div className="bg-gradient-to-r from-gray-900 to-[#11241C] dark:from-[#1E293B] dark:to-[#0F172A] rounded-2xl p-4 shadow-md flex items-center justify-between border border-gray-700 dark:border-gray-800">
           <div className="space-y-1">
@@ -537,7 +539,7 @@ export const MerchantDashboardView: React.FC = () => {
         </div>
 
         {/* Quick Analytics Summary Strip */}
-        <div className="relative grid grid-cols-4 gap-2 text-center overflow-hidden rounded-2xl">
+        <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-2 text-center overflow-hidden rounded-2xl">
           {!isPremiumActive && (
             <div className="absolute inset-0 bg-white/80 dark:bg-[#1E293B]/80 backdrop-blur-[1.5px] z-10 flex items-center justify-center border border-[#E8E4DA] dark:border-white/10 rounded-2xl">
                <div className="text-center px-4">
@@ -576,18 +578,18 @@ export const MerchantDashboardView: React.FC = () => {
         </div>
 
         {/* AI Smart Import Hero Card */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-[#eff6ff] to-[#dbeafe] dark:from-[#132B22] dark:to-[#0C1E18] border border-blue-300/60 dark:border-blue-800/50 rounded-3xl p-4 shadow-xs flex items-center justify-between gap-3">
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#eff6ff] to-[#dbeafe] dark:from-[#132B22] dark:to-[#0C1E18] border border-blue-300/60 dark:border-blue-800/50 rounded-3xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           {!isPremiumActive && (
-            <div className="absolute inset-0 bg-blue-50/90 dark:bg-blue-950/40/90 backdrop-blur-[2px] z-10 flex items-center justify-center">
+            <div className="absolute inset-0 bg-blue-50/90 dark:bg-blue-950/90 backdrop-blur-[2px] z-10 flex items-center justify-center">
                <div className="text-center px-4">
                  <div className="bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 text-[10px] font-black px-2 py-0.5 rounded-md uppercase inline-block mb-1">Locked</div>
                  <p className="text-xs font-bold text-blue-900 dark:text-blue-100">AI product import is a premium feature.</p>
                </div>
             </div>
           )}
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-blue-700 dark:text-blue-300" />
+              <Sparkles className="w-4 h-4 text-blue-700 dark:text-blue-300 shrink-0" />
               <span className="text-[10px] font-black uppercase tracking-wider text-blue-800 dark:text-blue-300">
                 AI Powered Feature
               </span>
@@ -595,55 +597,55 @@ export const MerchantDashboardView: React.FC = () => {
             <h3 className="text-xs font-black text-[#11241C] dark:text-white">
               Smart Product Import
             </h3>
-            <p className="text-[11px] font-semibold text-[#44554E] dark:text-[#A2B3AA] max-w-[210px] leading-tight">
+            <p className="text-[11px] font-semibold text-[#44554E] dark:text-[#A2B3AA] max-w-md leading-tight">
               Paste your raw bill, price list or catalog. Gemini AI auto-extracts names, prices & categories.
             </p>
           </div>
 
           <button
             onClick={() => setShowAiImportModal(true)}
-            className="px-3 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 text-white text-xs font-black shadow-xs hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all shrink-0 cursor-pointer"
+            className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 text-white text-xs font-black shadow-xs hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all shrink-0 cursor-pointer"
           >
             Import with AI
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[#E8E4DA] dark:border-white/10 text-xs font-bold">
+        <div className="flex border-b border-[#E8E4DA] dark:border-white/10 text-[11px] sm:text-xs font-bold min-w-0">
           <button
             onClick={() => setActiveTab('products')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'products'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <Package className="w-4 h-4" />
-            <span>Products ({products.length})</span>
+            <Package className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="truncate">Products ({products.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('profile')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'profile'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <Store className="w-4 h-4" />
-            <span>Profile & Hours</span>
+            <Store className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="truncate">Profile & Hours</span>
           </button>
 
           <button
             onClick={() => setActiveTab('subscription')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'subscription'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <CreditCard className="w-4 h-4" />
-            <span>Pro Plan</span>
+            <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="truncate">Pro Plan</span>
           </button>
         </div>
 

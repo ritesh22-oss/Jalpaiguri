@@ -18,6 +18,8 @@
     min-height: 100%;
     margin: 0;
     padding: 0;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
   }
 
   body {
@@ -67,7 +69,11 @@ html[data-native-app="true"] {
    viewport, and fixed-element coordinate systems on Android WebView. */
 .app-content-scroll {
   overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-route {
+  overflow-x: clip;
 }
 
 .app-route > * {

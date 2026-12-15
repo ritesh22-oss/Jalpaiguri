@@ -94,76 +94,75 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
         )}
 
         {/* Primary Restriction Card */}
-        <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-6 shadow-sm space-y-6 text-center mt-4 transition-colors">
-          <div className="w-16 h-16 rounded-3xl bg-[#FEF3F2] dark:bg-red-950/60 border border-[#FEE4E2] dark:border-red-800/40 text-[#D92D20] dark:text-red-400 mx-auto flex items-center justify-center shadow-xs">
-            <MapPin className="w-8 h-8 text-[#D92D20] dark:text-red-400" />
+        <div className="bg-white dark:bg-[#0F172A] border border-[#E6EAF0] dark:border-white/10 rounded-[28px] p-6 sm:p-7 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] dark:shadow-none space-y-6 text-center transition-colors">
+          <div className="relative w-16 h-16 rounded-2xl bg-[#FEF3F2] dark:bg-red-950/60 border border-[#FEE4E2] dark:border-red-800/40 text-[#D92D20] dark:text-red-400 mx-auto flex items-center justify-center">
+            <MapPin className="w-7 h-7 text-[#D92D20] dark:text-red-400" />
           </div>
 
-          <div className="space-y-2">
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-[#FEF3F2] dark:bg-red-950/60 text-[#B42318] dark:text-red-400 border border-[#FECDCA] dark:border-red-800/40">
-              Service Area Restricted
-            </span>
-            <h2 className="text-xl font-extrabold text-[#11241C] dark:text-white tracking-tight pt-1">
+          <div className="space-y-2.5">
+            <p className="inline-flex items-center justify-center gap-1.5 text-xs font-bold tracking-wide text-[#B42318] dark:text-red-400">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Service Area Restricted</span>
+            </p>
+            <h2 className="text-[21px] sm:text-[23px] font-extrabold text-[#11241C] dark:text-white tracking-tight leading-snug text-balance">
               MYJPG is currently available only in the Jalpaiguri service area.
             </h2>
-            <p className="text-sm font-medium text-[#55685F] dark:text-[#A2B3AA] max-w-sm mx-auto leading-relaxed">
+            <p className="text-sm text-[#55685F] dark:text-[#A2B3AA] max-w-sm mx-auto leading-relaxed">
               MYJPG is a localized municipal platform built specifically for residents, workers, and civic services within Jalpaiguri.
             </p>
           </div>
 
           {/* Detected Location Box */}
-          <div className="bg-[#EBF5FF] dark:bg-[#0C1A2E] border border-[#CCE4FF] dark:border-blue-900/30 rounded-2xl p-4 text-left space-y-2 transition-colors">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#0052CC] dark:text-[#60A5FA]">
-              Your current location appears to be:
-            </p>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-base font-extrabold text-[#11241C] dark:text-white">
-                  {detectedCity}
-                </p>
-                <p className="text-xs font-semibold text-[#55685F] dark:text-[#A2B3AA]">
-                  {detectedState} {distanceText && `• ${distanceText}`}
-                </p>
-                {location?.lat && location?.lng && (
-                  <p className="text-[11px] font-mono text-[#0052CC] dark:text-[#60A5FA] mt-1">
-                    GPS: {location.lat.toFixed(4)}°N, {location.lng.toFixed(4)}°E (±{location.accuracy || 20}m)
-                  </p>
-                )}
+          <div className="bg-[#F5F9FF] dark:bg-[#0B172A] border border-[#DCEAFE] dark:border-blue-900/40 rounded-2xl p-4 text-left space-y-3 transition-colors">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#DCEAFE]/80 dark:border-blue-900/30">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0052CC] dark:text-[#60A5FA]">
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>Your current location</span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#D1E9FF] dark:bg-blue-900/30 text-[#0047AB] dark:text-[#60A5FA]">
-                Outside Coverage
+              <span className="text-xs font-bold text-[#B42318] dark:text-red-400 shrink-0">
+                Outside coverage
               </span>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-base sm:text-[17px] font-extrabold text-[#11241C] dark:text-white tracking-tight leading-tight">
+                {detectedCity}
+              </p>
+              <p className="text-xs font-medium text-[#475467] dark:text-[#A2B3AA] tabular-nums">
+                {detectedState}{distanceText ? ` · ${distanceText}` : ''}
+              </p>
             </div>
           </div>
 
-          <p className="text-xs font-semibold text-[#8C9B93] dark:text-[#A2B3AA]">
+          <p className="text-xs font-medium text-[#667085] dark:text-[#94A3B8]">
             We're not available in your current location yet.
           </p>
 
           {/* Action Buttons */}
-          <div className="space-y-3 pt-2">
+          <div className="space-y-2.5 pt-1">
             <button
               onClick={handleRefresh}
               disabled={isRefreshing || status === 'detecting'}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-98 transition-all disabled:opacity-70 cursor-pointer"
+              className="w-full min-h-[48px] py-3 px-5 rounded-2xl bg-[#007AFF] dark:bg-blue-600 hover:bg-[#0066D6] dark:hover:bg-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm shadow-blue-600/20 active:scale-[0.985] transition-all duration-150 disabled:opacity-65 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] focus-visible:ring-offset-2"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Checking Real GPS...' : 'Check My Location Again'}</span>
             </button>
 
             <button
               onClick={call112}
-              className="w-full py-3 px-4 rounded-2xl bg-[#FFF0F0] dark:bg-red-950/50 border border-[#FECDCA] dark:border-red-800/40 text-[#D92D20] dark:text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#FEE4E2] dark:hover:bg-red-900/50 transition-all cursor-pointer"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#FFF5F5] dark:bg-red-950/35 border border-[#FECACA] dark:border-red-800/40 text-[#B42318] dark:text-red-300 font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#FEE4E2]/80 dark:hover:bg-red-900/40 active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
             >
-              <Phone className="w-4 h-4 text-[#D92D20] dark:text-red-400" />
+              <Phone className="w-4 h-4 shrink-0 text-[#D92D20] dark:text-red-400" />
               <span>National Emergency 112 (Available Nationwide)</span>
             </button>
           </div>
 
           {errorMessage && (
-            <p className="text-xs font-semibold text-[#D92D20] dark:text-red-400 bg-[#FEF3F2] dark:bg-red-950/60 p-2.5 rounded-xl border border-transparent dark:border-red-800/40">
-              {errorMessage}
-            </p>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#B42318] dark:text-red-300 bg-[#FEF3F2] dark:bg-red-950/50 border border-[#FECDCA] dark:border-red-800/40 p-3 rounded-xl text-left">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
           )}
         </div>
 

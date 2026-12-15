@@ -43,56 +43,6 @@ export interface ApiKeysStatusResponse {
   timestamp: string;
 }
 
-export interface GeminiChatRequest {
-  message: string;
-  history?: Array<{ role: 'user' | 'model'; text: string }>;
-  role?: 'general' | 'emergency' | 'civic' | 'services' | 'tourism';
-  modelType?: 'complex' | 'general' | 'fast' | 'pro' | 'lite';
-  useMaps?: boolean;
-  userLocation?: { latitude: number; longitude: number };
-  language?: 'en' | 'bn';
-}
-
-export interface GroundingPlace {
-  title: string;
-  uri: string;
-  address?: string;
-  snippets?: string[];
-  category?: string;
-}
-
-export interface GeminiChatResponse {
-  reply: string;
-  groundingPlaces?: GroundingPlace[];
-  modelUsed?: string;
-  role?: string;
-}
-
-export interface MapsGroundingRequest {
-  query: string;
-  category?: string;
-  userLocation?: { latitude: number; longitude: number };
-}
-
-export interface MapsGroundingResponse {
-  query: string;
-  summary: string;
-  places: GroundingPlace[];
-}
-
-export interface EnhanceReportRequest {
-  description: string;
-  category?: string;
-  location?: string;
-}
-
-export interface EnhanceReportResponse {
-  enhancedDescription: string;
-  suggestedCategory: string;
-  missingInfo: string[];
-  isAiAssisted: boolean;
-}
-
 export interface PlacePhotoParams {
   placeId?: string;
   name?: string;
@@ -468,31 +418,6 @@ class ApiClient {
 
   public delete<T>(endpoint: string, options?: ApiRequestOptions): Promise<T> {
     return this.request<T>(endpoint, { ...options, method: 'DELETE' });
-  }
-
-  // ==========================================
-  // GEMINI AI AUTHORIZED METHODS
-  // ==========================================
-
-  /**
-   * Multi-turn chat with Gemini AI, role instructions, and Google Maps Grounding
-   */
-  public geminiChat(params: GeminiChatRequest): Promise<GeminiChatResponse> {
-    return this.post<GeminiChatResponse>('/api/gemini/chat', params, { skipAuth: true });
-  }
-
-  /**
-   * Dedicated Google Maps Grounded Place Search with Gemini
-   */
-  public geminiMapsGrounding(params: MapsGroundingRequest): Promise<MapsGroundingResponse> {
-    return this.post<MapsGroundingResponse>('/api/gemini/maps-grounding', params);
-  }
-
-  /**
-   * AI-assisted civic complaint enhancement and categorization
-   */
-  public enhanceCivicReport(params: EnhanceReportRequest): Promise<EnhanceReportResponse> {
-    return this.post<EnhanceReportResponse>('/api/reports/enhance-report', params);
   }
 
   // ==========================================

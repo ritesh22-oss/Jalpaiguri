@@ -49,7 +49,7 @@ import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ExpoDeviceShell } from './components/common/ExpoDeviceShell';
 
 // Views
-import { SplashScreen } from './components/views/SplashScreen';
+import { SplashScreen, resolvePostSplashView } from './components/views/SplashScreen';
 import { OnboardingView } from './components/views/OnboardingView';
 import { AuthView } from './components/views/AuthView';
 import { PhoneAuthView } from './components/views/PhoneAuthView';
@@ -79,7 +79,6 @@ import { CourierSectionView } from './components/courier/CourierView';
 import { EducationView } from './components/education/EducationView';
 import { LostFoundView } from './components/views/LostFoundView';
 import { ChatView } from './components/views/ChatView';
-import { GeminiChatView } from './components/views/GeminiChatView';
 import { MapsExplorerView } from './components/views/MapsExplorerView';
 import { ProfileView } from './components/views/ProfileView';
 import { OfferServicesView } from './components/views/OfferServicesView';
@@ -117,7 +116,6 @@ import { SmartShoppingSearchView } from './components/shops/SmartShoppingSearchV
 import { BottomNav } from './components/common/BottomNav';
 import { FiltersBottomSheet } from './components/common/FiltersBottomSheet';
 import { LocationSelectorModal } from './components/common/LocationSelectorModal';
-import { JPGAssistantModal } from './components/common/JPGAssistantModal';
 import { Toast } from './components/common/Toast';
 import { Loader2 } from 'lucide-react';
 import { JPGLogo } from './components/common/JPGLogo';
@@ -125,7 +123,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { OfflineView } from './components/common/OfflineView';
 import { BeautifulLoader } from './components/common/BeautifulLoader';
 import { AppTour } from './components/common/AppTour';
-import { isAuthorizedAdminEmail } from './types';
+import { isAuthorizedAdminEmail, ViewType } from './types';
 
 const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
@@ -256,6 +254,16 @@ const AppContent: React.FC = () => {
   }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus]);
   
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
+  const isSplashActive = currentView === 'splash';
+  const postSplashView = resolvePostSplashView({
+    isAuthenticated,
+    isOfficialAdmin,
+    isProfileComplete,
+    serviceAreaStatus
+  });
+  const activeMainView: ViewType = isSplashActive
+    ? (isLoading ? 'splash' : postSplashView)
+    : currentView;
 
   const hideBottomNavViews = [
     'splash',
@@ -271,12 +279,11 @@ const AppContent: React.FC = () => {
     'safety-sos',
     'sexual-violence-support',
     'chat',
-    'ai-chat',
     'admin-dashboard',
     'admin-notifications',
     'add-shop'
   ];
-  const showBottomNav = !hideBottomNavViews.includes(currentView);
+  const showBottomNav = !hideBottomNavViews.includes(activeMainView);
 
   const isExemptView =
     currentView === 'outside-area' ||
@@ -339,10 +346,10 @@ const AppContent: React.FC = () => {
     }
   }
 
-  const renderView = () => {
-    switch (currentView) {
+  const renderView = (viewToRender: ViewType) => {
+    switch (viewToRender) {
       case 'splash':
-        return <SplashScreen />;
+        return <div className="w-full min-h-full flex-1 bg-[#0A3B99]" />;
       case 'onboarding':
         return <OnboardingView />;
       case 'auth':
@@ -451,13 +458,11 @@ const AppContent: React.FC = () => {
         return <BanksAtmsView />;
       case 'lost-found':
         return <LostFoundView />;
-      case 'ai-chat':
-        return <GeminiChatView />;
       case 'maps-explorer':
         return <MapsExplorerView />;
       case 'chat':
       case 'messages':
-        return <GeminiChatView />;
+        return <ChatView />;
       case 'profile':
       case 'volunteer':
       case 'settings':
@@ -525,28 +530,36 @@ const AppContent: React.FC = () => {
       >
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentView}
-            initial={{ opacity: 0, y: 12, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.99 }}
-            transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className="app-route w-full h-full min-h-0 flex flex-col"
+            key={activeMainView}
+            initial={isSplashActive ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="app-route w-full min-h-full flex flex-col"
           >
-            {renderView()}
+            {renderView(activeMainView)}
           </motion.div>
         </AnimatePresence>
       </main>
 
       {showBottomNav && isOnline && <BottomNav />}
 
+      {/* Seamless Branded Splash Overlay on Fresh Launch */}
+      {isSplashActive && (
+        <SplashScreen
+          onComplete={(nextView) => {
+            replaceView(nextView);
+          }}
+        />
+      )}
+
       {/* Global Modals & Sheets */}
       {isOnline && (
         <>
           <LocationSelectorModal />
           <FiltersBottomSheet />
-          <JPGAssistantModal />
-          <AppTour />
-          {showWelcomePopup && user && (
+          {!isSplashActive && <AppTour />}
+          {!isSplashActive && showWelcomePopup && user && (
             <WelcomeNotificationPopup
               userName={user.name || 'Citizen'}
               onClose={() => setShowWelcomePopup(false)}

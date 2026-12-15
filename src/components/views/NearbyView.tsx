@@ -5,7 +5,6 @@ import {
   Map as MapIcon,
   Search,
   Filter,
-  Sparkles,
   ShieldCheck,
   Star,
   Phone,
@@ -36,7 +35,7 @@ import { calculateHaversineDistance, formatDistanceString } from '../../data/jal
 import { NearbyGoogleMapPanel } from '../nearby/NearbyGoogleMapPanel';
 
 export const NearbyView: React.FC = () => {
-  const { navigate, params, setIsAssistantOpen } = useNav();
+  const { navigate, params } = useNav();
   const { location, setIsLocationSelectorOpen, requestCurrentLocation } = useLocation();
   const { workers, doctors, hospitals, bloodDonors, jobs, rentals } = useApp();
 

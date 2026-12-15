@@ -448,80 +448,81 @@ export const AddShopWizardView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#020617] pb-28 max-w-md mx-auto select-none transition-colors relative">
+    <div className="w-full min-h-full bg-[#FAF8F5] dark:bg-[#020617] pb-16 sm:pb-12 select-none transition-colors relative overflow-x-clip">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 dark:bg-[#020617]/95 backdrop-blur-md px-4 py-3 border-b border-[#E8E4DA]/60 dark:border-white/10 transition-colors">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={goBack}
-              className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-            >
-              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-            </button>
-            <button
-              onClick={() => navigate('home')}
-              className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#007AFF] dark:text-blue-400 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
-              aria-label="Home"
-              title="Return to Dashboard"
-            >
-              <Home className="w-5 h-5 stroke-[2.5]" />
-            </button>
-            <div>
-              <h1 className="text-base font-black text-[#11241C] dark:text-white leading-tight">
-                {language === 'bn' ? 'দোকান নিবন্ধন' : 'Register Your Shop'}
-              </h1>
-              <p className="text-[10px] font-bold text-[#55685F] dark:text-[#A2B3AA]">
-                {language === 'bn'
-                  ? 'এখনই নিবন্ধন করুন, বাকি তথ্য পরে যুক্ত করুন'
-                  : 'Register now. Complete the rest later.'}
-              </p>
+      <header className="sticky top-0 z-30 w-full bg-[#FAF8F5] dark:bg-[#0B1224] border-b border-[#E8E4DA] dark:border-white/10 transition-colors">
+        <div className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-2.5">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <button
+                onClick={goBack}
+                className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+              </button>
+              <button
+                onClick={() => navigate('home')}
+                className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#007AFF] dark:text-blue-400 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
+                aria-label="Home"
+                title="Return to Dashboard"
+              >
+                <Home className="w-5 h-5 stroke-[2.5]" />
+              </button>
+              <div className="min-w-0 flex-1">
+                <h1 className="text-sm sm:text-base font-black text-[#11241C] dark:text-white leading-tight truncate">
+                  {language === 'bn' ? 'দোকান নিবন্ধন' : 'Register Your Shop'}
+                </h1>
+                <p className="text-[10px] font-bold text-[#55685F] dark:text-[#A2B3AA] truncate">
+                  {language === 'bn'
+                    ? 'এখনই নিবন্ধন করুন, বাকি তথ্য পরে যুক্ত করুন'
+                    : 'Register now. Complete the rest later.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={handleSaveDraft}
+                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#55685F] dark:text-[#A2B3AA] hover:text-[#11241C] dark:hover:text-white flex items-center gap-1 shadow-2xs active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shrink-0"
+                title="Save draft to complete later"
+              >
+                <Save className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>{language === 'bn' ? 'ড্রাফট' : 'Save'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handleSaveDraft}
-              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#55685F] dark:text-[#A2B3AA] hover:text-[#11241C] dark:hover:text-white flex items-center gap-1 shadow-2xs active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-              title="Save draft to complete later"
-            >
-              <Save className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{language === 'bn' ? 'ড্রাফট' : 'Save'}</span>
-            </button>
-          </div>
-        </div>
+          {/* Step Progression Bar & Profile Completeness */}
+          <div className="mt-2.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1 flex-1 min-w-0">
+              {Array.from({ length: totalSteps }).map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    if (i + 1 <= step || areEssentialsFilled) {
+                      setStep(i + 1);
+                    }
+                  }}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    i + 1 === step
+                      ? 'w-6 bg-[#007AFF] dark:bg-blue-500'
+                      : i + 1 < step
+                      ? 'w-3 bg-blue-700/60 dark:bg-blue-600/60'
+                      : 'w-2 bg-gray-200 dark:bg-white/10'
+                  }`}
+                  title={`Step ${i + 1}`}
+                />
+              ))}
+            </div>
 
-        {/* Step Progression Bar & Profile Completeness */}
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 flex-1">
-            {Array.from({ length: totalSteps }).map((_, i) => (
-              <button
-                key={i}
-                onClick={() => {
-                  // Only allow jumping back or to reachable step
-                  if (i + 1 <= step || areEssentialsFilled) {
-                    setStep(i + 1);
-                  }
-                }}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  i + 1 === step
-                    ? 'w-6 bg-[#007AFF] dark:bg-blue-500'
-                    : i + 1 < step
-                    ? 'w-3 bg-blue-700/60 dark:bg-blue-600/60'
-                    : 'w-2 bg-gray-200 dark:bg-white/10'
-                }`}
-                title={`Step ${i + 1}`}
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1 text-[10px] font-black text-[#007AFF] dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50 dark:border-blue-800/40">
-            <span>{language === 'bn' ? 'প্রোফাইল' : 'Profile'}: {completeness}%</span>
+            <div className="flex items-center gap-1 text-[10px] font-black text-[#007AFF] dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50 dark:border-blue-800/40 shrink-0">
+              <span>{language === 'bn' ? 'প্রোফাইল' : 'Profile'}: {completeness}%</span>
+            </div>
           </div>
         </div>
       </header>
 
-      <div className="p-4 space-y-4">
+      <div className="w-full max-w-4xl mx-auto p-3.5 sm:p-6 space-y-4 min-w-0">
         {/* Draft Notice Toast */}
         {draftSavedToast && (
           <div className="p-2.5 bg-blue-700 text-white rounded-2xl flex items-center justify-center gap-2 text-xs font-bold shadow-md animate-fade-in">
@@ -1103,9 +1104,10 @@ export const AddShopWizardView: React.FC = () => {
                       onClick={() => {
                         if (!newPhotoUrlInput.trim()) return;
                         if (!newPhotoUrlInput.startsWith('http')) {
-                          alert(language === 'bn' ? 'দয়া করে একটি সঠিক ছবির লিঙ্ক প্রদান করুন' : 'Please provide a valid HTTP/HTTPS image URL');
+                          setErrorMessage(language === 'bn' ? 'দয়া করে একটি সঠিক ছবির লিঙ্ক প্রদান করুন' : 'Please provide a valid HTTP/HTTPS image URL');
                           return;
                         }
+                        setErrorMessage('');
                         setShopPhotos(prev => [...prev, newPhotoUrlInput.trim()]);
                         setNewPhotoUrlInput('');
                       }}

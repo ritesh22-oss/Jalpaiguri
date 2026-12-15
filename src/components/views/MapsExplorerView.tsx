@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Search,
   MapPin,
-  Sparkles,
   ShieldCheck,
   HeartPulse,
   Compass,
@@ -106,11 +105,6 @@ export const MapsExplorerView: React.FC = () => {
     });
   }, [verifiedJalpaiguriPlaces, selectedCategory, searchQuery]);
 
-  // Handle Ask AI navigation
-  const handleAskAI = (place: ExplorePlaceItem) => {
-    navigate('ai-chat');
-  };
-
   return (
     <div className="w-full min-h-screen bg-[#FAF8F5] dark:bg-[#020617] text-[#11241C] dark:text-white pb-24 transition-colors duration-200">
       {/* 1. Header with Jalpaiguri Identity, Theme Toggle & Navigation */}
@@ -152,14 +146,6 @@ export const MapsExplorerView: React.FC = () => {
               )}
             </button>
 
-            {/* Ask AI button */}
-            <button
-              onClick={() => navigate('ai-chat')}
-              className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-900/30 text-[#007AFF] dark:text-[#93C5FD] flex items-center justify-center hover:bg-blue-100 dark:hover:bg-blue-800/40 active:scale-95 transition-all cursor-pointer"
-              title="Chat with JPG AI"
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
@@ -288,7 +274,6 @@ export const MapsExplorerView: React.FC = () => {
                     key={place.id}
                     place={place}
                     onSelect={(p) => setSelectedPlaceForModal(p)}
-                    onAskAI={handleAskAI}
                   />
                 ))}
               </div>
@@ -332,7 +317,6 @@ export const MapsExplorerView: React.FC = () => {
         <PlaceDetailsModal
           place={selectedPlaceForModal}
           onClose={() => setSelectedPlaceForModal(null)}
-          onAskAI={handleAskAI}
         />
       )}
     </div>

@@ -4,7 +4,6 @@ import {
   Star,
   ExternalLink,
   Navigation,
-  Sparkles,
   Copy,
   Check,
   ShieldCheck,
@@ -19,13 +18,11 @@ import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
 interface ExplorePlaceCardProps {
   place: ExplorePlaceItem;
   onSelect: (place: ExplorePlaceItem) => void;
-  onAskAI: (place: ExplorePlaceItem) => void;
 }
 
 export const ExplorePlaceCard: React.FC<ExplorePlaceCardProps> = ({
   place,
-  onSelect,
-  onAskAI
+  onSelect
 }) => {
   const [resolvedImage, setResolvedImage] = useState<ResolvedPlaceImage | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -172,19 +169,6 @@ export const ExplorePlaceCard: React.FC<ExplorePlaceCardProps> = ({
             <span>Open in Maps</span>
             <ExternalLink className="w-3 h-3 ml-auto opacity-75" />
           </a>
-
-          {/* Details / Ask AI */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAskAI(place);
-            }}
-            className="bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/40 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
-            title="Ask JPG AI about this place"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Ask AI</span>
-          </button>
 
           {/* Upload Place Photo Button */}
           <button

@@ -153,40 +153,45 @@ export const ShopDetailView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#020617] pb-28 max-w-md mx-auto select-none transition-colors">
+    <div className="w-full min-h-full bg-[#FAF8F5] dark:bg-[#020617] pb-16 sm:pb-12 select-none transition-colors overflow-x-clip">
       {/* Top Floating Action Bar */}
-      <div className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#020617]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between border-b border-[#E8E4DA]/60 dark:border-white/10">
-        <button
-          onClick={goBack}
-          className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-        >
-          <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-        </button>
-
-        <span className="font-extrabold text-sm text-[#11241C] dark:text-white truncate max-w-[200px]">
-          {shop.name}
-        </span>
-
-        <div className="flex items-center gap-1.5">
+      <div className="sticky top-0 z-30 w-full bg-[#FAF8F5] dark:bg-[#0B1224] border-b border-[#E8E4DA] dark:border-white/10">
+        <div className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2 min-w-0">
           <button
-            onClick={handleShare}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-            title="Share"
+            onClick={goBack}
+            className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
           >
-            <Share2 className="w-4 h-4" />
+            <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
           </button>
+
+          <span className="font-extrabold text-sm text-[#11241C] dark:text-white truncate min-w-0 flex-1 text-center">
+            {shop.name}
+          </span>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={handleShare}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
+              title="Share"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
       {toastMessage && (
-        <div className="mx-4 mt-2 bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl shadow-md text-center flex items-center justify-center gap-2 animate-fade-in">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>{toastMessage}</span>
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 mt-2">
+          <div className="bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl shadow-md text-center flex items-center justify-center gap-2 animate-fade-in">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
         </div>
       )}
 
       {/* Hero Banner Image */}
-      <div className="relative h-52 w-full bg-gray-200 dark:bg-gray-800">
+      <div className="w-full max-w-4xl mx-auto sm:px-6 sm:pt-4">
+      <div className="relative h-52 sm:h-64 w-full bg-gray-200 dark:bg-gray-800 sm:rounded-3xl overflow-hidden">
         <img
           src={shop.photoUrl || 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=800&auto=format&fit=crop&q=80'}
           alt={shop.name}
@@ -225,8 +230,9 @@ export const ShopDetailView: React.FC = () => {
           )}
         </div>
       </div>
+      </div>
 
-      <div className="p-4 space-y-4">
+      <div className="w-full max-w-4xl mx-auto p-3.5 sm:p-6 space-y-4 min-w-0">
         {/* Core Metadata Card */}
         <div className="bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-3">
           {/* Category & Rating */}
@@ -333,43 +339,43 @@ export const ShopDetailView: React.FC = () => {
         </div>
 
         {/* Tab Navigation: Products, Info, Reviews */}
-        <div className="flex border-b border-[#E8E4DA] dark:border-white/10 text-xs font-bold">
+        <div className="flex border-b border-[#E8E4DA] dark:border-white/10 text-[11px] sm:text-xs font-bold min-w-0">
           <button
             onClick={() => setActiveTab('catalog')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'catalog'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <ShoppingBag className="w-4 h-4" />
-            <span>{language === 'bn' ? 'পণ্য তালিকা' : 'Product Catalog'}</span>
-            <span className="text-[10px] bg-gray-200 dark:bg-gray-800 px-1.5 py-0.2 rounded-full">
+            <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="truncate">{language === 'bn' ? 'পণ্য তালিকা' : 'Products'}</span>
+            <span className="text-[10px] bg-gray-200 dark:bg-gray-800 px-1.5 py-0.2 rounded-full shrink-0">
               {products.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('info')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'info'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <span>{language === 'bn' ? 'দোকানের বিবরণ' : 'About & Delivery'}</span>
+            <span className="truncate">{language === 'bn' ? 'দোকানের বিবরণ' : 'About & Delivery'}</span>
           </button>
 
           <button
             onClick={() => setActiveTab('reviews')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 min-w-0 py-2.5 px-1 text-center transition-all cursor-pointer flex items-center justify-center gap-1 border-b-2 ${
               activeTab === 'reviews'
                 ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
                 : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
             }`}
           >
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span>{language === 'bn' ? 'মতামত' : 'Reviews'}</span>
+            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+            <span className="truncate">{language === 'bn' ? 'মতামত' : 'Reviews'}</span>
           </button>
         </div>
 
@@ -419,7 +425,7 @@ export const ShopDetailView: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 md:grid-cols-3 gap-2.5">
                 {filteredProducts.map((product) => (
                   <div
                     key={product.id}
@@ -688,8 +694,10 @@ export const ShopDetailView: React.FC = () => {
             <button
               onClick={() => {
                 const upi = shop.upiId || `${shop.phone.replace(/\D/g, '').slice(-10)}@okaxis`;
-                navigator.clipboard.writeText(upi);
-                alert('UPI ID copied to clipboard!');
+                navigator.clipboard?.writeText(upi);
+                setShowUpiModal(false);
+                setToastMessage(language === 'bn' ? 'UPI আইডি কপি করা হয়েছে!' : 'UPI ID copied to clipboard!');
+                setTimeout(() => setToastMessage(null), 3000);
               }}
               className="w-full py-2.5 rounded-xl bg-[#007AFF] text-white text-xs font-bold hover:bg-blue-700 transition-colors cursor-pointer"
             >

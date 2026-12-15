@@ -4,7 +4,6 @@ import {
   Bell, 
   Trash2, 
   CheckCheck, 
-  Sparkles, 
   ShoppingBag, 
   Droplet, 
   AlertTriangle, 

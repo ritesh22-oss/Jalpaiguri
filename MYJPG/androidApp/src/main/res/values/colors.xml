@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="myjpg_splash_background">#A9D0FF</color>
+    <color name="myjpg_splash_background">#0A46B8</color>
     <color name="myjpg_launcher_background">#FFFFFF</color>
     <color name="myjpg_window_background">#FAF8F5</color>
     

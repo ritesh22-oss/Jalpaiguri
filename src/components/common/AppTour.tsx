@@ -4,7 +4,6 @@ import {
   ChevronRight, 
   ChevronLeft, 
   X, 
-  Sparkles, 
   Home, 
   Search, 
   MapPin, 
@@ -64,22 +63,10 @@ const TOUR_STEPS: TourStep[] = [
     categoryBn: 'অনুসন্ধান',
     titleEn: 'Instant Search',
     titleBn: 'দ্রুত অনুসন্ধান',
-    descEn: 'Search or speak to find doctors, electricians, shops, bus timings, and helplines.',
-    descBn: 'ডাক্তার, কারিগর, দোকান বা হেল্পলাইন লিখে বা মুখে বলে সহজেই খুঁজুন।',
+    descEn: 'Search to find doctors, electricians, shops, bus timings, and helplines.',
+    descBn: 'ডাক্তার, কারিগর, দোকান বা হেল্পলাইন সহজেই খুঁজুন।',
     icon: <Search className="w-3.5 h-3.5" />,
     accentColor: '#2563EB'
-  },
-  {
-    id: 'ai-assistant',
-    targetId: 'home-ai-assistant-box',
-    categoryEn: 'AI AGENT',
-    categoryBn: 'এআই সহকারী',
-    titleEn: 'AI City Assistant',
-    titleBn: 'এআই নাগরিক সহকারী',
-    descEn: 'Ask civic questions 24/7 in English or Bengali for instant local guidance.',
-    descBn: 'যেকোনো নাগরিক তথ্যের জন্য বাংলা বা ইংরেজিতে প্রশ্ন করে উত্তর জানুন।',
-    icon: <Sparkles className="w-3.5 h-3.5" />,
-    accentColor: '#7C3AED'
   },
   {
     id: 'city-services',

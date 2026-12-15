@@ -2,9 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Bus, Package, GraduationCap,
   Coffee, Search,
-  Mic, Send,
   MapPin,
-  Sparkles,
   AlertTriangle,
   Wrench,
   Stethoscope,
@@ -40,13 +38,13 @@ import { NotificationBell } from '../common/NotificationBell';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LiveJalpaiguriMap } from '../common/LiveJalpaiguriMap';
-import { HomeSearchAssistant } from '../common/HomeSearchAssistant';
+import { HomeMapSearchBar } from '../common/HomeMapSearchBar';
 import { UNIFIED_NEARBY_DIRECTORY } from '../../data/nearbyServicesDirectory';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 import { NearbyCategoryType } from '../../types';
 
 export const HomeView: React.FC = () => {
-  const { navigate, setIsAssistantOpen } = useNav();
+  const { navigate } = useNav();
   const { user, firebaseUser } = useAuth();
   const { workers, doctors, localAlerts, civicReports, isRealtimeConnected, refreshData } = useApp();
   const { location, status, setIsLocationSelectorOpen, requestCurrentLocation } = useLocation();
@@ -230,56 +228,13 @@ export const HomeView: React.FC = () => {
               id="home-search-bar"
               className="w-full bg-white dark:bg-[#1A2634] border border-gray-200 dark:border-white/10 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xs cursor-pointer hover:border-[#007AFF] dark:hover:border-blue-500 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 ease-out"
             >
-              <Search className="w-4 h-4 text-gray-400 dark:text-gray-500" />
-              <span className="text-xs font-medium text-gray-600 dark:text-gray-300 flex-1">
+              <Search className="w-4 h-4 text-gray-400 dark:text-gray-500 shrink-0" />
+              <span className="text-xs font-medium text-gray-600 dark:text-gray-300 flex-1 truncate">
                 {placeholders[placeholderIndex]}
               </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsAssistantOpen(true);
-                }}
-                className="text-gray-400 dark:text-gray-500 hover:text-[#007AFF]"
-              >
-                <Mic className="w-4 h-4" />
-              </button>
+              <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 shrink-0" />
             </div>
           </div>
-        {/* JPG AI Assistant Compact Search/Chat Input Box */}
-        <div
-          id="home-ai-assistant-box"
-          onClick={() => setIsAssistantOpen(true)}
-          role="button"
-          tabIndex={0}
-          aria-label="Open JPG AI Assistant"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setIsAssistantOpen(true);
-            }
-          }}
-          className="w-full bg-gradient-to-r from-blue-50/90 via-white to-blue-50/60 dark:from-[#0B1224] dark:via-[#0F172A] dark:to-[#0B1224] border border-blue-200/80 dark:border-blue-800/60 rounded-2xl p-3 sm:p-3.5 shadow-xs hover:border-[#007AFF] dark:hover:border-blue-500 hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 ease-out cursor-pointer flex items-center justify-between gap-3 group"
-        >
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#007AFF] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-              <Sparkles className="w-4 h-4 animate-pulse" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-blue-400 bg-blue-100/80 dark:bg-blue-900/50 px-2 py-0.2 rounded-full">
-                  {isBengali ? 'জেপিজি এআই' : 'JPG AI'}
-                </span>
-              </div>
-              <p className="text-xs font-semibold text-gray-700 dark:text-gray-200 truncate mt-0.5">
-                {isBengali ? 'জলপাইগুড়ি নিয়ে যেকোনো প্রশ্ন করুন...' : 'Ask anything about Jalpaiguri...'}
-              </p>
-            </div>
-          </div>
-          <div className="w-8 h-8 rounded-xl bg-blue-100/70 dark:bg-blue-900/60 text-[#007AFF] dark:text-blue-300 flex items-center justify-center shrink-0 group-hover:bg-[#007AFF] group-hover:text-white transition-colors">
-            <Send className="w-3.5 h-3.5" />
-          </div>
-        </div>
 
         {/* JALPAIGURI LOCAL MARKETPLACE & SHOPS COMPACT SHOWCASE CARD */}
         <div id="home-marketplace-card" className="bg-white dark:bg-[#0B1224] border border-blue-100 dark:border-blue-900/50 rounded-2xl p-3.5 shadow-2xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md hover:scale-[1.01] transition-all duration-300 ease-out space-y-2.5">
@@ -487,8 +442,7 @@ export const HomeView: React.FC = () => {
             </button>
           </div>
 
-          <HomeSearchAssistant onSearch={(query) => {
-              console.log('Map query submitted:', query);
+          <HomeMapSearchBar onSearch={(query) => {
               setMapSearchQuery(query);
           }} />
           <LiveJalpaiguriMap height={200} showDetails={true} searchQuery={mapSearchQuery} />

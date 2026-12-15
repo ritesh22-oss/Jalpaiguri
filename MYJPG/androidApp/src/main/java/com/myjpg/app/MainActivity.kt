@@ -70,6 +70,14 @@ class MainActivity : ComponentActivity() {
         // Loading the HTML document alone is not enough: its module bundle can still be loading.
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { !webContentReady }
+        splashScreen.setOnExitAnimationListener { splashViewProvider ->
+            splashViewProvider.view
+                .animate()
+                .alpha(0f)
+                .setDuration(220L)
+                .withEndAction { splashViewProvider.remove() }
+                .start()
+        }
 
         super.onCreate(savedInstanceState)
         configureSystemBars()

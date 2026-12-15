@@ -1,13 +1,11 @@
 import React from 'react';
-import { FileText, AlertCircle, Sparkles } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { CivicCategory } from '../../types';
 
 interface ReportDescriptionSectionProps {
   description: string;
   onChangeDescription: (desc: string) => void;
   category: CivicCategory;
-  onOpenAiAssist: () => void;
-  isAiAssisted?: boolean;
 }
 
 const CATEGORY_PROMPTS: Partial<Record<CivicCategory, string[]>> = {
@@ -56,9 +54,7 @@ const CATEGORY_PROMPTS: Partial<Record<CivicCategory, string[]>> = {
 export const ReportDescriptionSection: React.FC<ReportDescriptionSectionProps> = ({
   description,
   onChangeDescription,
-  category,
-  onOpenAiAssist,
-  isAiAssisted = false
+  category
 }) => {
   const charCount = description.trim().length;
   const minChars = 15;
@@ -78,11 +74,6 @@ export const ReportDescriptionSection: React.FC<ReportDescriptionSectionProps> =
           Issue Description <span className="text-rose-500">*</span>
         </label>
         <div className="flex items-center gap-2">
-          {isAiAssisted && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 text-[10px] font-bold border border-blue-300 dark:border-blue-800">
-              <Sparkles className="w-3 h-3" /> AI-Assisted
-            </span>
-          )}
           <span
             className={`text-[11px] font-mono font-bold ${
               charCount < minChars
@@ -120,22 +111,11 @@ export const ReportDescriptionSection: React.FC<ReportDescriptionSectionProps> =
           </div>
         )}
 
-        {/* Helper & AI Assist bar */}
-        <div className="pt-2 border-t border-[#F2EFE8] dark:border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        {/* Helper note */}
+        <div className="pt-2 border-t border-[#F2EFE8] dark:border-white/5">
           <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">
             Tell us what happened, where it happened, and any details that help resolve it.
           </p>
-
-          <button
-            type="button"
-            id="btn-trigger-ai-assist"
-            onClick={onOpenAiAssist}
-            disabled={charCount < 5}
-            className="self-end sm:self-auto px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800/40 text-[#007AFF] dark:text-blue-300 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Enhance with JPG AI</span>
-          </button>
         </div>
 
         {/* Quick Suggestion Chips */}

@@ -63,7 +63,6 @@ export type ViewType =
   | 'settings'
   | 'admin-dashboard'
   | 'admin-notifications'
-  | 'ai-chat'
   | 'maps-explorer'
   | 'safety-sos'
   | 'sexual-violence-support'

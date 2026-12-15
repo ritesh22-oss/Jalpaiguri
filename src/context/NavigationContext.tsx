@@ -50,6 +50,17 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
       params: section ? { section: decodeURIComponent(section) } : {}
     };
   }
+  const removedAssistantRoutes = new Set([
+    'ai-chat',
+    'gemini-chat',
+    'assistant',
+    'ai-assistant',
+    'jpg-assistant',
+    'jpg-ai'
+  ]);
+  if (removedAssistantRoutes.has(head)) {
+    return { view: 'home' };
+  }
   const view = pathMapping[head] || (head as ViewType);
   return { view: view || 'home' };
 };
@@ -87,8 +98,6 @@ interface NavigationContextType {
   setIsFilterOpen: (open: boolean) => void;
   isEmergencyModalOpen: boolean;
   setIsEmergencyModalOpen: (open: boolean) => void;
-  isAssistantOpen: boolean;
-  setIsAssistantOpen: (open: boolean) => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 }
@@ -116,7 +125,6 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const currentItem = history[history.length - 1] || { view: 'home' };
@@ -203,8 +211,6 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setIsFilterOpen,
         isEmergencyModalOpen,
         setIsEmergencyModalOpen,
-        isAssistantOpen,
-        setIsAssistantOpen,
         searchQuery,
         setSearchQuery
       }}

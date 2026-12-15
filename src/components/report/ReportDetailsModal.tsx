@@ -236,11 +236,6 @@ export const ReportDetailsModal: React.FC<ReportDetailsModalProps> = ({
             <p className="text-xs text-[#11241C] dark:text-white leading-relaxed font-medium">
               "{report.description}"
             </p>
-            {report.aiAssisted && (
-              <span className="inline-block mt-1 text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                ✨ Enhanced with JPG AI
-              </span>
-            )}
           </div>
 
           {/* Location & Details Card */}

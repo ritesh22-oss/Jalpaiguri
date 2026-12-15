@@ -422,19 +422,6 @@ export const en: Translations = {
     workerBooking: 'Worker Booking Update',
     bloodEmergency: 'Blood Donation Urgent Alert'
   },
-  chat: {
-    title: 'Civic AI Assistant',
-    aiAssistantName: 'JPG Civic AI',
-    aiAssistantSubtitle: 'Ask anything about Jalpaiguri municipal services, directions & emergency help',
-    welcomeMsg: 'Hello! I am JPG AI, your civic assistant. How can I help you in Jalpaiguri today?',
-    inputPlaceholder: 'Ask about workers, Sadar Hospital, wards, reporting...',
-    send: 'Send',
-    suggestedTopics: 'Suggested Queries',
-    topicHospital: 'Where is Sadar Hospital Blood Bank?',
-    topicWorker: 'How to find a licensed electrician?',
-    topicReport: 'How do I report a pothole?',
-    topicWeather: 'Is there waterlogging near Dinbazar?'
-  },
   faq: {
     title: 'Frequently Asked Questions',
     subtitle: 'Quick answers about MYJPG civic services',
