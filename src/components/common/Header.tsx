@@ -6,6 +6,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { JPGLogo } from './JPGLogo';
 import { NotificationBell } from './NotificationBell';
+import { NovuNotificationInbox } from './NovuNotificationInbox';
 import { PWAInstallButton } from './PWAInstallButton';
 
 
@@ -103,8 +104,8 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        {/* Notifications Bell */}
-        <NotificationBell userId={user?.id} />
+        {/* Novu Real Notification Inbox */}
+        <NovuNotificationInbox subscriberId={user?.id || user?.phone} />
 
         {/* Switch to Admin Dashboard view toggle */}
         <button
