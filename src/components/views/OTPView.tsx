@@ -1,3 +1,5 @@
+import { phoneMessage } from '../../lib/phoneAuthMessages';
+import { phoneSentAt, RESEND_MS, authRequest, cancelPhoneAuth } from '../../lib/phoneAuth';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
@@ -20,85 +22,39 @@ import { useExpo } from '../../context/ExpoContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const OTPView: React.FC = () => {
-  const { pendingPhone, verifyPhoneOtp, sendPhoneOtp, activeOtp } = useAuth();
+  const { pendingPhone, verifyPhoneOtp, sendPhoneOtp, firebaseUser, isLoading, isProfileComplete } = useAuth();
   const { navigate, replaceView } = useNav();
-  const {
-    autoFillOtpTrigger,
-    clearAutoFillRequest,
-    triggerHaptic,
-    latestOtp,
-    triggerPushNotification
-  } = useExpo();
+  const { triggerHaptic } = useExpo();
   const { isBengali, language, setLanguage } = useLanguage();
 
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [resendCountdown, setResendCountdown] = useState<number>(30);
+  const [resendCountdown, setResendCountdown] = useState<number>(() => Math.max(0, Math.ceil((phoneSentAt() + RESEND_MS - Date.now()) / 1000)));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [errorType, setErrorType] = useState<'invalid' | 'network' | 'expired' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [shake, setShake] = useState(false);
-  const [copied, setCopied] = useState(false);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
 
-  // Suggested OTP from backend or SSE
-  const availableOtp = activeOtp || latestOtp;
-
-  // Active cursor index (first empty index, or 5 if all filled)
-  const activeIndex = digits.findIndex((d) => d === '');
+  const activeIndex = digits.findIndex(d => d === '');
   const currentCursorIndex = activeIndex === -1 ? 5 : activeIndex;
-
-  // Auto-focus hidden input on mount for physical keyboard & paste support
+  useEffect(() => { hiddenInputRef.current?.focus(); }, []);
   useEffect(() => {
-    hiddenInputRef.current?.focus();
-
-    // If an OTP exists, trigger push notification for seamless testing
-    if (availableOtp) {
-      triggerPushNotification({
-        appTitle: isBengali ? 'বার্তা' : 'Messages',
-        category: 'SMS',
-        title: isBengali ? 'জলপাইগুড়ি কানেক্ট যাচাইকরণ' : 'MYJPG Verification',
-        body: isBengali ? `আপনার যাচাইকরণ কোড হলো ${availableOtp}। স্বয়ংক্রিয়ভাবে পূরণ করতে ট্যাপ করুন।` : `Your verification code is ${availableOtp}. Tap to auto-fill.`,
-        code: availableOtp,
-        actionLabel: isBengali ? 'স্বয়ংক্রিয় পূরণ' : 'Auto-Fill'
-      });
-    }
-  }, []);
-
-  // Listen to external Auto-Fill trigger from ExpoPushBanner
-  useEffect(() => {
-    if (autoFillOtpTrigger && autoFillOtpTrigger.length === 6) {
-      const newDigits = autoFillOtpTrigger.split('');
-      setDigits(newDigits);
-      clearAutoFillRequest();
-      triggerHaptic('success');
-      verifyCode(autoFillOtpTrigger);
-    }
-  }, [autoFillOtpTrigger]);
-
-  // 30 second resend timer countdown
-  useEffect(() => {
-    let timer: any;
-    if (resendCountdown > 0) {
-      timer = setInterval(() => {
-        setResendCountdown((prev) => prev - 1);
-      }, 1000);
-    }
+    const timer = setInterval(() => setResendCountdown(Math.max(0, Math.ceil((phoneSentAt() + RESEND_MS - Date.now()) / 1000))), 500);
     return () => clearInterval(timer);
-  }, [resendCountdown]);
-
-  // Apply Auto-Fill directly
-  const handleAutoFillClick = (code: string) => {
-    const cleanCode = code.trim().slice(0, 6);
-    if (cleanCode.length === 6) {
-      setDigits(cleanCode.split(''));
-      setErrorMsg('');
-      setErrorType(null);
-      triggerHaptic('medium');
-      verifyCode(cleanCode);
+  }, []);
+  useEffect(() => {
+    const onError = (event: Event) => setErrorMsg((event as CustomEvent<string>).detail);
+    window.addEventListener('myjpg:phone-error', onError);
+    return () => window.removeEventListener('myjpg:phone-error', onError);
+  }, []);
+  useEffect(() => {
+    if (firebaseUser && !isLoading) {
+      authRequest('session').then(() => replaceView(isProfileComplete ? 'home' : 'profile-setup'))
+        .catch(error => setErrorMsg(error.message));
     }
-  };
+  }, [firebaseUser, isLoading, isProfileComplete]);
 
   // Handle keypad press or typing
   const handleKeypadPress = (val: string) => {
@@ -136,6 +92,7 @@ export const OTPView: React.FC = () => {
   // Clipboard Paste Handler
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     if (loading || isSuccess) return;
 
     const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
@@ -158,7 +115,7 @@ export const OTPView: React.FC = () => {
   // Allow physical keyboard input
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (loading || isSuccess) return;
+      if (loading || isSuccess || e.target === hiddenInputRef.current) return;
       if (e.key >= '0' && e.key <= '9') {
         handleKeypadPress(e.key);
       } else if (e.key === 'Backspace') {
@@ -219,7 +176,7 @@ export const OTPView: React.FC = () => {
   };
 
   const handleResendOtp = async () => {
-    if (resending || loading) return;
+    if (resending || loading || resendCountdown > 0) return;
 
     setResending(true);
     setErrorMsg('');
@@ -227,24 +184,14 @@ export const OTPView: React.FC = () => {
     triggerHaptic('medium');
 
     try {
-      const phoneToUse = pendingPhone || '+91 90915 63912';
+      const phoneToUse = pendingPhone;
       const res = await sendPhoneOtp(phoneToUse);
       setResending(false);
 
       if (res.success) {
-        setResendCountdown(30);
+        setResendCountdown(60);
         setDigits(['', '', '', '', '', '']);
         triggerHaptic('success');
-        if (res.otp) {
-          triggerPushNotification({
-            appTitle: isBengali ? 'বার্তা' : 'Messages',
-            category: 'SMS',
-            title: isBengali ? 'জলপাইগুড়ি কানেক্ট যাচাইকরণ' : 'MYJPG Verification',
-            body: isBengali ? `আপনার নতুন যাচাইকরণ কোড হলো ${res.otp}। স্বয়ংক্রিয়ভাবে পূরণ করতে ট্যাপ করুন।` : `Your new verification code is ${res.otp}. Tap to auto-fill.`,
-            code: res.otp,
-            actionLabel: isBengali ? 'স্বয়ংক্রিয় পূরণ' : 'Auto-Fill'
-          });
-        }
       } else {
         setErrorType('network');
         setErrorMsg(res.message || (isBengali ? 'নতুন ওটিপি পাঠাতে ব্যর্থ হয়েছে। আবার চেষ্টা করুন।' : 'Failed to dispatch new OTP. Please retry.'));
@@ -258,6 +205,7 @@ export const OTPView: React.FC = () => {
 
   // Re-trigger whole auth flow / change number without page reload
   const handleRestartFlow = () => {
+    cancelPhoneAuth();
     triggerHaptic('light');
     setDigits(['', '', '', '', '', '']);
     setErrorMsg('');
@@ -271,13 +219,6 @@ export const OTPView: React.FC = () => {
     setErrorMsg('');
     setErrorType(null);
     hiddenInputRef.current?.focus();
-  };
-
-  const handleCopyOtp = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    triggerHaptic('light');
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const formattedSeconds = resendCountdown < 10 ? `0${resendCountdown}` : `${resendCountdown}`;
@@ -318,7 +259,10 @@ export const OTPView: React.FC = () => {
       {/* Hidden input for mobile keyboard */}
       <input
         ref={hiddenInputRef}
-        type="tel"
+        type="text"
+        autoComplete="one-time-code"
+        aria-label={isBengali ? 'যাচাইকরণ কোড' : 'Verification code'}
+        value={digits.join('')}
         inputMode="numeric"
         pattern="[0-9]*"
         maxLength={6}
@@ -391,31 +335,6 @@ export const OTPView: React.FC = () => {
         </div>
 
         {/* Auto-Fill Prompt */}
-        {availableOtp && (
-          <div className="w-full bg-white dark:bg-[#111C35] border border-blue-50 dark:border-white/10 rounded-2xl p-3 flex items-center justify-between shadow-sm animate-in zoom-in-95 duration-300">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-[#2563EB] dark:text-blue-400">
-                <Zap className="w-4 h-4 fill-current" />
-              </div>
-              <div className="text-left">
-                <p className="text-[9px] font-black text-blue-400 uppercase tracking-widest leading-none mb-1">
-                  {isBengali ? 'অটো-ফিল কোড' : 'Auto-fill'}
-                </p>
-                <p className="text-base font-black text-[#2563EB] dark:text-white font-mono tracking-widest leading-tight">
-                  {availableOtp}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => handleAutoFillClick(availableOtp)}
-              className="px-3 py-1.5 bg-[#2563EB] dark:bg-[#3B82F6] text-white text-[10px] font-black rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <Sparkles className="w-2.5 h-2.5" />
-              <span>{isBengali ? 'পূরণ' : 'Fill'}</span>
-            </button>
-          </div>
-        )}
-
         {/* Status Alerts */}
         <div className="w-full space-y-2">
           {errorMsg && (
@@ -426,7 +345,7 @@ export const OTPView: React.FC = () => {
             }`}>
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <p className="font-semibold leading-relaxed flex-1">{errorMsg}</p>
+                <p className="font-semibold leading-relaxed flex-1">{phoneMessage(errorMsg, isBengali)}</p>
               </div>
             </div>
           )}

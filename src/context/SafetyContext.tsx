@@ -1,3 +1,4 @@
+import { authenticatedFetch } from '../lib/firebase';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   EmergencyEvent,
@@ -237,7 +238,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const userId = getLocalUserId(user?.id);
     let active = true;
 
-    fetch(`/api/emergency/active?userId=${encodeURIComponent(userId)}`)
+    authenticatedFetch(`/api/emergency/active?userId=${encodeURIComponent(userId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
@@ -277,7 +278,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const state = location?.state || 'West Bengal';
 
     try {
-      const res = await fetch('/api/emergency/sos', {
+      const res = await authenticatedFetch('/api/emergency/sos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -473,7 +474,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       clearCancelledResetTimer();
 
       try {
-        await fetch('/api/emergency/cancel-sos', {
+        await authenticatedFetch('/api/emergency/cancel-sos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ eventId, userId, reason })

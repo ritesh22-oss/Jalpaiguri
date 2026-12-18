@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import { phoneMessage } from '../../lib/phoneAuthMessages';
+import { auth } from '../../lib/firebase';
+import { normalizeIndianPhone } from '../../lib/phoneAuth';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronDown,
@@ -16,7 +19,7 @@ import { WritingCaptcha } from '../common/WritingCaptcha';
 export const PhoneAuthView: React.FC = () => {
   const { sendPhoneOtp, pendingPhone, setPendingPhone } = useAuth();
   const { navigate } = useNav();
-  const { triggerHaptic, triggerPushNotification, setLatestOtp } = useExpo();
+  const { triggerHaptic } = useExpo();
   const { isBengali, language, setLanguage } = useLanguage();
 
   const [rawPhone, setRawPhone] = useState(() => {
@@ -34,7 +37,7 @@ export const PhoneAuthView: React.FC = () => {
     e.preventDefault();
     const digitsOnly = rawPhone.replace(/\D/g, '');
 
-    if (digitsOnly.length < 10) {
+    if (!/^[6-9]\d{9}$/.test(digitsOnly)) {
       triggerHaptic('warning');
       setErrorMsg(isBengali ? 'অনুগ্রহ করে একটি সঠিক ১০-সংখ্যার মোবাইল নম্বর লিখুন।' : 'Please enter a valid 10-digit mobile number.');
       return;
@@ -46,7 +49,8 @@ export const PhoneAuthView: React.FC = () => {
       return;
     }
 
-    const formattedNumber = `+91 ${digitsOnly.slice(-10)}`;
+    auth.languageCode = isBengali ? 'bn' : 'en';
+    const formattedNumber = normalizeIndianPhone(digitsOnly);
     setPendingPhone(formattedNumber);
     setErrorMsg('');
     setLoading(true);
@@ -58,17 +62,6 @@ export const PhoneAuthView: React.FC = () => {
 
       if (res && res.success) {
         triggerHaptic('success');
-        if (res.otp) {
-          setLatestOtp(res.otp);
-          triggerPushNotification({
-            appTitle: isBengali ? 'বার্তা' : 'Messages',
-            category: 'SMS',
-            title: isBengali ? 'জলপাইগুড়ি কানেক্ট যাচাইকরণ' : 'MYJPG Verification',
-            body: isBengali ? `আপনার ওটিপি কোড হলো ${res.otp}। স্বয়ংক্রিয়ভাবে পূরণ করতে ট্যাপ করুন।` : `Your verification code is ${res.otp}. Tap to auto-fill.`,
-            code: res.otp,
-            actionLabel: isBengali ? 'স্বয়ংক্রিয় পূরণ' : 'Auto-Fill'
-          });
-        }
         navigate('otp');
       } else {
         triggerHaptic('warning');
@@ -80,6 +73,14 @@ export const PhoneAuthView: React.FC = () => {
       setErrorMsg(err?.message || (isBengali ? 'এসএমএস পাঠাতে ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ পরীক্ষা করে পুনরায় চেষ্টা করুন।' : 'Failed to send SMS code. Please check your network and retry.'));
     }
   };
+
+  const autoSent = useRef('');
+  useEffect(() => {
+    if (isCaptchaValid && /^[6-9]\d{9}$/.test(rawPhone) && !loading && autoSent.current !== rawPhone) {
+      autoSent.current = rawPhone;
+      void handleSendOtp({ preventDefault() {} } as React.FormEvent);
+    }
+  }, [isCaptchaValid, rawPhone]);
 
   return (
     <div className="w-full min-h-screen bg-[#F8FBFF] dark:bg-[#020617] text-[#11241C] dark:text-white flex flex-col p-6 select-none relative transition-colors overflow-hidden">
@@ -127,7 +128,7 @@ export const PhoneAuthView: React.FC = () => {
           {errorMsg && (
             <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-800/40 rounded-xl p-3 text-rose-800 dark:text-rose-200 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-1 duration-300">
               <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
-              <p className="text-[11px] font-semibold leading-snug">{errorMsg}</p>
+              <p className="text-[11px] font-semibold leading-snug">{phoneMessage(errorMsg, isBengali)}</p>
             </div>
           )}
 
@@ -163,6 +164,10 @@ export const PhoneAuthView: React.FC = () => {
           </div>
 
           <div id="recaptcha-container"></div>
+
+          <p className="text-[10px] text-gray-500 dark:text-gray-400">
+            {isBengali ? 'চালিয়ে গেলে আপনি এসএমএস যাচাইকরণে সম্মতি দিচ্ছেন। অপব্যবহার প্রতিরোধে Google আপনার নম্বর প্রক্রিয়াকরণ করে।' : 'By continuing, you agree to SMS verification. Google processes your number to help prevent abuse.'}
+          </p>
 
           {/* Submit Button */}
           <button

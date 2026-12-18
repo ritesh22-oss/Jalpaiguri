@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ShieldCheck,
   ChevronLeft,
@@ -6,22 +6,32 @@ import {
   AlertCircle,
   CheckCircle2,
   Phone,
-  ArrowRight
+  RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { JPGLogo } from '../common/JPGLogo';
+import { TruecallerPhase } from '../../lib/truecallerAuth';
 
 export const AuthView: React.FC = () => {
-  const { loginWithGoogle } = useAuth();
+  const { loginWithGoogle, loginWithTruecaller } = useAuth();
   const { navigate, replaceView } = useNav();
   const { isBengali, language, setLanguage } = useLanguage();
 
   // Loading & Alert states
   const [loading, setLoading] = useState(false);
+  const [tcStatusText, setTcStatusText] = useState('');
+  const [canRetryTruecaller, setCanRetryTruecaller] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const tcAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      tcAbortRef.current?.abort();
+    };
+  }, []);
 
   // 1. Google Sign-In
   const handleGoogleClick = async () => {
@@ -96,6 +106,63 @@ export const AuthView: React.FC = () => {
     }
   };
 
+  // 3. Truecaller Sign-In
+  const handleTruecallerClick = async () => {
+    if (loading) return;
+    tcAbortRef.current?.abort();
+    const controller = new AbortController();
+    tcAbortRef.current = controller;
+
+    setLoading(true);
+    setCanRetryTruecaller(false);
+    setErrorMsg('');
+    setSuccessMsg('');
+    setTcStatusText(isBengali ? 'ট্রুকলারের সাথে সংযোগ করা হচ্ছে...' : 'Connecting to Truecaller...');
+
+    const onPhase = (phase: TruecallerPhase) => {
+      if (phase === 'connecting') {
+        setTcStatusText(isBengali ? 'ট্রুকলারের সাথে সংযোগ করা হচ্ছে...' : 'Connecting to Truecaller...');
+      } else if (phase === 'waiting') {
+        setTcStatusText(isBengali ? 'যাচাইয়ের জন্য অপেক্ষা করা হচ্ছে...' : 'Waiting for verification...');
+      } else if (phase === 'verified') {
+        setTcStatusText('');
+        setSuccessMsg(isBengali ? 'ফোন নম্বর সফলভাবে যাচাই হয়েছে।' : 'Phone number verified successfully.');
+      }
+    };
+
+    try {
+      const res = await loginWithTruecaller({
+        lang: isBengali ? 'bn' : 'en',
+        onPhase,
+        signal: controller.signal,
+      });
+      setLoading(false);
+      setTcStatusText('');
+
+      if (res.success) {
+        setSuccessMsg(isBengali ? 'ফোন নম্বর সফলভাবে যাচাই হয়েছে।' : 'Phone number verified successfully.');
+        setTimeout(() => {
+          replaceView(res.isNewUser ? 'profile-setup' : 'home');
+        }, 500);
+        return;
+      }
+
+      setCanRetryTruecaller(res.code !== 'unavailable');
+      if (res.code === 'unavailable') {
+        setErrorMsg(isBengali ? 'এই ডিভাইসে ট্রুকলার উপলব্ধ নয়।' : 'Truecaller is unavailable on this device.');
+      } else if (res.code === 'cancelled') {
+        setErrorMsg(isBengali ? 'ট্রুকলার যাচাইকরণ বাতিল করা হয়েছে।' : 'Truecaller authentication cancelled.');
+      } else {
+        setErrorMsg(isBengali ? 'যাচাইকরণ ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : (res.message || 'Verification failed. Please try again.'));
+      }
+    } catch {
+      setLoading(false);
+      setTcStatusText('');
+      setCanRetryTruecaller(true);
+      setErrorMsg(isBengali ? 'যাচাইকরণ ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Verification failed. Please try again.');
+    }
+  };
+
   return (
     <div className="w-full min-h-screen bg-[#F8FBFF] dark:bg-[#020617] text-[#11241C] dark:text-white flex flex-col p-6 select-none relative transition-colors overflow-hidden">
       {/* Background Orbs for Depth */}
@@ -159,11 +226,30 @@ export const AuthView: React.FC = () => {
         </div>
 
         {/* Status Alerts */}
-        <div className="w-full max-w-sm px-4">
+        <div className="w-full max-w-sm px-4 space-y-2">
+          {tcStatusText && (
+            <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/40 rounded-xl p-3 text-blue-900 dark:text-blue-200 flex items-center gap-2.5 font-semibold animate-in fade-in slide-in-from-top-1 duration-300">
+              <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 animate-spin" />
+              <p className="text-[12px] leading-snug">{tcStatusText}</p>
+            </div>
+          )}
+
           {errorMsg && (
-            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-800/40 rounded-xl p-3 text-rose-900 dark:text-rose-200 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-1 duration-300">
-              <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
-              <p className="text-[11px] font-semibold leading-relaxed">{errorMsg}</p>
+            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-800/40 rounded-xl p-3 text-rose-900 dark:text-rose-200 flex items-start justify-between gap-2.5 animate-in fade-in slide-in-from-top-1 duration-300">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] font-semibold leading-relaxed">{errorMsg}</p>
+              </div>
+              {canRetryTruecaller && !loading && (
+                <button
+                  type="button"
+                  onClick={handleTruecallerClick}
+                  className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{isBengali ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -212,6 +298,27 @@ export const AuthView: React.FC = () => {
             </span>
             <div className="flex-grow border-t border-gray-100 dark:border-white/5"></div>
           </div>
+
+          {/* Truecaller Sign In */}
+          <button
+            type="button"
+            onClick={handleTruecallerClick}
+            disabled={loading}
+            className="w-full h-12 rounded-xl bg-white dark:bg-[#111C35] border border-[#2563EB]/30 dark:border-[#3B82F6]/40 text-[#1D4ED8] dark:text-[#60A5FA] font-bold text-sm flex items-center justify-center gap-3 hover:bg-blue-50/70 dark:hover:bg-blue-950/30 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          >
+            {tcStatusText ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : (
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" fill="#0087FF" />
+                <path
+                  fill="#FFFFFF"
+                  d="M15.4 13.7c-.6-.3-1.3-.1-1.7.4l-.6.7c-1.3-.7-2.4-1.8-3.1-3.1l.7-.6c.5-.4.7-1.1.4-1.7l-.7-1.6c-.3-.6-1-.9-1.6-.7l-1.5.4c-.6.2-1 .8-.9 1.4.4 4.5 4 8.1 8.5 8.5.6.1 1.2-.3 1.4-.9l.4-1.5c.2-.6-.1-1.3-.7-1.6l-1.6-.7z"
+                />
+              </svg>
+            )}
+            <span>{isBengali ? 'ট্রুকলার দিয়ে প্রবেশ' : 'Continue with Truecaller'}</span>
+          </button>
 
           {/* Phone Sign In */}
           <button

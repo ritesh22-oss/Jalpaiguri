@@ -22,6 +22,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.myjpg.app.auth.PhoneAuthManager
 import com.myjpg.app.auth.GoogleAuthManager
 import com.myjpg.app.maps.NativeMapActivity
 import kotlinx.coroutines.launch
@@ -30,6 +33,7 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var phoneAuthManager: PhoneAuthManager
     private lateinit var googleAuthManager: GoogleAuthManager
     private lateinit var webViewAssetLoader: WebViewAssetLoader
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -97,14 +101,14 @@ class MainActivity : ComponentActivity() {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
-                allowFileAccess = true
+                allowFileAccess = false
                 allowContentAccess = true
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(false)
                 builtInZoomControls = false
                 mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_NO_CACHE
                 userAgentString = "${settings.userAgentString} MYJPGNativeApp/1.1.1"
             }
@@ -112,6 +116,15 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(AndroidGoogleAuthInterface(), "AndroidGoogleAuth")
 
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return true
+                    if (uri.scheme == "https" && uri.host == "appassets.androidplatform.net") return false
+                    if (request.isForMainFrame && (uri.scheme == "https" || uri.scheme == "http")) {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    }
+                    return true
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?
@@ -153,9 +166,6 @@ class MainActivity : ComponentActivity() {
 
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                    consoleMessage?.let {
-                        Log.e(TAG, "WebView console ${it.messageLevel()}: ${it.message()} (${it.sourceId()}:${it.lineNumber()})")
-                    }
                     return super.onConsoleMessage(consoleMessage)
                 }
 
@@ -171,6 +181,29 @@ class MainActivity : ComponentActivity() {
                     this@MainActivity.filePathCallback = filePathCallback
                     filePickerLauncher.launch("*/*")
                     return true
+                }
+            }
+        }
+
+        phoneAuthManager = PhoneAuthManager(this) { event ->
+            runOnUiThread {
+                webView.evaluateJavascript("window.onMYJPGPhoneAuth?.($event);", null)
+            }
+        }
+        // Origin-scoped bridge: third-party frames and external pages cannot invoke phone auth.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                webView, "MYJPGPhoneAuth", setOf("https://appassets.androidplatform.net")
+            ) { _, message, _, isMainFrame, _ ->
+                if (isMainFrame) {
+                    try {
+                        val data = JSONObject(message.data ?: "{}")
+                        when (data.optString("action")) {
+                            "send" -> phoneAuthManager.send(data.getString("phone"), data.getString("requestId"))
+                            "verify" -> phoneAuthManager.verify(data.getString("code"), data.getString("requestId"))
+                            "cancel" -> phoneAuthManager.cancel()
+                        }
+                    } catch (_: Exception) { /* Reject malformed bridge messages without logging credentials. */ }
                 }
             }
         }
@@ -356,6 +389,12 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = "1.1.1"
+    }
+
+    override fun onDestroy() {
+        if (::phoneAuthManager.isInitialized) phoneAuthManager.cancel()
+        if (::webView.isInitialized) webView.destroy()
+        super.onDestroy()
     }
 
     override fun onBackPressed() {

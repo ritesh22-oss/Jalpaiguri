@@ -46,6 +46,7 @@ service cloud.firestore {
              (data.id == request.auth.uid || isAdmin()) &&
              data.name is string && data.name.size() <= 100 &&
              data.phone is string && data.phone.size() <= 20 &&
+             (!('phone_number' in request.auth.token) || data.phone == request.auth.token.phone_number) &&
              data.location is string && data.location.size() <= 200 &&
              data.language in ['English', 'বাংলা', 'हिन्दी'] &&
              data.createdAt is string;
@@ -140,6 +141,10 @@ service cloud.firestore {
              data.createdAt is string;
     }
 
+    // Server-only abuse counters; configure expiresAt as a TTL field.
+    match /_authRateLimits/{id} { allow read, write: if false; }
+    match /_truecallerTransactions/{id} { allow read, write: if false; }
+
     // --- COLLECTION RULES ---
 
     match /users/{userId} {
@@ -147,7 +152,7 @@ service cloud.firestore {
       // administrators need verified admin identity/claim.
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) && isValidUserProfile(incoming()) &&
-                    !incoming().keys().hasAny(['email', 'role', 'emailVerified', 'authMethod', 'status']);
+                    incoming().keys().hasOnly(['id', 'createdAt', 'name', 'phone', 'location', 'language', 'age', 'gender', 'bloodGroup', 'avatarUrl', 'isVolunteer', 'isBloodDonor', 'coordinates', 'latitude', 'longitude', 'accuracy', 'city', 'district', 'state', 'pincode', 'locationSource', 'locationUpdatedAt', 'serviceAreaStatus', 'tourCompleted', 'tourLanguage', 'tourVersion']);
       allow update: if (
         isOwner(userId) && isValidUserProfile(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'location', 'language', 'age', 'gender', 'bloodGroup', 'avatarUrl', 'isVolunteer', 'isBloodDonor', 'coordinates', 'latitude', 'longitude', 'accuracy', 'city', 'district', 'state', 'pincode', 'locationSource', 'locationUpdatedAt', 'serviceAreaStatus', 'tourCompleted', 'tourLanguage', 'tourVersion'])

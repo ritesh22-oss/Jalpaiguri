@@ -1,0 +1,11 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-jalpaiguri-c7f24f1b-1627-4ebc-b7c6-5ea86cab913a",
+      "rules": "firestore.rules"
+    }
+  ],
+  "functions": [
+    { "source": "functions", "codebase": "myjpg-auth", "runtime": "nodejs22" }
+  ]
+}

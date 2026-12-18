@@ -27,31 +27,12 @@ export const ExpoDevMenuModal: React.FC = () => {
     toggleSound,
     triggerPushNotification,
     triggerHaptic,
-    setLatestOtp,
-    requestAutoFill
   } = useExpo();
 
   const { completeUserProfile, logout } = useAuth();
   const { replaceView } = useNav();
 
   if (!isDevMenuOpen) return null;
-
-  const handleSimulateOtpNotification = () => {
-    const randomOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    setLatestOtp(randomOtp);
-    triggerPushNotification({
-      appTitle: 'Messages',
-      category: 'SMS',
-      title: 'MYJPG Verification',
-      body: `Your verification code is ${randomOtp}. Do not share this code.`,
-      code: randomOtp,
-      actionLabel: 'Auto-Fill OTP',
-      onAction: (code) => {
-        if (code) requestAutoFill(code);
-      }
-    });
-    setDevMenuOpen(false);
-  };
 
   const handleSimulateAlertNotification = () => {
     triggerPushNotification({
@@ -166,13 +147,7 @@ export const ExpoDevMenuModal: React.FC = () => {
               <span>Simulate Expo Push Notifications</span>
             </p>
             <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={handleSimulateOtpNotification}
-                className="py-2 px-2.5 rounded-xl bg-white border border-blue-200 text-blue-800 hover:bg-blue-50 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-95"
-              >
-                <Zap className="w-3 h-3 text-amber-500 fill-amber-500" />
-                <span>Test SMS OTP</span>
-              </button>
+
 
               <button
                 onClick={handleSimulateAlertNotification}

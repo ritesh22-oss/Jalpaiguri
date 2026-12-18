@@ -9,7 +9,8 @@
     "start": "NODE_ENV=production node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:auth": "node --import tsx --test tests/phone-auth.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",
@@ -21,6 +22,7 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^12.18.0",
+    "firebase-admin": "^14.7.0",
     "jimp": "^1.6.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",

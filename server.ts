@@ -1,3 +1,5 @@
+import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
+import { truecallerRouter } from './server/truecallerAuth';
 import express, { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -17,6 +19,24 @@ dotenv.config();
 const PORT = 3000;
 const app = express();
 
+// Vercel serverless path normalization middleware (fixes 404 when Vercel strips /api prefix)
+app.use((req: Request, res: Response, next: Function) => {
+  if (process.env.VERCEL && req.url && !req.url.startsWith('/api') && !req.url.startsWith('/assets') && req.url !== '/' && !req.url.includes('.')) {
+    req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
+  }
+  next();
+});
+
+app.use('/api/auth', express.json({ limit: '16kb' }), phoneAuthRouter);
+app.use('/api/auth', (error: any, _req: Request, res: Response, _next: Function) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(error?.status === 413 ? 413 : 400).json({ error: 'Invalid authentication request.' });
+});
+app.use('/api/truecaller', express.json({ limit: '16kb' }), truecallerRouter);
+app.use('/api/truecaller', (error: any, _req: Request, res: Response, _next: Function) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(error?.status === 413 ? 413 : 400).json({ error: 'Invalid Truecaller request.' });
+});
 app.use(express.json({ limit: '10mb' }));
 
 // CORS support for native WebView (appassets.androidplatform.net) and cross-origin API calls
@@ -26,14 +46,6 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
-  }
-  next();
-});
-
-// Vercel serverless path normalization middleware (fixes 404 when Vercel strips /api prefix)
-app.use((req: Request, res: Response, next: Function) => {
-  if (process.env.VERCEL && req.url && !req.url.startsWith('/api') && !req.url.startsWith('/assets') && req.url !== '/' && !req.url.includes('.')) {
-    req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
   }
   next();
 });
@@ -49,125 +61,10 @@ const sseClients: Response[] = [];
 const memoryDb = {
   profiles: new Map<string, any>(),
   chatMessages: new Map<string, any[]>(),
-  otpStore: new Map<string, {
-    code: string;
-    expiresAt: number;
-    attempts: number;
-    lastSentAt: number;
-  }>(),
   sosRateLimits: new Map<string, number>(),
   sosEvents: new Map<string, any>(),
   sosIdempotency: new Map<string, any>()
 };
-
-// ==========================================
-// PHONE AUTH & OTP DISPATCH ENDPOINTS
-// ==========================================
-app.post('/api/auth/send-otp', async (req: Request, res: Response) => {
-  const { phone } = req.body;
-  if (!phone || typeof phone !== 'string') {
-    return res.status(400).json({ error: 'Phone number is required.' });
-  }
-
-  const digits = phone.replace(/\D/g, '').slice(-10);
-  if (digits.length !== 10) {
-    return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-  }
-
-  const normalizedPhone = `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
-  const now = Date.now();
-
-  // Rate Limiting: Minimum 15 seconds cooldown between OTP requests for the same number
-  const existing = memoryDb.otpStore.get(digits);
-  if (existing && now - existing.lastSentAt < 15000) {
-    const waitSec = Math.ceil((15000 - (now - existing.lastSentAt)) / 1000);
-    return res.status(429).json({
-      error: `Please wait ${waitSec}s before requesting a new OTP.`
-    });
-  }
-  
-  // Cryptographically secure 6-digit random OTP generation
-  const generatedOtp = crypto.randomInt(100000, 1000000).toString();
-  const expiresAt = now + 5 * 60 * 1000; // Strictly 5 minutes expiration
-
-  memoryDb.otpStore.set(digits, {
-    code: generatedOtp,
-    expiresAt,
-    attempts: 0,
-    lastSentAt: now
-  });
-
-  // Broadcast push notification to SSE stream (deprecated, but kept for legacy log output if needed)
-  console.log(`[AUTH] Dispatched OTP for ${normalizedPhone}: ${generatedOtp} (Provider: Firebase Auth)`);
-
-  return res.json({
-    success: true,
-    otp: generatedOtp,
-    phone: normalizedPhone,
-    provider: 'Firebase-SMS',
-    expiresInSeconds: 300,
-    message: `Verification code generated for ${normalizedPhone}`
-  });
-});
-
-app.post('/api/auth/verify-otp', (req: Request, res: Response) => {
-  const { phone, otp } = req.body;
-  if (!phone || !otp) {
-    return res.status(400).json({ error: 'Phone and OTP are required.' });
-  }
-
-  const digits = phone.replace(/\D/g, '').slice(-10);
-  const cleanOtp = otp.toString().trim();
-  const now = Date.now();
-  const record = memoryDb.otpStore.get(digits);
-
-  if (!record) {
-    return res.status(400).json({
-      success: false,
-      message: 'No active OTP request found for this number. Please request a new code.'
-    });
-  }
-
-  // Check Expiration (5-minute lifetime)
-  if (now > record.expiresAt) {
-    memoryDb.otpStore.delete(digits);
-    return res.status(400).json({
-      success: false,
-      message: 'This OTP has expired. Please request a new verification code.'
-    });
-  }
-
-  // Check Max Failed Attempts (Anti-Brute Force Protection)
-  if (record.attempts >= 5) {
-    memoryDb.otpStore.delete(digits);
-    return res.status(429).json({
-      success: false,
-      message: 'Too many incorrect attempts. For security, this OTP is locked. Please request a new code.'
-    });
-  }
-
-  // Secure Match Verification
-  if (record.code === cleanOtp) {
-    // Single-use token: Immediately delete upon successful verification
-    memoryDb.otpStore.delete(digits);
-    return res.json({
-      success: true,
-      verifiedPhone: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
-      message: 'Phone verified successfully.'
-    });
-  }
-
-  // Increment failed attempts
-  record.attempts += 1;
-  const remainingAttempts = 5 - record.attempts;
-
-  return res.status(400).json({
-    success: false,
-    message: remainingAttempts > 0
-      ? `Incorrect OTP code. ${remainingAttempts} attempts remaining.`
-      : 'Too many incorrect attempts. Please request a new OTP.'
-  });
-});
 
 // ==========================================
 // UTILITY & AI ROUTES
@@ -1722,8 +1619,8 @@ app.post('/api/shops/:shopId/subscription', (req: Request, res: Response) => {
 // ==========================================
 // SAFETY SOS EMERGENCY ENDPOINTS
 // ==========================================
-app.get('/api/emergency/active', (req: Request, res: Response) => {
-  const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+app.get('/api/emergency/active', requireFirebaseUser, (req: Request, res: Response) => {
+  const userId = res.locals.firebaseUser.uid;
   if (!userId) {
     return res.status(400).json({ success: false, error: 'userId query parameter is required.' });
   }
@@ -1744,7 +1641,7 @@ app.get('/api/emergency/active', (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/emergency/sos', (req: Request, res: Response) => {
+app.post('/api/emergency/sos', requireFirebaseUser, (req: Request, res: Response) => {
   const {
     userId,
     userName,
@@ -1760,6 +1657,7 @@ app.post('/api/emergency/sos', (req: Request, res: Response) => {
     clientRequestId
   } = req.body || {};
 
+  if (userId !== res.locals.firebaseUser.uid) return res.status(403).json({ error: 'Cannot access another user.' });
   if (!userId || typeof userId !== 'string') {
     return res.status(400).json({ success: false, error: 'Valid userId is required.' });
   }
@@ -1769,7 +1667,7 @@ app.post('/api/emergency/sos', (req: Request, res: Response) => {
 
   // Idempotent duplicate submission guard
   if (clientRequestId && typeof clientRequestId === 'string') {
-    const existing = memoryDb.sosIdempotency.get(clientRequestId);
+    const existing = memoryDb.sosIdempotency.get(`${userId}:${clientRequestId}`);
     if (existing) {
       return res.status(200).json({
         success: true,
@@ -1825,7 +1723,7 @@ app.post('/api/emergency/sos', (req: Request, res: Response) => {
 
   memoryDb.sosEvents.set(eventId, createdEvent);
   if (clientRequestId && typeof clientRequestId === 'string') {
-    memoryDb.sosIdempotency.set(clientRequestId, createdEvent);
+    memoryDb.sosIdempotency.set(`${userId}:${clientRequestId}`, createdEvent);
   }
 
   console.log(`[SOS] Recorded event ${eventId} for user=${userId} contacts=${safeContacts.length} mode=${createdEvent.delivery_mode}`);
@@ -1836,8 +1734,9 @@ app.post('/api/emergency/sos', (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/emergency/cancel-sos', (req: Request, res: Response) => {
-  const { eventId, userId, reason } = req.body || {};
+app.post('/api/emergency/cancel-sos', requireFirebaseUser, (req: Request, res: Response) => {
+  const { eventId, reason } = req.body || {};
+  const userId = res.locals.firebaseUser.uid;
   let target: any = null;
 
   if (eventId && typeof eventId === 'string' && memoryDb.sosEvents.has(eventId)) {
@@ -1859,6 +1758,7 @@ app.post('/api/emergency/cancel-sos', (req: Request, res: Response) => {
     });
   }
 
+  if (target.user_id !== userId) return res.status(403).json({ error: 'Cannot cancel another user’s SOS.' });
   target.status = 'CANCELLED';
   target.cancelled_at = new Date().toISOString();
   target.cancellation_reason = typeof reason === 'string' ? reason.slice(0, 200) : 'Cancelled by user';

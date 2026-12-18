@@ -9,10 +9,9 @@ export interface ExpoPushNotificationData {
   category: 'SMS' | 'ALERT' | 'CIVIC' | 'BLOOD';
   title: string;
   body: string;
-  code?: string;
   timeText: string;
   actionLabel?: string;
-  onAction?: (code?: string) => void;
+  onAction?: () => void;
 }
 
 interface ExpoContextType {
@@ -22,12 +21,6 @@ interface ExpoContextType {
   pushNotification: ExpoPushNotificationData | null;
   triggerPushNotification: (notification: Omit<ExpoPushNotificationData, 'id' | 'timeText'>) => void;
   dismissPushNotification: () => void;
-  // Active OTP code captured
-  latestOtp: string | null;
-  setLatestOtp: (code: string | null) => void;
-  autoFillOtpTrigger: string | null;
-  requestAutoFill: (code: string) => void;
-  clearAutoFillRequest: () => void;
   // Dev Menu & QR Modal
   isDevMenuOpen: boolean;
   setDevMenuOpen: (open: boolean) => void;
@@ -48,8 +41,6 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [deviceType, setDeviceTypeState] = React.useState<ExpoDeviceType>('fullscreen');
 
   const [pushNotification, setPushNotification] = React.useState<ExpoPushNotificationData | null>(null);
-  const [latestOtp, setLatestOtp] = React.useState<string | null>(null);
-  const [autoFillOtpTrigger, setAutoFillOtpTrigger] = React.useState<string | null>(null);
   const [isDevMenuOpen, setDevMenuOpen] = React.useState<boolean>(false);
   const [isQrModalOpen, setQrModalOpen] = React.useState<boolean>(false);
   const [isSoundEnabled, setIsSoundEnabled] = React.useState<boolean>(true);
@@ -82,26 +73,6 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let evtSource: EventSource | null = null;
     try {
       evtSource = new EventSource('/api/realtime/stream');
-
-      evtSource.addEventListener('otp_dispatched', (e: MessageEvent) => {
-        try {
-          const data = JSON.parse(e.data);
-          if (data && data.otp) {
-            setLatestOtp(data.otp);
-            triggerPushNotification({
-              appTitle: 'Messages',
-              category: 'SMS',
-              title: 'MYJPG Verification',
-              body: `Your verification code is ${data.otp}. Do not share this code.`,
-              code: data.otp,
-              actionLabel: 'Auto-Fill OTP',
-              onAction: (code) => {
-                if (code) requestAutoFill(code);
-              }
-            });
-          }
-        } catch (_) {}
-      });
 
       evtSource.addEventListener('alert_created', (e: MessageEvent) => {
         try {
@@ -148,16 +119,6 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ExpoHaptics.impactAsync('light');
   };
 
-  const requestAutoFill = (code: string) => {
-    setAutoFillOtpTrigger(code);
-    ExpoHaptics.notificationAsync('success');
-    dismissPushNotification();
-  };
-
-  const clearAutoFillRequest = () => {
-    setAutoFillOtpTrigger(null);
-  };
-
   const toggleSound = () => {
     const next = !isSoundEnabled;
     setIsSoundEnabled(next);
@@ -181,11 +142,6 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pushNotification,
         triggerPushNotification,
         dismissPushNotification,
-        latestOtp,
-        setLatestOtp,
-        autoFillOtpTrigger,
-        requestAutoFill,
-        clearAutoFillRequest,
         isDevMenuOpen,
         setDevMenuOpen,
         isQrModalOpen,

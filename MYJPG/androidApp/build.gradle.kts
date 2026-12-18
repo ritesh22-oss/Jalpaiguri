@@ -52,6 +52,10 @@ val routesProxyBaseUrl: String = (
         ?: "https://jalpaiguri-zxml.vercel.app"
 ).trim().trimEnd('/')
 
+// Supply signing material through local.properties or CI secrets; never commit a keystore.
+fun releaseSetting(name: String): String? = localProperties.getProperty(name) ?: System.getenv(name)
+val releaseStore = releaseSetting("MYJPG_RELEASE_STORE_FILE")
+
 android {
     namespace = "com.myjpg.app"
     compileSdk = 35
@@ -78,8 +82,20 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (!releaseStore.isNullOrBlank()) {
+            create("production") {
+                storeFile = file(releaseStore)
+                storePassword = requireNotNull(releaseSetting("MYJPG_RELEASE_STORE_PASSWORD"))
+                keyAlias = requireNotNull(releaseSetting("MYJPG_RELEASE_KEY_ALIAS"))
+                keyPassword = requireNotNull(releaseSetting("MYJPG_RELEASE_KEY_PASSWORD"))
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (!releaseStore.isNullOrBlank()) signingConfig = signingConfigs.getByName("production")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -122,6 +138,10 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     } else {
         commandLine("npm", "run", "build")
     }
+    inputs.files(fileTree("../..") { include(".env", ".env.local", ".env.production", ".env.production.local") })
+    inputs.property("firebasePublicEnvironment", System.getenv().filterKeys {
+        it.startsWith("VITE_FIREBASE_") || it == "VITE_API_BASE_URL"
+    })
     inputs.dir(file("../../src"))
     inputs.file(file("../../index.html"))
     inputs.file(file("../../package.json"))

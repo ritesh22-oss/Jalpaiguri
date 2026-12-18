@@ -16,3 +16,11 @@ bun.lock
 local.properties
 **/FINAL_APK/
 *.hprof
+
+# Android release signing material
+*.jks
+*.keystore
+# Cloud Functions local secret overrides
+functions/.secret.local
+
+**/.kotlin/

@@ -1,11 +1,20 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Firebase client configuration identifies the project and is public. Admin keys never use VITE_.
+const config = {
+  ...firebaseConfig,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
+};
+const app = initializeApp(config);
+export const db = getFirestore(app, import.meta.env.VITE_FIREBASE_DATABASE_ID || firebaseConfig.firestoreDatabaseId);
 /** Shared Firebase Storage instance for administrator-managed place media. */
 export const storage = getStorage(app);
 export const auth = getAuth(app);
@@ -44,11 +53,13 @@ export async function validateFirestoreConnection(): Promise<boolean> {
 }
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = await auth.currentUser?.getIdToken();
   const res = await fetch(endpoint, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
   if (!res.ok) {
@@ -56,4 +67,17 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
     throw new Error(error.error || `HTTP error! status: ${res.status}`);
   }
   return res.json();
+}
+
+/** Short-lived ID tokens are fetched from the SDK, never from application storage. */
+export async function authenticatedFetch(endpoint: string, options: RequestInit = {}) {
+  await auth.authStateReady();
+  if (!auth.currentUser) throw new Error('Please sign in to continue.');
+  const token = await auth.currentUser.getIdToken();
+  const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+  const headers = new Headers(options.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(`${base}${endpoint}`, { ...options, headers, cache: 'no-store', credentials: 'omit' });
+  if (response.status === 401) await signOut(auth);
+  return response;
 }
