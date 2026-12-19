@@ -1,3 +1,4 @@
+import { apiUrl } from './apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
@@ -60,7 +61,7 @@ export async function validateFirestoreConnection(): Promise<boolean> {
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   if (!isReadOnlyApiRequest(options.method || 'GET', endpoint)) assertProductionOperation();
   const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(endpoint, {
+  const res = await fetch(apiUrl(endpoint), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -80,11 +81,10 @@ export async function authenticatedFetch(endpoint: string, options: RequestInit 
   await auth.authStateReady();
   if (!auth.currentUser) throw new Error('Please sign in to continue.');
   const token = await auth.currentUser.getIdToken();
-  const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${token}`);
   if (isDeveloperTestMode()) headers.set('X-MYJPG-Test-Mode', 'true');
-  const response = await fetch(`${base}${endpoint}`, { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
+  const response = await fetch(apiUrl(endpoint), { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
   if (response.status === 401) await signOut(auth);
   return response;
 }

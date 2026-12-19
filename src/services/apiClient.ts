@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../lib/apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from '../lib/developerTestMode';
 import { auth } from '../lib/firebase';
@@ -260,27 +261,7 @@ class ApiClient {
    * with automatic fallback to production backend for Android WebView / PWA.
    */
   private getBaseUrl(): string {
-    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) {
-      return (import.meta.env.VITE_API_URL as string).replace(/\/+$/, '');
-    }
-    if (typeof process !== 'undefined' && process.env && process.env.EXPO_PUBLIC_API_URL) {
-      return (process.env.EXPO_PUBLIC_API_URL as string).replace(/\/+$/, '');
-    }
-
-    if (typeof window !== 'undefined') {
-      const origin = window.location.origin || '';
-      const isNativeApp =
-        origin.includes('appassets.androidplatform.net') ||
-        origin.startsWith('file:') ||
-        (typeof document !== 'undefined' && document.documentElement?.getAttribute('data-native-app') === 'true') ||
-        (window as any).AndroidGoogleAuth !== undefined;
-
-      if (isNativeApp) {
-        return 'https://jalpaiguri-zxml.vercel.app';
-      }
-    }
-
-    return '';
+    return apiBaseUrl();
   }
 
   /**

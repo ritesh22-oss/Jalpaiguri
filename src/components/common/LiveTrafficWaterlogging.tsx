@@ -1,3 +1,4 @@
+import { apiUrl } from '../../lib/apiUrl';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AdvancedMarker,
@@ -159,7 +160,7 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
   const fetchTelemetry = useCallback(async () => {
     setIsTelemetryLoading(true);
     try {
-      const resp = await fetch('/api/alerts/waterlogging-live');
+      const resp = await fetch(apiUrl('/api/alerts/waterlogging-live'));
       if (resp.ok) {
         const data = await resp.json();
         setWaterloggingData(data);

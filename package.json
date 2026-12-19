@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "start": "NODE_ENV=production node dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=build/server.cjs",
+    "start": "NODE_ENV=production node build/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
@@ -16,7 +16,9 @@
     "test:production": "node --import tsx --test tests/developer-access.test.ts tests/location-context.test.ts tests/maps-location.test.ts tests/notification-service.test.ts tests/vercel-routes.test.ts tests/phone-auth.test.ts tests/truecaller-auth.test.ts tests/public-sandbox.test.ts tests/device-address.test.ts",
     "test:rules": "npx --yes firebase-tools@14.22.0 emulators:exec --only firestore --project demo-myjpg-notifications --config firebase.emulator.json \"node --import tsx --test tests/firestore-notifications.test.ts\"",
     "audit:maps": "node scripts/audit-maps-config.mjs",
-    "test:browser": "node --import tsx tests/public-sandbox-browser.mjs"
+    "test:browser": "node --import tsx tests/public-sandbox-browser.mjs",
+    "test:packaged-backend": "node tests/packaged-backend.mjs",
+    "test:android-bundle": "node tests/native-bundle-browser.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",

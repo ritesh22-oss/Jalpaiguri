@@ -1,3 +1,4 @@
+import { apiUrl } from '../lib/apiUrl';
 import React from 'react';
 import { ExpoHaptics } from '../utils/expoHaptics';
 
@@ -103,7 +104,7 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const pollEvents = async () => {
       if (cancelled || document.visibilityState === 'hidden') return;
       try {
-        const res = await fetch(`/api/realtime/events?since=${since}`, { cache: 'no-store' });
+        const res = await fetch(apiUrl(`/api/realtime/events?since=${since}`), { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         if (typeof data?.serverTime === 'number') since = data.serverTime;

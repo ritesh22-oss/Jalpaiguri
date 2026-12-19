@@ -1,3 +1,4 @@
+import { apiUrl } from '../../lib/apiUrl';
 import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import { db } from '../../lib/firebase';
@@ -62,8 +63,8 @@ export const RestaurantDetailView: React.FC = () => {
 
         
         const [restaurantRes, prodRes] = await Promise.all([
-          fetch(`/api/restaurants/${restaurantId}`).catch(() => null),
-          fetch(`/api/restaurants/${restaurantId}/menuItems`).catch(() => null)
+          fetch(apiUrl(`/api/restaurants/${restaurantId}`)).catch(() => null),
+          fetch(apiUrl(`/api/restaurants/${restaurantId}/menuItems`)).catch(() => null)
         ]);
         
         let foundRestaurant: any = null;

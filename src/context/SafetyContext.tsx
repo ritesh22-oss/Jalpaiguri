@@ -1,3 +1,4 @@
+import { apiUrl } from '../lib/apiUrl';
 import { isDeveloperTestMode, isActiveDeveloperTestSession } from '../lib/developerTestMode';
 import { authenticatedFetch } from '../lib/firebase';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
@@ -790,7 +791,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!safetySettings.nearbyAlertsEnabled) return;
 
     try {
-      const res = await fetch('/api/emergency/nearby-alerts');
+      const res = await fetch(apiUrl('/api/emergency/nearby-alerts'));
       if (res.ok) {
         const data = await res.json();
         if (data?.alerts) {

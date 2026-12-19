@@ -1,3 +1,4 @@
+import { apiUrl } from '../../lib/apiUrl';
 import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import {
@@ -48,8 +49,8 @@ export const ShopDetailView: React.FC = () => {
         if (!shopId) return;
 
         const [shopRes, prodRes] = await Promise.all([
-          fetch(`/api/shops/${shopId}`).catch(() => null),
-          fetch(`/api/shops/${shopId}/products`).catch(() => null)
+          fetch(apiUrl(`/api/shops/${shopId}`)).catch(() => null),
+          fetch(apiUrl(`/api/shops/${shopId}/products`)).catch(() => null)
         ]);
 
         let foundShop: any = null;

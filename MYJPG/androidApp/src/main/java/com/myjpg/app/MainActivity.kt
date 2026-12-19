@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity() {
         googleAuthManager = GoogleAuthManager(this)
         webViewAssetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            // Public web assets use root URLs, while generated JS/CSS live under /assets/www/.
+            .addPathHandler("/", WebViewAssetLoader.PathHandler { assetPath ->
+                if (assetPath.startsWith("api/")) null
+                else WebViewAssetLoader.AssetsPathHandler(this).handle("www/$assetPath")
+            })
             .build()
 
         // Request Location Permissions at Startup
@@ -110,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_NO_CACHE
-                userAgentString = "${settings.userAgentString} MYJPGNativeApp/1.1.1"
+                userAgentString = "${settings.userAgentString} MYJPGNativeApp/${BuildConfig.VERSION_NAME}"
             }
 
             addJavascriptInterface(AndroidGoogleAuthInterface(), "AndroidGoogleAuth")
@@ -388,7 +393,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "1.1.1"
+        fun getAppVersion(): String = BuildConfig.VERSION_NAME
     }
 
     override fun onDestroy() {

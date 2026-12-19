@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '../lib/apiUrl';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { auth } from '../lib/firebase';
@@ -48,7 +49,7 @@ const coordinateName = (lat: number, lng: number) => `${lat.toFixed(5)}, ${lng.t
 async function sandboxRequest(active: boolean, user: User | null) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
-  const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+  const base = apiBaseUrl();
   const response = await fetch(`${base}/api/sandbox/session`, { method: 'POST', headers, body: JSON.stringify({ active }),
     cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
   const acknowledgement = await response.json().catch(() => null);
@@ -121,7 +122,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSandboxAuthPending(false);
         if (!user) { setDeveloperTestMode(false); return; }
         try {
-          const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+          const base = apiBaseUrl();
           const response = await fetch(`${base}/api/sandbox/status`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` }, cache: 'no-store', signal: AbortSignal.timeout(10000) });
           const data = await response.json();
           if (alive && current === generation && !sandboxRef.current && response.ok) {

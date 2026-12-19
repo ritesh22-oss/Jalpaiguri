@@ -7,7 +7,7 @@ interface NavigationStackItem {
 }
 
 const isFileOrigin = (): boolean =>
-  typeof window !== 'undefined' && window.location.protocol === 'file:';
+  typeof window !== 'undefined' && (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net');
 
 const pathFor = (view: ViewType, params?: Record<string, any>) => {
   const pathMapping: Partial<Record<ViewType, string>> = {

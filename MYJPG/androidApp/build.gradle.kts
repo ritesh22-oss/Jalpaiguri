@@ -38,11 +38,11 @@ val rootEnvProperties = Properties().apply {
 
 val mapsApiKey: String = (
     localProperties.getProperty("MAPS_API_KEY")
-        ?: rootEnvProperties.getProperty("GOOGLE_MAPS_API_KEY")
+        ?: rootEnvProperties.getProperty("ANDROID_MAPS_API_KEY")
         ?: rootEnvProperties.getProperty("VITE_GOOGLE_MAPS_API_KEY")
         ?: rootEnvProperties.getProperty("MAPS_API_KEY")
         ?: System.getenv("MAPS_API_KEY")
-        ?: System.getenv("GOOGLE_MAPS_API_KEY")
+        ?: System.getenv("ANDROID_MAPS_API_KEY")
         ?: ""
 ).trim().removeSurrounding("\"").removeSurrounding("'")
 
@@ -64,8 +64,8 @@ android {
         applicationId = "com.myjpg.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 111
-        versionName = "1.1.1"
+        versionCode = 112
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -132,6 +132,13 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
         currentPath
     }
     environment("PATH", enhancedPath)
+    // Asset-loader pages have no same-origin backend. Package an explicit HTTPS API origin.
+    val apiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
+        ?: rootEnvProperties.getProperty("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
+        ?: routesProxyBaseUrl
+    require(apiBase.startsWith("https://")) { "Android VITE_API_BASE_URL must use HTTPS" }
+    environment("VITE_API_BASE_URL", apiBase)
+    inputs.property("androidApiBase", apiBase)
 
     if (isWindows) {
         commandLine("cmd", "/c", "npm", "run", "build")
@@ -145,6 +152,9 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     inputs.dir(file("../../src"))
     inputs.file(file("../../index.html"))
     inputs.file(file("../../package.json"))
+    inputs.file(file("../../package-lock.json"))
+    inputs.file(file("../../firebase-applet-config.json"))
+    inputs.dir(file("../../public"))
     inputs.file(file("../../vite.config.ts"))
     outputs.dir(file("../../dist"))
 }
@@ -154,7 +164,9 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
 // discovering the same web bundle twice and producing an APK with stale assets.
 tasks.register<Sync>("syncWebAssets") {
     dependsOn(buildWebAssets)
-    from(file("../../dist"))
+    from(file("../../dist")) {
+        exclude("server.cjs", "server.cjs.map")
+    }
     into(layout.buildDirectory.dir("generated/webAssets/www"))
 }
 
@@ -171,7 +183,7 @@ android {
 // Keep APK assets in lockstep with the built web app. `whenTaskAdded` missed tasks that had
 // already been registered by the Android plugin, which allowed stale UI bundles into an APK.
 tasks.configureEach {
-    if (name.startsWith("generate") && name.endsWith("Assets")) {
+    if ((name.startsWith("generate") && name.endsWith("Assets")) || name.contains("Lint", ignoreCase = true)) {
         dependsOn("syncWebAssets")
     }
 }
