@@ -31,13 +31,13 @@ class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
-      return (
-        <div style={{ padding: '20px', color: 'red', backgroundColor: 'white', zIndex: 9999, position: 'absolute', inset: 0 }}>
-          <h1>Something went wrong.</h1>
-          <pre>{this.state.error?.message}</pre>
-          <pre>{this.state.error?.stack}</pre>
+      return <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] dark:bg-[#020617] p-6 text-center">
+        <div className="max-w-sm space-y-3">
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">MYJPG needs a quick refresh</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">Something interrupted this screen. Please try again.</p>
+          <button type="button" className="rounded-xl bg-[#007AFF] px-4 py-2 text-sm font-bold text-white" onClick={() => window.location.reload()}>Retry</button>
         </div>
-      );
+      </div>;
     }
 
     return this.props.children;

@@ -32,6 +32,16 @@ export class ApiClientError extends Error {
   }
 }
 
+function userFacingApiError(status: number, endpoint: string, message: string): string {
+  const isMaps = /places|reverse-geocode|routes|streetview|maps-key/i.test(endpoint);
+  if (!isMaps) return message;
+  if (/quota|rate limit|resource exhausted|429/i.test(message) || status === 429) return 'Map search is busy right now. Please retry shortly.';
+  if (/not found|zero results|address unavailable|no named address/i.test(message) || status === 404) return 'No verified place name was found here. Try selecting a nearby road or landmark.';
+  if (/offline|network|fetch|timeout|temporarily unavailable|server|invalid json/i.test(message) || status >= 500 || status === 0) return 'Map lookup is temporarily unavailable. Please retry.';
+  if (status === 401 || status === 403) return 'Map lookup is not available right now. Please retry later.';
+  return 'We could not identify that place. Please select it again.';
+}
+
 export interface ApiKeysStatusResponse {
   gemini: {
     configured: boolean;
@@ -351,20 +361,20 @@ class ApiClient {
           else errorMsg = `API request to ${endpoint} failed with status ${response.status}`;
         }
 
-        throw new ApiClientError(errorMsg, response.status, endpoint, errData);
+        throw new ApiClientError(userFacingApiError(response.status, endpoint, errorMsg), response.status, endpoint, errData);
       }
 
       try {
         return (await response.json()) as T;
       } catch {
-        throw new ApiClientError(`Invalid JSON response from ${endpoint}`, 502, endpoint);
+        throw new ApiClientError(userFacingApiError(502, endpoint, 'Invalid JSON response'), 502, endpoint);
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
       if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
       if (err?.name === 'AbortError') {
         if (didTimeout) {
-          throw new ApiClientError(`Request to ${endpoint} timed out after ${timeoutMs}ms`, 408, endpoint);
+          throw new ApiClientError(userFacingApiError(408, endpoint, 'Request timed out'), 408, endpoint);
         }
         throw new ApiClientError('Request cancelled', 499, endpoint);
       }
@@ -373,7 +383,7 @@ class ApiClient {
       }
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
       throw new ApiClientError(
-        isOffline ? 'No internet connection detected.' : err?.message || `Network failure calling ${endpoint}`,
+        userFacingApiError(0, endpoint, isOffline ? 'No internet connection detected.' : err?.message || 'Network failure'),
         0,
         endpoint
       );

@@ -211,12 +211,12 @@ export const ReportMiniMap: React.FC<ReportMiniMapProps> = ({
           </MyJpgMapsProvider>
         )}
 
-        {/* Floating Coordinates & Status Badge */}
+        {/* Floating location status badge */}
         <div className="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none z-10">
-          <div className="px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md text-white text-[10px] font-mono shadow-md flex items-center gap-1.5">
+          <div className="px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md text-white text-[10px] font-semibold shadow-md flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             <span>
-              {pinLat.toFixed(4)}, {pinLng.toFixed(4)}
+              Selected location
             </span>
           </div>
 

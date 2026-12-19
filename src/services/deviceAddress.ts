@@ -3,7 +3,11 @@ import { apiClient } from './apiClient';
 
 export interface DeviceAddress {
   name: string; locality: string; city: string; district: string; state: string; country: string; pincode: string; road: string;
-  source: 'server' | 'browser';
+  source: 'server' | 'browser' | 'native';
+}
+const uniqueParts = (...parts: Array<string | undefined>) => [...new Set(parts.map(part => part?.trim()).filter((part): part is string => Boolean(part)))];
+export function formatAddressLabel(address: Pick<DeviceAddress, 'locality' | 'city' | 'district' | 'state'>): string {
+  return uniqueParts(address.locality, address.city, !address.locality ? address.district : '', !address.locality && !address.city ? address.state : '').join(', ');
 }
 let loadingMaps: Promise<void> | null = null;
 async function loadGeocoder() {
@@ -41,9 +45,12 @@ async function loadGeocoder() {
 }
 export function addressFromGoogle(result: google.maps.GeocoderResult): DeviceAddress {
   const get = (type: string) => result.address_components?.find(part => part.types.includes(type))?.long_name || '';
-  const city = get('locality') || get('postal_town');
-  return { name: result.formatted_address, locality: get('sublocality_level_1') || get('neighborhood') || city,
-    city, district: get('administrative_area_level_2'), state: get('administrative_area_level_1'), country: get('country'),
+  const locality = get('sublocality_level_1') || get('sublocality_level_2') || get('neighborhood') || get('administrative_area_level_3');
+  const city = get('locality') || get('postal_town') || get('administrative_area_level_3') || get('administrative_area_level_2') || get('administrative_area_level_1');
+  const district = get('administrative_area_level_2');
+  const state = get('administrative_area_level_1');
+  return { name: formatAddressLabel({ locality, city, district, state }) || result.formatted_address, locality,
+    city, district, state, country: get('country'),
     pincode: get('postal_code'), road: get('route'), source: 'browser' };
 }
 export async function browserReverseGeocode(lat: number, lng: number): Promise<DeviceAddress> {
@@ -61,11 +68,50 @@ export async function browserReverseGeocode(lat: number, lng: number): Promise<D
 }
 export async function resolveDeviceAddress(lat: number, lng: number,
   backend = (a: number, b: number) => apiClient.reverseGeocode(a, b), browser = browserReverseGeocode): Promise<DeviceAddress> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('Invalid location');
+  const native = await nativeReverseGeocode(lat, lng).catch(() => null);
+  if (native) return native;
+  try {
+    const browserAddress = await browser(lat, lng);
+    if (browserAddress?.locality || browserAddress?.city || browserAddress?.name) return browserAddress;
+  } catch { /* The deployed backend is the next legitimate source. */ }
   try {
     const data = await backend(lat, lng);
-    if (data.success && (data.name || data.locality || data.city)) return { name: data.name || data.locality || data.city,
+    if (data.success && (data.name || data.locality || data.city)) {
+      const locality = data.locality || data.city || '';
+      const city = data.city || '';
+      const district = data.district || '';
+      const state = data.state || '';
+      return { name: formatAddressLabel({ locality, city, district, state }) || data.name || city,
       locality: data.locality || data.city || '', city: data.city || '', district: data.district || '', state: data.state || '',
       country: data.country || '', pincode: data.pincode || '', road: data.road || '', source: 'server' };
+    }
   } catch { /* The existing browser key can resolve addresses when a REST key is misconfigured. */ }
-  return browser(lat, lng);
+  throw new Error('No address could be resolved for this location.');
+}
+
+async function nativeReverseGeocode(lat: number, lng: number): Promise<DeviceAddress | null> {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as any).AndroidLocation;
+  if (!bridge || typeof bridge.reverseGeocode !== 'function') return null;
+  const requestId = `address-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      delete (window as any).__myjpgNativeAddress;
+      reject(new Error('Native address lookup timed out.'));
+    }, 7000);
+    (window as any).__myjpgNativeAddress = (id: string, payload: any) => {
+      if (id !== requestId) return;
+      window.clearTimeout(timer);
+      delete (window as any).__myjpgNativeAddress;
+      if (!payload?.success) return reject(new Error(payload?.error || 'Native address lookup failed.'));
+      const locality = String(payload.locality || '');
+      const city = String(payload.city || '');
+      const district = String(payload.district || '');
+      const state = String(payload.state || '');
+      resolve({ name: formatAddressLabel({ locality, city, district, state }), locality, city, district, state,
+        country: String(payload.country || ''), pincode: String(payload.postalCode || ''), road: String(payload.road || ''), source: 'native' });
+    };
+    try { bridge.reverseGeocode(lat, lng, requestId); } catch (error) { window.clearTimeout(timer); reject(error); }
+  });
 }

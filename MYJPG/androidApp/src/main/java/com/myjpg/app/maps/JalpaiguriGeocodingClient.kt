@@ -1,5 +1,9 @@
 package com.myjpg.app.maps
 
+import android.content.Context
+import android.location.Address
+import android.location.Geocoder
+import android.os.Build
 import android.util.Log
 import com.google.android.gms.maps.model.LatLng
 import com.myjpg.app.BuildConfig
@@ -15,6 +19,8 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 data class GeocodeV4Result(
     val kind: LocationKind,
@@ -26,6 +32,8 @@ data class GeocodeV4Result(
     val city: String,
     val postalCode: String,
     val placeId: String,
+    val district: String = "",
+    val state: String = "",
     val primaryLandmarkName: String = "",
     val nearbyLandmarks: List<String> = emptyList()
 )
@@ -44,12 +52,22 @@ object JalpaiguriGeocodingClient {
 
     suspend fun reverseGeocode(
         latLng: LatLng,
-        languageCode: String = "en"
+        languageCode: String = "en",
+        context: Context? = null
     ): Result<GeocodeV4Result> = withContext(Dispatchers.IO) {
         val cacheKey = String.format("%.4f,%.4f:%s", latLng.latitude, latLng.longitude, languageCode)
         cache[cacheKey]?.let { entry ->
             if (System.currentTimeMillis() < entry.expiresAtMs) {
                 return@withContext Result.success(entry.result)
+            }
+        }
+
+        // Android's provider is the first address source. It works without a
+        // browser key and keeps reverse geocoding off the main thread.
+        if (context != null) {
+            nativeReverseGeocode(context, latLng, languageCode)?.let { native ->
+                cache[cacheKey] = CachedGeocodeEntry(native, System.currentTimeMillis() + CACHE_TTL_MS)
+                return@withContext Result.success(native)
             }
         }
 
@@ -63,12 +81,9 @@ object JalpaiguriGeocodingClient {
                 return@withContext directResult
             }
 
-            val errMsg = directResult.exceptionOrNull()?.message.orEmpty()
-            // If Android-restricted key cannot call REST endpoints directly, try backend proxy if configured
-            val isAuthError = errMsg.contains("401") || errMsg.contains("403")
-            if (!isAuthError || BuildConfig.ROUTES_PROXY_BASE_URL.isBlank()) {
-                return@withContext directResult
-            }
+            // The Android key may be browser/app restricted, quota limited or
+            // temporarily unavailable. Always try the deployed proxy next.
+            if (BuildConfig.ROUTES_PROXY_BASE_URL.isBlank()) return@withContext directResult
         }
 
         val proxyResult = callBackendProxy(latLng, languageCode)
@@ -179,15 +194,11 @@ object JalpaiguriGeocodingClient {
                 title = "Near ${destSummary.landmarks.first()}"
                 category = "Area"
             } else {
-                kind = LocationKind.COORDINATES
-                title = String.format("%.5f, %.5f", latLng.latitude, latLng.longitude)
-                category = "Coordinates"
+                return Result.failure(IllegalStateException("No verified place name was found here. Please retry."))
             }
 
             val finalFormatted = formattedAddress.ifBlank {
                 listOf(roadName, locality, city, postalCode).filter { it.isNotBlank() }.joinToString(", ")
-            }.ifBlank {
-                String.format("%.5f, %.5f", latLng.latitude, latLng.longitude)
             }
 
             Result.success(
@@ -198,9 +209,11 @@ object JalpaiguriGeocodingClient {
                     formattedAddress = finalFormatted,
                     roadName = roadName,
                     locality = locality.ifBlank { city },
-                    city = city.ifBlank { "Jalpaiguri" },
+                    city = city,
                     postalCode = postalCode,
                     placeId = destSummary.primaryPlaceId.ifBlank { geocodePlaceId },
+                    district = "",
+                    state = "",
                     primaryLandmarkName = destSummary.primaryPoiName,
                     nearbyLandmarks = destSummary.landmarks
                 )
@@ -217,6 +230,62 @@ object JalpaiguriGeocodingClient {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private suspend fun nativeReverseGeocode(
+        context: Context,
+        latLng: LatLng,
+        languageCode: String
+    ): GeocodeV4Result? {
+        if (!Geocoder.isPresent()) return null
+        val locale = if (languageCode == "bn") java.util.Locale("bn", "IN") else java.util.Locale("en", "IN")
+        val geocoder = Geocoder(context, locale)
+        val addresses: List<Address> = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { continuation ->
+                    geocoder.getFromLocation(latLng.latitude, latLng.longitude, 1, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(result: MutableList<Address>) {
+                            if (continuation.isActive) continuation.resume(result)
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (continuation.isActive) continuation.resume(emptyList())
+                        }
+                    })
+                }
+            } else {
+                geocoder.getFromLocation(latLng.latitude, latLng.longitude, 1).orEmpty()
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Native Geocoder unavailable: ${error.javaClass.simpleName}")
+            return null
+        }
+        val address = addresses.firstOrNull() ?: return null
+        val locality = listOf(address.subLocality, address.subAdminArea)
+            .firstOrNull { !it.isNullOrBlank() }.orEmpty()
+        val city = listOf(address.locality, address.subAdminArea, address.adminArea)
+            .firstOrNull { !it.isNullOrBlank() }.orEmpty()
+        val road = address.thoroughfare.orEmpty()
+        val district = address.subAdminArea.orEmpty()
+        val state = address.adminArea.orEmpty()
+        val title = locality.ifBlank { road }.ifBlank { city }
+        if (title.isBlank() && city.isBlank()) return null
+        val formatted = listOf(title, city)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(", ")
+        return GeocodeV4Result(
+            kind = if (road.isNotBlank()) LocationKind.ROAD else LocationKind.LOCALITY,
+            title = title,
+            category = if (road.isNotBlank()) "Road / Street" else "Locality / Area",
+            formattedAddress = formatted.ifBlank { address.getAddressLine(0).orEmpty() },
+            roadName = road,
+            locality = locality.ifBlank { city },
+            city = city,
+            postalCode = address.postalCode.orEmpty(),
+            placeId = "",
+            district = district,
+            state = state
+        )
     }
 
     private data class DestSummary(

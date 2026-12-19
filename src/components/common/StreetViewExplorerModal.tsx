@@ -279,7 +279,7 @@ export const StreetViewExplorerModal: React.FC<StreetViewExplorerModalProps> = (
             <Loader2 className="w-7 h-7 text-sky-400 animate-spin" />
             <p className="text-sm font-extrabold">Loading Google Street View 360° Panorama...</p>
             <p className="text-xs text-slate-300">
-              {target.title} ({target.lat.toFixed(5)}, {target.lng.toFixed(5)})
+              {target.title}
             </p>
           </div>
         )}

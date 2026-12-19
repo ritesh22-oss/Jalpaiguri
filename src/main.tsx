@@ -1,6 +1,6 @@
 // Ensure window.fetch is writable and routes API requests to the production backend in native WebView
 (function() {
-  const PROD_BACKEND = 'https://jalpaiguri-zxml.vercel.app';
+  const PROD_BACKEND = 'https://jalpaiguri-9xup.vercel.app';
 
   function resolveApiUrl(input: RequestInfo | URL): RequestInfo | URL {
     if (typeof input === 'string') {
@@ -74,7 +74,7 @@ if (typeof window !== 'undefined') {
       '   - https://appassets.androidplatform.net/*\n' +
       '   - https://ais-dev-2kcr4ltnqit3uoxlrm5rmk-546659896182.asia-southeast1.run.app/*\n' +
       '   - https://ais-pre-2kcr4ltnqit3uoxlrm5rmk-546659896182.asia-southeast1.run.app/*\n' +
-      '   - https://jalpaiguri-zxml.vercel.app/*\n' +
+      '   - https://jalpaiguri-9xup.vercel.app/*\n' +
       '   - http://localhost:3000/*\n' +
       '   - http://localhost:5173/*\n' +
       '2. Required APIs to Enable in Google Cloud Console:\n' +

@@ -44,6 +44,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { BloodGroup, isAuthorizedAdminEmail } from '../../types';
 import { isFirebaseConfigured } from '../../lib/firebase';
+import { DeveloperAccess } from '../common/DeveloperAccess';
 
 export const ProfileView: React.FC = () => {
   const {
@@ -461,6 +462,11 @@ export const ProfileView: React.FC = () => {
 
 
         </div>
+
+        <div className="mb-2 pl-2">
+          <h2 className="text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-wider">Settings</h2>
+        </div>
+        <DeveloperAccess />
 
         {/* Section: My Shop */}
         <div className="mb-2 pl-2">

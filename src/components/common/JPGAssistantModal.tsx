@@ -263,7 +263,7 @@ export const JPGAssistantModal: React.FC = () => {
       if (statusCode === 0 || serverErr.toLowerCase().includes('failed to fetch') || serverErr.toLowerCase().includes('network')) {
         displayMsg = lang === 'bn'
           ? '⚠️ ব্যাকএন্ড সংযোগ ব্যর্থ: সার্ভারে পৌঁছানো যাচ্ছে না। আপনার ইন্টারনেট ও মোবাইল ডেটা যাচাই করে নিচে পুনরায় চেষ্টা বোতামে চাপ দিন।'
-          : '⚠️ Backend Connection Error: Could not reach the MYJPG AI server (https://jalpaiguri-zxml.vercel.app). Please check your internet connectivity and tap Retry below.';
+          : '⚠️ Backend Connection Error: Could not reach the MYJPG AI server (https://jalpaiguri-9xup.vercel.app). Please check your internet connectivity and tap Retry below.';
       } else if (statusCode === 429 || serverErr.includes('429') || serverErr.toLowerCase().includes('quota')) {
         displayMsg = lang === 'bn'
           ? '⚠️ এআই কোটা সাময়িকভাবে শেষ হয়েছে (429)। অনুগ্রহ করে এক মিনিট অপেক্ষা করে পুনরায় চেষ্টা করুন।'

@@ -165,6 +165,14 @@ function formatDistanceFromKm(km: number): string {
   return `${km.toFixed(1)} km`;
 }
 
+function friendlyMapError(error: unknown, fallback = 'Place lookup is temporarily unavailable. Please retry.') {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/quota|rate limit|429/i.test(message)) return 'Map search is busy right now. Please retry shortly.';
+  if (/offline|network|fetch|timeout|temporarily unavailable|server|502|503/i.test(message)) return 'Map lookup is temporarily unavailable. Please retry.';
+  if (/not found|no named address|address unavailable|zero results/i.test(message)) return 'No verified place name was found here. Try selecting a nearby road or landmark.';
+  return fallback;
+}
+
 function extractAddressComponent(components: any[] | undefined, type: string): string {
   if (!Array.isArray(components)) return '';
   const match = components.find((c: any) => Array.isArray(c.types) && c.types.includes(type));
@@ -290,7 +298,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     location,
     verifiedGpsLocation,
     isSimulating,
-    requestCurrentLocation,
+    returnToRealGps,
     isWithinServiceRegion,
     distanceToServiceRegionKm,
     setManualLocation
@@ -595,7 +603,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   }, []);
 
   const handleSharePlace = useCallback(async (title: string, address: string, lat: number, lng: number) => {
-    const shareText = `${title}\n${address}\nCoordinates: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const shareText = `${title}${address ? `\n${address}` : ''}`;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({ title, text: shareText });
@@ -726,7 +734,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         const title = detail?.displayName?.text || opts?.fallbackName || 'Selected Place';
         const category = detail?.primaryTypeDisplayName?.text || 'Point of Interest';
         const formattedAddress =
-          detail?.formattedAddress || detail?.shortFormattedAddress || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+          detail?.formattedAddress || detail?.shortFormattedAddress || '';
 
         setInspectedPoint({
           kind: 'poi',
@@ -763,7 +771,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             ? {
                 ...prev,
                 isLoading: false,
-                error: err?.message || 'Unable to load place details.'
+                error: friendlyMapError(err, 'Unable to load place details.')
               }
             : null
         );
@@ -806,7 +814,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         setAutocompleteSuggestions(res.suggestions || []);
       } catch (err: any) {
         if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
-        setSearchError(err?.message || 'Autocomplete temporarily unavailable.');
+        setSearchError(friendlyMapError(err, 'Place search is temporarily unavailable.'));
         setAutocompleteSuggestions([]);
       } finally {
         setIsAutocompleting(false);
@@ -878,7 +886,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         });
       }
     } catch (err: any) {
-      setSearchError(err?.message || 'Unable to load details for selected place.');
+      setSearchError(friendlyMapError(err, 'Unable to load details for selected place.'));
     }
   };
 
@@ -920,7 +928,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         }
       } catch (err: any) {
         console.error('Places Text Search failed:', err);
-        setSearchError(err?.message || 'Google Places search unavailable.');
+        setSearchError(friendlyMapError(err, 'Place search is temporarily unavailable.'));
       } finally {
         setIsSearching(false);
       }
@@ -946,11 +954,11 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const applyReverseGeocodeToState = useCallback((res: ReverseGeocodeResponse, lat: number, lng: number) => {
     setInspectedPoint({
       kind: res.kind || (res.primaryPlace ? 'poi' : res.road ? 'road' : 'locality'),
-      title: res.title || res.primaryPlace?.name || res.road || res.locality || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      title: res.title || res.primaryPlace?.name || res.road || res.locality || res.city || 'Selected location',
       category:
         res.category ||
         (res.primaryPlace ? res.primaryPlace.category || 'Point of Interest' : res.road ? 'Road / Street' : 'Area'),
-      formattedAddress: res.name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      formattedAddress: res.name || '',
       road: res.road || '',
       locality: res.locality || '',
       city: res.city || '',
@@ -994,7 +1002,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       kind: clickedPlaceId ? 'poi' : 'coordinate',
       title: clickedPlaceId ? 'Identifying place...' : 'Resolving street & nearby places...',
       category: 'Looking up location',
-      formattedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      formattedAddress: '',
       road: '',
       locality: '',
       city: '',
@@ -1025,10 +1033,10 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
           prev
             ? {
                 ...prev,
-                title: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-                category: 'Coordinates',
+                title: 'Location not identified',
+                category: 'Place lookup',
                 isLoading: false,
-                error: 'No named address found at these coordinates.'
+                error: 'No verified place name was found here. Try selecting a nearby road or landmark.'
               }
             : null
         );
@@ -1039,10 +1047,10 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         prev
           ? {
               ...prev,
-              title: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-              category: 'Lookup Failed',
+              title: 'Place lookup unavailable',
+              category: 'Retry available',
               isLoading: false,
-              error: err?.message || 'Unable to identify this location right now.'
+              error: friendlyMapError(err, 'Unable to identify this location right now.')
             }
           : null
       );
@@ -1052,7 +1060,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const handleCenterOnMe = async () => {
     setActiveView('user');
     setIsLocating(true);
-    const result = await requestCurrentLocation();
+    const result = await returnToRealGps();
     setIsLocating(false);
     if (!result.success) { setActionFeedback(result.error || 'Unable to obtain GPS. Please retry.'); return; }
     const targetLat = result?.location?.lat ?? safeLat;
@@ -1136,7 +1144,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       case 'locality':
         return 'Locality';
       default:
-        return 'Coordinates';
+        return 'Location';
     }
   };
 
@@ -1729,8 +1737,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                 {inspectedPoint.formattedAddress && (
                   <p className="text-gray-500 leading-snug">{inspectedPoint.formattedAddress}</p>
                 )}
-                <p className="text-[10px] font-mono text-gray-400">
-                  {inspectedPoint.lat.toFixed(5)}, {inspectedPoint.lng.toFixed(5)} •{' '}
+                <p className="text-[10px] text-gray-400">
                   {formatDistanceFromKm(haversineKm(safeLat, safeLng, inspectedPoint.lat, inspectedPoint.lng))} from you
                 </p>
               </div>

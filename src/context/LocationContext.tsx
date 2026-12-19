@@ -33,6 +33,7 @@ interface LocationContextType {
   isLiveTracking: boolean; startLiveTracking: () => void; stopLiveTracking: () => void;
   requestCurrentLocation: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
   requestRealDeviceLocation: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
+  returnToRealGps: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
   refreshLocation: () => Promise<{ success: boolean; locality?: string; error?: string }>;
   setManualLocation: (loc: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string }) => void;
   setSimulatedLocation: (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => Promise<void>;
@@ -44,7 +45,7 @@ interface LocationContextType {
 }
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
 const validPoint = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-const coordinateName = (lat: number, lng: number) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+const coordinateName = (_lat: number, _lng: number) => 'Current device location';
 
 async function sandboxRequest(active: boolean, user: User | null) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -151,7 +152,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       if (version !== addressGeneration.current || gpsVersion !== gpsGeneration.current) return;
       setAddressStatus('failed');
-      setAddressError('No address could be resolved. Your detected coordinates and coverage are still valid. Retry address lookup.');
+      setAddressError('We could not resolve a place name right now. Retry address lookup.');
     }
   }, []);
   const applyGps = useCallback((position: GeolocationPosition, version: number) => {
@@ -216,6 +217,27 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (watch.current !== null) navigator.geolocation?.clearWatch(watch.current);
   }, []);
 
+  const returnToRealGps = useCallback(async () => {
+    if (sandboxRef.current) {
+      stopLiveTracking();
+      updateSandbox(null);
+      setPendingMode(SERVICE_AREA_MODE);
+      // Remove the simulated map location immediately, then synchronize the
+      // server write lock in the background before allowing resident actions.
+      setDeveloperTestMode(true);
+      setServerSandboxLocked(true);
+      try {
+        await syncSession(false);
+        setServerSandboxLocked(false);
+        setDeveloperTestMode(false);
+        setSandboxError(null);
+      } catch (error) {
+        setSandboxError((error as Error).message);
+      }
+    }
+    return requestRealDeviceLocation();
+  }, [requestRealDeviceLocation, stopLiveTracking, syncSession, updateSandbox]);
+
   const activate = useCallback(async (target: { lat: number; lng: number; name: string; locality: string; city?: string; district?: string; state?: string; country?: string }) => {
     if (!validPoint(target.lat, target.lng)) throw new Error('Enter valid latitude and longitude.');
     updateSandbox({ mode: modeRef.current, location: { ...target, locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() } });
@@ -226,12 +248,8 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [updateSandbox, syncSession]);
   const setSimulatedLocation = useCallback(async (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
     if (preset === 'RESET') {
-      stopLiveTracking(); updateSandbox(null); setPendingMode(SERVICE_AREA_MODE);
-      // Keep resident operations locked until the server acknowledges reset.
-      setDeveloperTestMode(true); setServerSandboxLocked(true);
-      void requestRealDeviceLocation();
-      try { await syncSession(false); setServerSandboxLocked(false); setDeveloperTestMode(false); setSandboxError(null); }
-      catch (error) { setSandboxError((error as Error).message); throw error; }
+      const result = await returnToRealGps();
+      if (!result.success) throw new Error(result.error || 'Unable to detect the real device location.');
       return;
     }
     const presets = {
@@ -242,7 +260,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const target = presets[preset];
     await activate({ ...target, name: `${target.locality} (Test location)`, country: 'India' });
-  }, [activate, stopLiveTracking, updateSandbox, requestRealDeviceLocation, syncSession]);
+  }, [activate, returnToRealGps]);
   const setCustomSimulatedLocation = useCallback(async (lat: number, lng: number) => activate({ lat, lng, name: 'Custom test location', locality: 'Custom' }), [activate]);
   const setServiceAreaMode = useCallback((mode: ServiceAreaMode) => {
     if (!['JALPAIGURI_CITY', 'JALPAIGURI_DISTRICT'].includes(mode)) return;
@@ -271,7 +289,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     errorMessage, addressStatus, addressError, retryRealAddress, serviceAreaMode, testCoverageMode: sandbox?.mode || pendingMode, setServiceAreaMode,
     serviceAreaStatus, serviceAreaValidation, isWithinServiceRegion: serviceAreaStatus === 'inside', distanceToServiceRegionKm: serviceAreaValidation?.centerDistanceKm || 0,
     isLocationSelectorOpen, setIsLocationSelectorOpen, isLiveTracking, startLiveTracking, stopLiveTracking,
-    requestCurrentLocation, requestRealDeviceLocation, refreshLocation: requestCurrentLocation, setManualLocation, setSimulatedLocation, setCustomSimulatedLocation,
+    requestCurrentLocation, requestRealDeviceLocation, returnToRealGps, refreshLocation: requestCurrentLocation, setManualLocation, setSimulatedLocation, setCustomSimulatedLocation,
     developerAuthPending, canUseDevSimulation: true, isSimulating, sandboxMode: isSimulating, sandboxError, serverSandboxLocked, getDistanceTo, localities: JALPAIGURI_LOCALITIES }}>{children}</LocationContext.Provider>;
 };
 export function useLocation() {

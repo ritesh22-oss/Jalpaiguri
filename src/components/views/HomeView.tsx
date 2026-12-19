@@ -47,11 +47,12 @@ export const HomeView: React.FC = () => {
   const { navigate } = useNav();
   const { user, firebaseUser } = useAuth();
   const { workers, doctors, localAlerts, civicReports, isRealtimeConnected, refreshData } = useApp();
-  const { location, status, setIsLocationSelectorOpen, requestCurrentLocation } = useLocation();
+  const { location, status, setIsLocationSelectorOpen, returnToRealGps } = useLocation();
   const { isBengali, t, tLocality, tCategory } = useLanguage();
 
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [mapSearchQuery, setMapSearchQuery] = useState('');
 
   const placeholders = isBengali
@@ -109,8 +110,13 @@ export const HomeView: React.FC = () => {
   const handleUseCurrentLocation = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsDetectingLocation(true);
-    await requestCurrentLocation();
-    setIsDetectingLocation(false);
+    setLocationError(null);
+    try {
+      const result = await returnToRealGps();
+      if (!result.success) setLocationError(result.error || 'Unable to detect your device location.');
+    } finally {
+      setIsDetectingLocation(false);
+    }
   };
 
   const quickServices = [
@@ -217,6 +223,7 @@ export const HomeView: React.FC = () => {
               <span>{isBengali ? 'জিপিএস' : 'GPS'}</span>
             </button>
           </div>
+          {locationError && <p role="status" className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">{locationError}</p>}
 
           {/* 4. Search Section */}
           <div className="space-y-1.5 pt-0.5">

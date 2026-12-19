@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.Address
+import android.location.Geocoder
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -28,6 +30,12 @@ import com.myjpg.app.auth.PhoneAuthManager
 import com.myjpg.app.auth.GoogleAuthManager
 import com.myjpg.app.maps.NativeMapActivity
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import android.os.Build
+import java.util.Locale
+import kotlin.coroutines.resume
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +53,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MYJPG_MainActivity"
         // Production web app URL hosted on Vercel or local assets
-        const val WEB_APP_URL = "https://jalpaiguri-zxml.vercel.app/"
+        const val WEB_APP_URL = "https://jalpaiguri-9xup.vercel.app/"
     }
 
     // App surface color matching React warm background
@@ -119,6 +127,7 @@ class MainActivity : ComponentActivity() {
             }
 
             addJavascriptInterface(AndroidGoogleAuthInterface(), "AndroidGoogleAuth")
+            addJavascriptInterface(AndroidLocationInterface(), "AndroidLocation")
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -394,6 +403,55 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
+    }
+
+    inner class AndroidLocationInterface {
+        @JavascriptInterface
+        fun reverseGeocode(latitude: Double, longitude: Double, requestId: String) {
+            lifecycleScope.launch {
+                val payload = withContext(Dispatchers.IO) { resolveNativeAddress(latitude, longitude) }
+                val callback = "window.__myjpgNativeAddress?.(${JSONObject.quote(requestId)}, ${payload.toString()});"
+                webView.evaluateJavascript(callback, null)
+            }
+        }
+    }
+
+    private suspend fun resolveNativeAddress(latitude: Double, longitude: Double): JSONObject {
+        if (!Geocoder.isPresent()) return JSONObject().put("success", false).put("error", "Geocoder unavailable")
+        val geocoder = Geocoder(this, Locale("en", "IN"))
+        val addresses: List<Address> = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { continuation ->
+                    geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(result: MutableList<Address>) {
+                            if (continuation.isActive) continuation.resume(result)
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (continuation.isActive) continuation.resume(emptyList())
+                        }
+                    })
+                }
+            } else {
+                geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Native address lookup failed: ${error.javaClass.simpleName}")
+            return JSONObject().put("success", false).put("error", "Native geocoder failed")
+        }
+        val address = addresses.firstOrNull()
+            ?: return JSONObject().put("success", false).put("error", "No address found")
+        val locality = address.subLocality.orEmpty().ifBlank { address.subAdminArea.orEmpty() }
+        val city = address.locality.orEmpty().ifBlank { address.subAdminArea.orEmpty() }.ifBlank { address.adminArea.orEmpty() }
+        if (locality.isBlank() && city.isBlank()) return JSONObject().put("success", false).put("error", "No locality found")
+        return JSONObject()
+            .put("success", true)
+            .put("locality", locality)
+            .put("city", city)
+            .put("district", address.subAdminArea.orEmpty())
+            .put("state", address.adminArea.orEmpty())
+            .put("country", address.countryName.orEmpty())
+            .put("postalCode", address.postalCode.orEmpty())
+            .put("road", address.thoroughfare.orEmpty())
     }
 
     override fun onDestroy() {

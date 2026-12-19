@@ -142,7 +142,6 @@ export const ReportLocationSection: React.FC<ReportLocationSectionProps> = ({
             </p>
 
             <div className="flex items-center gap-3 mt-2 text-[10px] text-[#8C9B93] dark:text-[#A2B3AA]">
-              <span>Coords: {locationData.lat.toFixed(4)}, {locationData.lng.toFixed(4)}</span>
               {locationData.accuracy && (
                 <span>GPS Accuracy: ±{locationData.accuracy}m</span>
               )}

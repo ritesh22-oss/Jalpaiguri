@@ -653,13 +653,11 @@ export const SafetySosView: React.FC<SafetySosViewProps> = ({ onBack, onNavigate
               </button>
             </div>
             <p className="text-xs text-[#713F12] dark:text-amber-200 leading-relaxed">
-              This is a safety test simulation. Device coordinates were verified. <strong className="font-bold">No real emergency services or community members were contacted.</strong>
+              This is a safety test simulation. The selected place was verified. <strong className="font-bold">No real emergency services or community members were contacted.</strong>
             </p>
             <div className="bg-white/85 dark:bg-[#0F172A] rounded-2xl p-3 text-xs space-y-1">
               <p className="text-[#55685F] dark:text-[#A2B3AA]">
-                Detected GPS:{' '}
-                {typeof location?.lat === 'number' ? location.lat.toFixed(4) : '26.5414'}°,{' '}
-                {typeof location?.lng === 'number' ? location.lng.toFixed(4) : '88.7196'}°
+                Detected place: {location?.locality || location?.city || 'Current device location'}
               </p>
               <p className="text-[#55685F] dark:text-[#A2B3AA]">
                 Accuracy: ±{location?.accuracy || 20}m

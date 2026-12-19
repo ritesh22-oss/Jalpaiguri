@@ -11,9 +11,9 @@ export function RealLocationCard() {
       <span className={validation?.isInside ? 'text-emerald-600' : 'text-rose-600'}>{validation ? `${validation.isInside ? 'Inside' : 'Outside'} coverage` : 'GPS pending'}</span>
     </div>
     {point ? <>
-      <p className="text-base font-extrabold text-slate-900 dark:text-white">{point.locality || point.city || `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`}</p>
+      <p className="text-base font-extrabold text-slate-900 dark:text-white">{point.locality || point.city || point.name || 'Current device location'}</p>
       <p className="text-xs text-slate-500">{[point.district && point.district !== point.city ? point.district : '', point.state, point.country].filter(Boolean).join(', ')}</p>
-      <p className="text-xs text-slate-500">{point.lat.toFixed(5)}, {point.lng.toFixed(5)}{typeof point.accuracy === 'number' ? ` · GPS accuracy ±${Math.round(point.accuracy)} m` : ''}</p>
+      {typeof point.accuracy === 'number' && <p className="text-xs text-slate-500">GPS accuracy ±{Math.round(point.accuracy)} m</p>}
       {validation && <p className="text-xs text-slate-500">{validation.centerDistanceKm.toLocaleString()} km from Jalpaiguri</p>}
       {realLocationStatus === 'detecting' && <p role="status" className="text-xs">Updating real GPS…</p>}
       {addressStatus === 'loading' && <p role="status" className="text-xs">Resolving your address…</p>}

@@ -141,11 +141,6 @@ export const LocationSelectorModal: React.FC = () => {
                     {location.name}
                   </p>
                 </div>
-                {location.lat && location.lng && (
-                  <p className="text-[11px] text-gray-500 font-mono mt-0.5">
-                    Coordinates: {location.lat.toFixed(4)}°, {location.lng.toFixed(4)}°
-                  </p>
-                )}
               </div>
 
               {location.locationSource === 'gps' ? (
@@ -394,9 +389,6 @@ export const LocationSelectorModal: React.FC = () => {
                           <h4 className="text-xs font-extrabold text-[#11241C]">
                             {city.name}
                           </h4>
-                          <p className="text-[10px] text-gray-500">
-                            Coordinates: {city.lat.toFixed(2)}°, {city.lng.toFixed(2)}°
-                          </p>
                         </div>
                       </div>
                       <ChevronRight className="w-4 h-4 text-[#8C9B93]" />

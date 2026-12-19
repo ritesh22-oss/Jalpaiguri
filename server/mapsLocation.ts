@@ -64,8 +64,10 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
     if (!result) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
     const comps = result.addressComponents || result.address_components || [];
     const road = component(comps, 'route');
-    const city = component(comps, 'locality');
-    const locality = component(comps, 'sublocality_level_1') || component(comps, 'neighborhood') || city;
+    const district = component(comps, 'administrative_area_level_2');
+    const state = component(comps, 'administrative_area_level_1');
+    const city = component(comps, 'locality') || component(comps, 'postal_town') || component(comps, 'administrative_area_level_3') || district || state;
+    const locality = component(comps, 'sublocality_level_1') || component(comps, 'sublocality_level_2') || component(comps, 'neighborhood') || component(comps, 'administrative_area_level_3') || city;
     const address = result.formattedAddress || result.formatted_address || '';
     const title = selected?.displayName?.text || road || locality || address;
     if (!title) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
@@ -73,7 +75,7 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
       kind: selected ? 'poi' : road ? 'road' : 'locality', title,
       category: selected?.primaryTypeDisplayName?.text || (road ? 'Road / Street' : 'Locality / Area'),
       name: address, locality, city, district: component(comps, 'administrative_area_level_2'),
-      state: component(comps, 'administrative_area_level_1'), country: component(comps, 'country'), pincode: component(comps, 'postal_code'), road,
+      state, country: component(comps, 'country'), pincode: component(comps, 'postal_code'), road,
       placeId: result.id || result.place_id,
       primaryPlace: selected ? { placeId: selected.id, name: title, category: selected.primaryTypeDisplayName?.text || 'Place', address,
         rating: selected.rating, userRatingCount: selected.userRatingCount, googleMapsUri: selected.googleMapsUri, openNow: selected.currentOpeningHours?.openNow } : null,

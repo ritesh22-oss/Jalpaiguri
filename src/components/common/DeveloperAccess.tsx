@@ -29,7 +29,7 @@ function PublicSandboxControls() {
       <span><span className="text-[#007AFF] mr-2">‹/›</span>Developer Test Mode</span><span>{open ? '▴' : '▾'}</span>
     </button>
     <p className="text-slate-500">Explore and test MYJPG from any location. No developer account required.</p>
-    {isSimulating && <p role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 font-bold text-blue-600 dark:text-blue-300">Public sandbox · {location?.locality} (Test location) · {serviceAreaStatus} coverage</p>}
+    {isSimulating && <p role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 font-bold text-blue-600 dark:text-blue-300">Test mode · {location?.locality || location?.city || 'Selected area'} · {serviceAreaStatus} coverage</p>}
     {open && <div className="space-y-3">
       <fieldset disabled={busy} className="space-y-3">
         <div className="flex items-center justify-between gap-2 border-t dark:border-white/10 pt-3">
@@ -59,21 +59,14 @@ function PublicSandboxControls() {
         <button type="button" className={`${button} w-full`} onClick={() => void run(() => setSimulatedLocation('RESET'))}>Reset to Real Device GPS</button>
       </fieldset>
       <p className="text-slate-500">Test actions stay isolated. Emergency dispatch, blood requests, civic complaints, bookings and resident notifications never go to production from this sandbox. Normal sign-in and administrator permissions still apply.</p>
-      {realDeviceLocation && <p className="text-slate-500">Real GPS: {realDeviceLocation.city || realDeviceLocation.locality || `${realDeviceLocation.lat.toFixed(5)}, ${realDeviceLocation.lng.toFixed(5)}`}. Simulation does not change this reading.</p>}
+      {realDeviceLocation && <p className="text-slate-500">Real GPS: {realDeviceLocation.city || realDeviceLocation.locality || 'Current device location'}. Simulation does not change this reading.</p>}
     </div>}
     {(message || sandboxError) && <p role="status" className="text-amber-700 dark:text-amber-300">{message || sandboxError}</p>}
   </section>;
 }
 
 export function DeveloperModePanel() {
-  const { isSimulating, location, serviceAreaStatus, serverSandboxLocked, sandboxError } = useLocation();
-  const { currentView } = useNav();
-  const [open, setOpen] = useState(false);
-  if ((!isSimulating && !serverSandboxLocked && !sandboxError) || (serviceAreaStatus !== 'inside' && !['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView))) return null;
-  return <aside aria-label="Public sandbox mode" className="fixed bottom-20 right-3 z-[100] w-[min(360px,calc(100vw-24px))] rounded-2xl border border-blue-300 bg-white dark:bg-slate-900 shadow-xl text-xs">
-    <button type="button" aria-expanded={open} className="w-full p-3 font-bold text-blue-600 text-left" onClick={() => setOpen(value => !value)}>
-      {isSimulating ? `Public sandbox · ${location?.locality} (Test) · ${location?.lat.toFixed(4)}, ${location?.lng.toFixed(4)}` : 'Sandbox write lock · reset to resume production'} {open ? '▴' : '▾'}
-    </button>
-    {open && <div className="max-h-[65dvh] overflow-y-auto"><PublicSandboxControls /></div>}
-  </aside>;
+  // Controls are available from the location gate and Profile settings. A
+  // persistent floating panel obscured navigation and map controls.
+  return null;
 }

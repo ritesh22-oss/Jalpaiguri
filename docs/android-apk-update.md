@@ -26,7 +26,7 @@ through `MYJPG_RELEASE_STORE_FILE`, `MYJPG_RELEASE_STORE_PASSWORD`,
 production certificate for an existing installed app.
 
 Bundled Android builds inject `VITE_API_BASE_URL` from environment/root env or
-`ROUTES_PROXY_BASE_URL` (default `https://jalpaiguri-zxml.vercel.app`). Hosted web
+`ROUTES_PROXY_BASE_URL` (default `https://jalpaiguri-9xup.vercel.app`). Hosted web
 builds can leave this empty. `ANDROID_MAPS_API_KEY` is an optional native SDK key
 restricted to the Android package and signing certificate. Existing `MAPS_API_KEY`
 in `MYJPG/local.properties` is also supported.

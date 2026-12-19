@@ -172,7 +172,7 @@ export const ProfileSetupView: React.FC = () => {
                     <p className="text-[11px] text-gray-500 dark:text-[#A2B3AA]">
                       {location.isApproximate
                         ? (isBengali ? 'এলাকা নির্বাচিত' : 'Locality selected')
-                        : `${isBengali ? 'সরাসরি জিপিএস' : 'Realtime GPS'}: ${formatNumber(location.lat.toFixed(4))}, ${formatNumber(location.lng.toFixed(4))}`}
+                        : (isBengali ? 'সরাসরি জিপিএস' : 'Realtime GPS')}
                     </p>
                   </div>
                 </div>

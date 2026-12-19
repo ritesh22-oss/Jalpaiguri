@@ -147,9 +147,11 @@ fun JalpaiguriMapScreen(
     }
 
     fun formatPlacesError(prefix: String, e: Exception): String {
-        return when (e) {
-            is ApiException -> "$prefix (${e.statusCode}): ${e.localizedMessage ?: "Check Places API (New) & key"}"
-            else -> "$prefix: ${e.localizedMessage ?: "Network error"}"
+        val message = e.localizedMessage.orEmpty()
+        return when {
+            message.contains("quota", ignoreCase = true) || message.contains("429") -> "Map search is busy right now. Please retry shortly."
+            message.contains("not found", ignoreCase = true) || message.contains("no verified", ignoreCase = true) -> "No verified place name was found here. Try a nearby road or landmark."
+            else -> "Map lookup is temporarily unavailable. Please retry."
         }
     }
 
@@ -272,7 +274,7 @@ fun JalpaiguriMapScreen(
             selectedPlace = MapPlaceItem(
                 id = "tap-${clickedLatLng.latitude}-${clickedLatLng.longitude}",
                 name = "Identifying road or place...",
-                address = String.format("%.5f, %.5f", clickedLatLng.latitude, clickedLatLng.longitude),
+                address = "",
                 category = "Resolving Location",
                 latLng = clickedLatLng,
                 kind = LocationKind.COORDINATES
@@ -281,7 +283,7 @@ fun JalpaiguriMapScreen(
             try {
                 coroutineScope {
                     val geocodeDeferred = async {
-                        JalpaiguriGeocodingClient.reverseGeocode(clickedLatLng)
+                        JalpaiguriGeocodingClient.reverseGeocode(clickedLatLng, context = context)
                     }
                     val nearbyDeferred = if (placesClient != null) {
                         async {
@@ -348,10 +350,10 @@ fun JalpaiguriMapScreen(
                             val errMsg = geocodeResult.exceptionOrNull()?.message
                             if (!errMsg.isNullOrBlank()) statusMessage = errMsg
                             MapPlaceItem(
-                                id = "coords-${clickedLatLng.latitude}-${clickedLatLng.longitude}",
-                                name = String.format("%.5f, %.5f", clickedLatLng.latitude, clickedLatLng.longitude),
-                                address = "Exact coordinates (no road/place details available)",
-                                category = "Coordinates",
+                                id = "unresolved-location",
+                                name = "Location not identified",
+                                address = "No verified place name was found here.",
+                                category = "Place lookup",
                                 latLng = clickedLatLng,
                                 kind = LocationKind.COORDINATES,
                                 nearbyPlaces = nearbyItems
@@ -1116,7 +1118,7 @@ fun JalpaiguriMapScreen(
                                 modifier = Modifier.padding(top = 2.dp)
                             ) {
                                 Text(
-                                    text = "$distText away • ${String.format("%.5f, %.5f", place.latLng.latitude, place.latLng.longitude)}",
+                                    text = "$distText away",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = BrandBlue

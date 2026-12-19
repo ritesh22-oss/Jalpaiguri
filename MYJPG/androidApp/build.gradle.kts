@@ -49,7 +49,7 @@ val mapsApiKey: String = (
 val routesProxyBaseUrl: String = (
     localProperties.getProperty("ROUTES_PROXY_BASE_URL")
         ?: System.getenv("ROUTES_PROXY_BASE_URL")
-        ?: "https://jalpaiguri-zxml.vercel.app"
+        ?: "https://jalpaiguri-9xup.vercel.app"
 ).trim().trimEnd('/')
 
 // Supply signing material through local.properties or CI secrets; never commit a keystore.
@@ -136,7 +136,9 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     val apiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: rootEnvProperties.getProperty("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: routesProxyBaseUrl
-    require(apiBase.startsWith("https://")) { "Android VITE_API_BASE_URL must use HTTPS" }
+    require(apiBase.startsWith("https://") && !Regex("https://(localhost|127\\.0\\.0\\.1)(?::\\d+)?").containsMatchIn(apiBase)) {
+        "Android VITE_API_BASE_URL must use a deployed HTTPS backend"
+    }
     environment("VITE_API_BASE_URL", apiBase)
     inputs.property("androidApiBase", apiBase)
 
