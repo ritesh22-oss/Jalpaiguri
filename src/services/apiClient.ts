@@ -1,5 +1,5 @@
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
-import { assertProductionOperation } from '../lib/developerTestMode';
+import { assertProductionOperation, isDeveloperTestMode } from '../lib/developerTestMode';
 import { auth } from '../lib/firebase';
 
 /**
@@ -323,6 +323,7 @@ class ApiClient {
       }
     }
 
+    if (isDeveloperTestMode()) mergedHeaders['X-MYJPG-Test-Mode'] = 'true';
     try {
       if (!isReadOnlyApiRequest(String(fetchOptions.method || 'GET'), targetUrl)) assertProductionOperation();
       const response = await fetch(targetUrl, {

@@ -251,7 +251,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (isSubmittingRef.current) return;
     if (isDeveloperTestMode() || location?.locationSource === 'simulated') {
       console.warn('[SAFETY] Blocked SOS dispatch while developer location simulation is active.');
-      setSosError('Simulated developer location cannot trigger real emergency dispatch. Reset to real device GPS first.');
+      setSosError('Public sandbox: no real emergency was sent. Use Test Safety Alert to preview the flow, or reset to real GPS.');
       setSosStateSync('FAILED');
       return;
     }
@@ -546,7 +546,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [setSosStateSync]);
 
   const call112 = useCallback(() => {
-    if (isActiveDeveloperTestSession()) { setSosError('Developer test mode: emergency calls are disabled.'); return; }
+    if (isActiveDeveloperTestSession()) { setSosError('Public sandbox: emergency calls are disabled.'); return; }
     window.location.href = 'tel:112';
   }, []);
 
@@ -562,7 +562,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [user?.name, verifiedGpsLocation, activeEvent?.id]);
 
   const shareEmergencyLocation = useCallback(async () => {
-    if (isDeveloperTestMode()) { setSosError('Developer test mode: emergency sharing is disabled.'); return; }
+    if (isDeveloperTestMode()) { setSosError('Public sandbox: emergency sharing is disabled.'); return; }
     const text = getEmergencyMessageText();
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -585,7 +585,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [getEmergencyMessageText, verifiedGpsLocation]);
 
   const sendSmsToTrustedContacts = useCallback(() => {
-    if (isDeveloperTestMode()) { setSosError('Developer test mode: SMS is disabled.'); return; }
+    if (isDeveloperTestMode()) { setSosError('Public sandbox: SMS is disabled.'); return; }
     if (trustedContacts.length === 0) return;
     const text = encodeURIComponent(getEmergencyMessageText());
     const firstContactPhone = trustedContacts[0].phone.replace(/[^0-9+]/g, '');

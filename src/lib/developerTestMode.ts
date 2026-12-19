@@ -1,11 +1,12 @@
-// Runtime state comes from a verified server session, never localStorage.
-let testMode = false;
-let confirmedTestSession = false;
+import { readSandboxSession } from './publicSandbox';
+// Public sandbox state restricts operations; it never confers production permissions.
+let testMode = Boolean(readSandboxSession());
+let confirmedTestSession = testMode;
 export const isDeveloperTestMode = () => testMode;
 export const isActiveDeveloperTestSession = () => testMode && confirmedTestSession;
 export function setDeveloperTestMode(active: boolean, confirmed = true) { testMode = active; confirmedTestSession = confirmed; }
 export function assertProductionOperation() {
-  if (testMode) throw new Error('Developer test mode: this production operation is disabled. Reset to Real Device GPS first.');
+  if (testMode) throw new Error('Public sandbox: this production operation is disabled. Reset to Real Device GPS first.');
 }
 export const sandboxRecords: Array<{ operation: string; path: string; data?: unknown }> = [];
 export function recordSandboxOperation(operation: string, path: string, data?: unknown) {

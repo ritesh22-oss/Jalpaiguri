@@ -1,3 +1,4 @@
+import { canExploreSandboxAsGuest } from './utils/guestAccess';
 import { startupLocationGate } from './utils/startupLocation';
 import { LocationVerificationView } from './components/views/LocationVerificationView';
 import { isDeveloperTestMode, isActiveDeveloperTestSession, recordSandboxOperation } from './lib/developerTestMode';
@@ -133,7 +134,7 @@ const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
   const { currentView, replaceView, navigate, goBack, params } = useNav();
   const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
-  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, developerAuthPending, canUseDevSimulation, isSimulating } = useLocation();
+  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
   const { isOnline } = useOnlineStatus();
@@ -185,7 +186,7 @@ const AppContent: React.FC = () => {
       if (active && created) setShowWelcomePopup(true);
     }).catch(() => { /* The durable server event can be retried at the next login. */ });
     return () => { active = false; };
-  }, [isAuthenticated, firebaseUser?.uid, developerAuthPending]);
+  }, [isAuthenticated, firebaseUser?.uid, developerAuthPending, isSimulating, serverSandboxLocked]);
 
   // Unified Router & Protection State Machine
   React.useEffect(() => {
@@ -208,14 +209,14 @@ const AppContent: React.FC = () => {
 
     // B. Unauthenticated Users trying to access protected views
     if (!isAuthenticated) {
-      if (!isPublicAuthView && currentView !== 'outside-area') {
+      if (!isPublicAuthView && currentView !== 'outside-area' && !canExploreSandboxAsGuest(currentView, isSimulating)) {
         console.log(`[AUTH] routing decision: ${currentView} (unauthenticated) -> onboarding`);
         replaceView('onboarding');
       }
       return;
     }
 
-    if (canUseDevSimulation && !isSimulating && ['onboarding', 'outside-area', 'auth'].includes(currentView)) return;
+    if (isSimulating && isPublicAuthView) return;
 
     // Approved developers can inspect existing authentication screens without signing out.
     if (canUseDevSimulation && params.developerInspect === true && isPublicAuthView) return;

@@ -1,3 +1,4 @@
+import { isDeveloperTestMode } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   Droplet,
@@ -64,7 +65,7 @@ export const CreateBloodRequestView: React.FC = () => {
       };
 
       await addDoc(collection(db, 'blood_requests'), requestData);
-      alert(isBengali ? 'অনুরোধ সফলভাবে পোস্ট করা হয়েছে!' : 'Blood request posted successfully!');
+      alert(isDeveloperTestMode() ? 'Sandbox blood request recorded locally. No real donors or residents were notified.' : isBengali ? 'অনুরোধ সফলভাবে পোস্ট করা হয়েছে!' : 'Blood request posted successfully!');
       navigate('blood');
     } catch (err) {
       console.error('Error creating blood request:', err);

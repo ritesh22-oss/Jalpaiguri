@@ -1,3 +1,4 @@
+import { RealLocationCard } from '../common/RealLocationCard';
 import { DeveloperAccess } from '../common/DeveloperAccess';
 import React, { useState } from 'react';
 import { JPGLogo } from '../common/JPGLogo';
@@ -26,8 +27,8 @@ interface OutsideAreaViewProps {
 export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) => {
   const {
     location,
-    requestCurrentLocation,
-    status,
+    requestRealDeviceLocation,
+    realLocationStatus: status,
     errorMessage,
     serviceAreaValidation,
     isSimulating,
@@ -39,15 +40,9 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await requestCurrentLocation();
+    await requestRealDeviceLocation();
     setIsRefreshing(false);
   };
-
-  const detectedCity = location?.city || location?.locality || 'Unknown City';
-  const detectedState = location?.state || location?.country || 'Detected Region';
-  const distanceText = serviceAreaValidation?.centerDistanceKm
-    ? `${serviceAreaValidation.centerDistanceKm} km from Jalpaiguri`
-    : null;
 
   return (
     <div className="min-h-screen bg-[#F8FBFF] dark:bg-[#020617] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col justify-between p-4 sm:p-6 max-w-lg mx-auto select-none transition-colors">
@@ -110,27 +105,7 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
             </p>
           </div>
 
-          {/* Detected Location Box */}
-          <div className="bg-[#F5F9FF] dark:bg-[#0B172A] border border-[#DCEAFE] dark:border-blue-900/40 rounded-2xl p-4 text-left space-y-3 transition-colors">
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#DCEAFE]/80 dark:border-blue-900/30">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0052CC] dark:text-[#60A5FA]">
-                <Compass className="w-3.5 h-3.5 shrink-0" />
-                <span>Your current location</span>
-              </div>
-              <span className="text-xs font-bold text-[#B42318] dark:text-red-400 shrink-0">
-                {isSimulating ? 'Simulated · ' : ''}Outside coverage
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-base sm:text-[17px] font-extrabold text-[#11241C] dark:text-white tracking-tight leading-tight">
-                {detectedCity}
-              </p>
-              <p className="text-xs font-medium text-[#475467] dark:text-[#A2B3AA] tabular-nums">
-                {detectedState}{distanceText ? ` · ${distanceText}` : ''}
-              </p>
-            </div>
-          </div>
+          <RealLocationCard />
 
           <p className="text-xs font-medium text-[#667085] dark:text-[#94A3B8]">
             We're not available in your current location yet.

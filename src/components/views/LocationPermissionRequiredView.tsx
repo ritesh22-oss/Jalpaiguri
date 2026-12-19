@@ -21,7 +21,7 @@ interface LocationPermissionRequiredViewProps {
 
 export const LocationPermissionRequiredView: React.FC<LocationPermissionRequiredViewProps> = ({ onNavigate }) => {
   const {
-    requestCurrentLocation,
+    requestRealDeviceLocation,
     status,
     errorMessage
   } = useLocation();
@@ -31,7 +31,7 @@ export const LocationPermissionRequiredView: React.FC<LocationPermissionRequired
 
   const handleAllowAndRetry = async () => {
     setIsRetrying(true);
-    await requestCurrentLocation();
+    await requestRealDeviceLocation();
     setIsRetrying(false);
   };
 

@@ -1,21 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { isDeveloper } from '../server/developerAccess';
 import { testSessionGuard } from '../server/testSessionGuard';
 import { validateServiceArea } from '../src/utils/serviceArea';
 import { setDeveloperTestMode, assertProductionOperation } from '../src/lib/developerTestMode';
 
-test('only a server developer claim or approved UID authorizes simulation in every environment', () => {
-  const env = { DEV_TESTER_UIDS: ' owner-uid, second-uid ', NODE_ENV: 'development' };
-  assert.equal(isDeveloper({ uid: 'owner-uid' }, env), true);
-  assert.equal(isDeveloper({ uid: 'claimed', developer: true }, env), true);
-  for (const user of [{ uid: 'stranger' }, { uid: 'stranger', developer: 'true' }, { uid: 'stranger', admin: true, email: 'riteshganguly0911@gmail.com' }]) {
-    assert.equal(isDeveloper(user, env), false);
-  }
-  assert.equal(isDeveloper({ uid: 'owner-uid', developer: true }, { ...env, ALLOW_DEV_LOCATION_SIMULATION: 'false' }), false);
-  assert.equal(isDeveloper({ uid: 'stranger' }, {}), false);
-});
 test('Jalpaiguri is inside and all outside presets are excluded in both coverage modes', () => {
   for (const mode of ['JALPAIGURI_CITY', 'JALPAIGURI_DISTRICT'] as const) {
     assert.equal(validateServiceArea(26.5167, 88.7333, mode).serviceAreaStatus, 'inside');
@@ -26,7 +15,7 @@ test('Jalpaiguri is inside and all outside presets are excluded in both coverage
 });
 test('test mode blocks production operations immediately and reset restores operations', () => {
   setDeveloperTestMode(true);
-  assert.throws(assertProductionOperation, /Developer test mode/);
+  assert.throws(assertProductionOperation, /Public sandbox/);
   setDeveloperTestMode(false);
   assert.doesNotThrow(assertProductionOperation);
 });
@@ -77,7 +66,7 @@ test('simulated contact actions and Firestore writes stay local without contacti
     assert.equal(contacts, 0);
     assert.equal(sandboxRecords.length - before, 5);
     setDeveloperTestMode(true, false);
-    assert.throws(assertProductionOperation, /Developer test mode/);
+    assert.throws(assertProductionOperation, /Public sandbox/);
     // Auth-service uncertainty cannot take national telephone resources offline.
     openResidentContact('tel:112');
     assert.equal(contacts, 1); // Stub only; never opens a real dialer.

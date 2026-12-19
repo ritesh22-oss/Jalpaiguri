@@ -1,0 +1,39 @@
+# Files changed for public sandbox and real GPS
+
+- `.env.example`
+- `docs/developer-access.md`
+- `docs/production-location-notifications.md`
+- `docs/public-sandbox-files.md`
+- `docs/public-sandbox-update.md`
+- `firestore.rules`
+- `package.json`
+- `public/service-worker.js`
+- `scripts/set-developer-claim.mjs` (removed: obsolete developer approval)
+- `server.ts`
+- `server/developerAccess.ts` (removed: obsolete developer approval)
+- `server/phoneAuth.ts`
+- `server/publicSandbox.ts`
+- `server/testSessionGuard.ts`
+- `src/App.tsx`
+- `src/components/common/DeveloperAccess.tsx`
+- `src/components/common/RealLocationCard.tsx`
+- `src/components/views/CreateBloodRequestView.tsx`
+- `src/components/views/LocationPermissionRequiredView.tsx`
+- `src/components/views/LocationVerificationView.tsx`
+- `src/components/views/OutsideAreaView.tsx`
+- `src/context/AppContext.tsx`
+- `src/context/LocationContext.tsx`
+- `src/context/SafetyContext.tsx`
+- `src/lib/developerTestMode.ts`
+- `src/lib/firebase.ts`
+- `src/lib/publicSandbox.ts`
+- `src/services/apiClient.ts`
+- `src/services/deviceAddress.ts`
+- `src/utils/guestAccess.ts`
+- `tests/developer-access.test.ts`
+- `tests/device-address.test.ts`
+- `tests/firestore-notifications.test.ts`
+- `tests/location-context.test.ts`
+- `tests/public-sandbox-browser.mjs`
+- `tests/public-sandbox.test.ts`
+- `tests/vercel-routes.test.ts`

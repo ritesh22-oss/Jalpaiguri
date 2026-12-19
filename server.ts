@@ -1,3 +1,4 @@
+import { createPublicSandboxRouter } from './server/publicSandbox';
 import { validateServiceArea } from './src/utils/serviceArea';
 import { notificationsRouter } from './server/notifications';
 import { createMapsLocationRouter } from './server/mapsLocation';
@@ -65,7 +66,7 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-MYJPG-Test-Mode');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
   }
@@ -74,6 +75,7 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
 
 // A server-managed test session blocks all production mutations, even if a client
 // omits its simulation marker. Auth/session operations above remain available.
+app.use('/api/sandbox', createPublicSandboxRouter());
 app.use('/api', testSessionGuard());
 
 // Safe lazy initialization for Gemini AI via centralized apiKeyService

@@ -1,5 +1,7 @@
 # Production location, Maps and notification update
 
+> The developer-only access instructions in this historical report are superseded by [Public Developer Test Mode](public-sandbox-update.md). Public sandbox entry no longer needs developer approval.
+
 Implemented in the existing Firebase project and application. No live database records, registered users, cloud API settings, billing configuration or Vercel deployment were modified during this work.
 
 ## Behavior and fixes
@@ -28,7 +30,7 @@ The local configuration audit found that both Maps variables currently contain t
 | `FIREBASE_DATABASE_ID` | `ai-studio-jalpaiguri-c7f24f1b-1627-4ebc-b7c6-5ea86cab913a` |
 | `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | Authorized service-account credentials for the same project. Needed on Vercel for verified developer access and server-managed notifications. Prefer existing Application Default Credentials where supported locally. Never prefix secrets with `VITE_`. |
 | `WELCOME_REGISTRATION_START_AT` | **Set once** to the ISO UTC timestamp of the first production rollout of this welcome system. Keep the same value on every later deploy. Accounts created before this boundary are existing users; later accounts remain eligible even if initialization is delayed. Missing/invalid configuration fails explicitly rather than welcoming every existing account. |
-| `DEV_TESTER_UIDS` or custom claim `developer: true` | Existing exact-UID/server claim approval. `ALLOW_DEV_LOCATION_SIMULATION=true` enables the feature for approved accounts. |
+| Public sandbox | No developer UID, claim, email or approval variable is required. See the current public sandbox report. |
 | `AUTH_ALLOWED_ORIGINS` | Exact approved HTTPS production origin(s), plus Android/local origins actually used. No wildcard. |
 | `VITE_API_BASE_URL` | Empty for same-origin Vercel web. Preserve the approved HTTPS backend origin for Android builds. |
 | `VITE_FIREBASE_*` | Preserve the existing Firebase project configuration and current valid web key. No Firebase project or account migration is required. |

@@ -1,4 +1,3 @@
-import { isDeveloper } from './developerAccess';
 import { Router, Request, Response, NextFunction } from 'express';
 import { DecodedIdToken } from 'firebase-admin/auth';
 import { adminServices } from './firebaseAdmin';
@@ -22,27 +21,13 @@ phoneAuthRouter.use((req, res, next) => {
   if (origin && !isAllowedAuthOrigin(origin)) return res.status(403).json({ error: 'Origin not allowed.' });
   if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MYJPG-Test-Mode');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
-  if (req.path === '/dev-test-status' && req.method === 'GET') return next();
   if (req.method !== 'POST') return res.sendStatus(405);
   if (!req.is('application/json')) return res.sendStatus(415);
   next();
 });
 
-phoneAuthRouter.get('/dev-test-status', endpoint(async (req, res) => {
-  const decoded = await verifiedBearer(req);
-  const authorized = isDeveloper(decoded);
-  const session = await adminServices().db.collection('_developerSessions').doc(decoded.uid).get();
-  return res.json({ authorized, testMode: session.data()?.active === true });
-}));
-phoneAuthRouter.post('/dev-test-session', endpoint(async (req, res) => {
-  const decoded = await verifiedBearer(req);
-  if (req.body?.active !== false && !isDeveloper(decoded)) return res.status(403).json({ error: 'Developer authorization required.' });
-  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Boolean active required.' });
-  await adminServices().db.collection('_developerSessions').doc(decoded.uid).set({ active: req.body.active, updatedAt: new Date() });
-  return res.json({ success: true, active: req.body.active });
-}));
 phoneAuthRouter.post('/attempt', endpoint(async (req, res) => {
   const phone = req.body?.phone;
   if (typeof phone !== 'string' || !/^\+91[6-9]\d{9}$/.test(phone)) return res.status(400).json({ error: 'A valid +91 mobile number is required.' });

@@ -1,5 +1,5 @@
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
-import { assertProductionOperation } from './developerTestMode';
+import { assertProductionOperation, isDeveloperTestMode } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
@@ -83,7 +83,8 @@ export async function authenticatedFetch(endpoint: string, options: RequestInit 
   const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`${base}${endpoint}`, { ...options, headers, cache: 'no-store', credentials: 'omit' });
+  if (isDeveloperTestMode()) headers.set('X-MYJPG-Test-Mode', 'true');
+  const response = await fetch(`${base}${endpoint}`, { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
   if (response.status === 401) await signOut(auth);
   return response;
 }

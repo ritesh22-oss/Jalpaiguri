@@ -9,7 +9,7 @@ service cloud.firestore {
     // --- GLOBAL HELPERS ---
     // Only the backend writes these sessions. Test sessions cannot mutate production records.
     function productionWritesAllowed() {
-      return request.auth == null ||
+      return request.auth != null &&
         (!exists(/databases/$(database)/documents/_developerSessions/$(request.auth.uid)) ||
          get(/databases/$(database)/documents/_developerSessions/$(request.auth.uid)).data.active != true);
     }

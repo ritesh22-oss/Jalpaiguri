@@ -31,7 +31,8 @@ test('production Express function serves nested and explicitly rewritten Vercel 
     const missing = await fetch(base + '/api/missing-route');
     assert.equal(missing.status, 404);
     assert.match((await missing.json()).error, /Unknown MYJPG API route/);
-    const unauthorized = await fetch(base + '/api/auth/dev-test-status');
-    assert.equal(unauthorized.status, 401);
+    const publicStatus = await fetch(base + '/api/sandbox/status');
+    assert.equal(publicStatus.status, 200);
+    assert.equal((await publicStatus.json()).active, false);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });

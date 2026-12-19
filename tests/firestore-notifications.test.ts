@@ -1,3 +1,5 @@
+import express from 'express';
+import { createPublicSandboxRouter } from '../server/publicSandbox';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeApp as initializeAdmin, deleteApp as deleteAdmin } from 'firebase-admin/app';
@@ -11,16 +13,17 @@ test('deployed rules enforce notification ownership, read-only fields, tombstone
   const admin = initializeAdmin({ projectId }, 'notification-rules-test');
   const adminDb = getAdminFirestore(admin);
   const apps: ReturnType<typeof initializeApp>[] = [];
-  function client(uid: string) {
+  function client(uid: string, authenticated = true) {
     const app = initializeApp({ projectId, apiKey: 'emulator-only', appId: `test-${uid}` }, uid);
     apps.push(app);
     const db = getFirestore(app);
     const [host, port] = process.env.FIRESTORE_EMULATOR_HOST!.split(':');
-    connectFirestoreEmulator(db, host, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
+    connectFirestoreEmulator(db, host, Number(port), authenticated ? { mockUserToken: { sub: uid, user_id: uid } } : undefined);
     return db;
   }
   const alice = client('alice');
   const bob = client('bob');
+  const guest = client('guest', false);
   try {
     const outcomes = await Promise.all(Array.from({ length: 5 }, () => createWelcomeOnce(adminDb, 'alice', true)));
     assert.equal(outcomes.filter(Boolean).length, 1);
@@ -62,11 +65,27 @@ test('deployed rules enforce notification ownership, read-only fields, tombstone
     }
     assert.equal((await getDocs(collection(alice, 'users/alice/notifications'))).empty, true);
     await adminDb.doc('users/alice/notifications/real').set({ title: 'Actual event', read: false });
-    await adminDb.doc('_developerSessions/alice').set({ active: true });
+    await assert.rejects(() => setDoc(doc(guest, 'pandal_reports/anonymous-production'), { description: 'Sandbox visitor must not create production records' }), /permission/i);
+    const publicApp = express(); publicApp.use(express.json());
+    publicApp.use('/api/sandbox', createPublicSandboxRouter(() => ({ auth: { verifyIdToken: async () => ({ uid: 'alice' }) }, db: adminDb }) as any));
+    const listener = publicApp.listen(0, '127.0.0.1');
+    await new Promise<void>(resolve => listener.once('listening', resolve));
+    const sessionUrl = `http://127.0.0.1:${(listener.address() as any).port}/api/sandbox/session`;
+    try {
+      const bind = await fetch(sessionUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ordinary-user' }, body: JSON.stringify({ active: true }) });
+      assert.equal(bind.status, 200);
+      assert.equal((await adminDb.doc('_developerSessions/alice').get()).data()?.active, true);
     await assert.rejects(() => deleteDoc(doc(alice, 'users/alice/notifications/real')), /permission/i);
     await assert.rejects(() => updateDoc(doc(alice, 'users/alice/notifications/real'), { read: true }), /permission/i);
     await assert.rejects(() => setDoc(doc(alice, '_developerSessions/alice'), { active: false }), /permission/i);
     assert.equal((await getDoc(doc(alice, 'users/alice/notifications/real'))).exists(), true);
+      await assert.rejects(() => setDoc(doc(alice, 'service_requests/public-sandbox-test'), { userId: 'alice' }), /permission/i);
+      await assert.rejects(() => getDoc(doc(alice, 'adminNotifications/registration_alice')), /permission/i);
+      const reset = await fetch(sessionUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ordinary-user' }, body: JSON.stringify({ active: false }) });
+      assert.equal(reset.status, 200);
+      await deleteDoc(doc(alice, 'users/alice/notifications/real'));
+      assert.equal((await getDoc(doc(alice, 'users/alice/notifications/real'))).exists(), false);
+    } finally { await new Promise<void>(resolve => listener.close(() => resolve())); }
   } finally {
     await Promise.all(apps.map(app => deleteApp(app)));
     await deleteAdmin(admin);

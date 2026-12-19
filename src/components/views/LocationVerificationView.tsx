@@ -1,3 +1,4 @@
+import { RealLocationCard } from '../common/RealLocationCard';
 import React from 'react';
 import { Loader2, MapPin, ShieldAlert } from 'lucide-react';
 import { JPGLogo } from '../common/JPGLogo';
@@ -15,6 +16,7 @@ export function LocationVerificationView() {
       <Loader2 className="w-6 h-6 mx-auto animate-spin text-[#007AFF]" />
       <p role="status" className="text-xs">Waiting for real device GPS…</p>
     </div>
+    <RealLocationCard />
     <DeveloperAccess />
     <button className="flex items-center justify-center gap-2 text-rose-600 text-sm font-bold" onClick={() => navigate('safety-sos')}><ShieldAlert className="w-4 h-4" />National emergency resources</button>
   </div>;

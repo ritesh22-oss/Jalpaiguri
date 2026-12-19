@@ -1,3 +1,4 @@
+import { isDeveloperTestMode } from '../lib/developerTestMode';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useLocation } from './LocationContext';
 import {
@@ -422,7 +423,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [user]);
 
   const showToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
-    setToast({ message, type });
+    const displayMessage = isDeveloperTestMode() && type !== 'error' ? `Sandbox preview: ${message} No production changes or resident messages were sent.` : message;
+    setToast({ message: displayMessage, type });
     if (type === 'success') {
       try {
         confetti({
@@ -433,7 +435,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch (e) {}
     }
     setTimeout(() => {
-      setToast((curr) => (curr?.message === message ? null : curr));
+      setToast((curr) => (curr?.message === displayMessage ? null : curr));
     }, 3500);
   };
 
