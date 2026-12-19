@@ -20,13 +20,39 @@ phoneAuthRouter.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin && !isAllowedAuthOrigin(origin)) return res.status(403).json({ error: 'Origin not allowed.' });
   if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  if (req.path === '/dev-test-status' && req.method === 'GET') return next();
   if (req.method !== 'POST') return res.sendStatus(405);
   if (!req.is('application/json')) return res.sendStatus(415);
   next();
 });
+
+phoneAuthRouter.get('/dev-test-status', endpoint(async (req, res) => {
+  await enforceRateLimit(`dev-test-ip:${clientIp(req)}`, 60, 60_000);
+  if (process.env.NODE_ENV !== 'production') {
+    return res.json({ authorized: true, mode: 'development' });
+  }
+  if (process.env.ALLOW_DEV_LOCATION_SIMULATION === 'false') {
+    return res.json({ authorized: false, mode: 'disabled' });
+  }
+  const decoded = await verifiedBearer(req);
+  const email = decoded.email_verified && decoded.email ? decoded.email.toLowerCase() : '';
+  const allowedEmails = (process.env.DEV_TESTER_EMAILS || 'riteshganguly0911@gmail.com')
+    .split(',')
+    .map(v => v.trim().toLowerCase())
+    .filter(Boolean);
+  const allowedUids = (process.env.DEV_TESTER_UIDS || '')
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean);
+  const authorized =
+    decoded.admin === true ||
+    (Boolean(email) && allowedEmails.includes(email)) ||
+    allowedUids.includes(decoded.uid);
+  return res.json({ authorized, mode: authorized ? 'authorized-developer' : 'denied' });
+}));
 phoneAuthRouter.post('/attempt', endpoint(async (req, res) => {
   const phone = req.body?.phone;
   if (typeof phone !== 'string' || !/^\+91[6-9]\d{9}$/.test(phone)) return res.status(400).json({ error: 'A valid +91 mobile number is required.' });

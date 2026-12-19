@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useLocation } from './LocationContext';
 import {
   Worker,
   CivicReport,
@@ -130,6 +131,7 @@ function sanitizeCachedList<T>(key: string): T[] {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { location } = useLocation();
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [civicReports, setCivicReports] = useState<CivicReport[]>([]);
   const [localAlerts, setLocalAlerts] = useState<LocalAlert[]>([]);
@@ -501,6 +503,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const isItemSaved = (id: string) => savedItemIds.includes(id);
 
   const submitCivicReport = async (reportData: Omit<CivicReport, 'id' | 'reportedAt' | 'status' | 'upvotes' | 'timeline'>): Promise<CivicReport> => {
+    if (location?.locationSource === 'simulated') {
+      console.warn('[CIVIC REPORT] Blocked civic complaint submission while developer location simulation is active.');
+      throw new Error('Simulated developer location cannot submit real civic complaints. Reset to real device GPS first.');
+    }
     const randomId = 'JPG-' + Math.floor(10000 + Math.random() * 90000);
     const nowIso = new Date().toISOString();
     const now = new Date();

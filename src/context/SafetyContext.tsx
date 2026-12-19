@@ -257,6 +257,12 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Submit confirmed SOS to backend (never fabricates SENT on failure)
   const dispatchSosToBackend = useCallback(async () => {
     if (isSubmittingRef.current) return;
+    if (location?.locationSource === 'simulated') {
+      console.warn('[SAFETY] Blocked SOS dispatch while developer location simulation is active.');
+      setSosError('Simulated developer location cannot trigger real emergency dispatch. Reset to real device GPS first.');
+      setSosStateSync('FAILED');
+      return;
+    }
     isSubmittingRef.current = true;
     clearCountdownTimer();
 
