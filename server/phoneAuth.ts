@@ -1,3 +1,4 @@
+import { isDeveloper } from './developerAccess';
 import { Router, Request, Response, NextFunction } from 'express';
 import { DecodedIdToken } from 'firebase-admin/auth';
 import { adminServices } from './firebaseAdmin';
@@ -30,28 +31,17 @@ phoneAuthRouter.use((req, res, next) => {
 });
 
 phoneAuthRouter.get('/dev-test-status', endpoint(async (req, res) => {
-  await enforceRateLimit(`dev-test-ip:${clientIp(req)}`, 60, 60_000);
-  if (process.env.NODE_ENV !== 'production') {
-    return res.json({ authorized: true, mode: 'development' });
-  }
-  if (process.env.ALLOW_DEV_LOCATION_SIMULATION === 'false') {
-    return res.json({ authorized: false, mode: 'disabled' });
-  }
   const decoded = await verifiedBearer(req);
-  const email = decoded.email_verified && decoded.email ? decoded.email.toLowerCase() : '';
-  const allowedEmails = (process.env.DEV_TESTER_EMAILS || 'riteshganguly0911@gmail.com')
-    .split(',')
-    .map(v => v.trim().toLowerCase())
-    .filter(Boolean);
-  const allowedUids = (process.env.DEV_TESTER_UIDS || '')
-    .split(',')
-    .map(v => v.trim())
-    .filter(Boolean);
-  const authorized =
-    decoded.admin === true ||
-    (Boolean(email) && allowedEmails.includes(email)) ||
-    allowedUids.includes(decoded.uid);
-  return res.json({ authorized, mode: authorized ? 'authorized-developer' : 'denied' });
+  const authorized = isDeveloper(decoded);
+  const session = await adminServices().db.collection('_developerSessions').doc(decoded.uid).get();
+  return res.json({ authorized, testMode: session.data()?.active === true });
+}));
+phoneAuthRouter.post('/dev-test-session', endpoint(async (req, res) => {
+  const decoded = await verifiedBearer(req);
+  if (req.body?.active !== false && !isDeveloper(decoded)) return res.status(403).json({ error: 'Developer authorization required.' });
+  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Boolean active required.' });
+  await adminServices().db.collection('_developerSessions').doc(decoded.uid).set({ active: req.body.active, updatedAt: new Date() });
+  return res.json({ success: true, active: req.body.active });
 }));
 phoneAuthRouter.post('/attempt', endpoint(async (req, res) => {
   const phone = req.body?.phone;

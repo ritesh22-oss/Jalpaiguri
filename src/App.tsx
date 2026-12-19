@@ -1,3 +1,5 @@
+import { isDeveloperTestMode, recordSandboxOperation } from './lib/developerTestMode';
+import { DeveloperModePanel } from './components/common/DeveloperAccess';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -127,9 +129,9 @@ import { isAuthorizedAdminEmail, ViewType } from './types';
 
 const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
-  const { currentView, replaceView, navigate, goBack } = useNav();
+  const { currentView, replaceView, navigate, goBack, params } = useNav();
   const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
-  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location } = useLocation();
+  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, developerAuthPending, canUseDevSimulation, isSimulating } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
   const { isOnline } = useOnlineStatus();
@@ -141,6 +143,21 @@ const AppContent: React.FC = () => {
     const onQuotaExceeded = () => setQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  React.useEffect(() => {
+    const guardContact = (event: MouseEvent) => {
+      if (!isDeveloperTestMode()) return;
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      const href = anchor?.getAttribute('href') || '';
+      if (/^(tel:|sms:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com)\/)/i.test(href)) {
+        event.preventDefault();
+        event.stopPropagation();
+        recordSandboxOperation('contact', href);
+      }
+    };
+    document.addEventListener('click', guardContact, true);
+    return () => document.removeEventListener('click', guardContact, true);
   }, []);
 
   // The application has one scroll owner. Reset it when changing routes so content from a
@@ -177,7 +194,7 @@ const AppContent: React.FC = () => {
   // Unified Router & Protection State Machine
   React.useEffect(() => {
     // 1. Wait for Firebase Auth & Profile restore to finish
-    if (isLoading) return;
+    if (isLoading || developerAuthPending) return;
 
     // SplashScreen owns its timed transition so its branded three-dot animation is always
     // visible. Do not replace it immediately when Firebase restores its initial state.
@@ -188,12 +205,17 @@ const AppContent: React.FC = () => {
 
     // B. Unauthenticated Users trying to access protected views
     if (!isAuthenticated) {
-      if (!isPublicAuthView) {
+      if (!isPublicAuthView && currentView !== 'outside-area') {
         console.log(`[AUTH] routing decision: ${currentView} (unauthenticated) -> onboarding`);
         replaceView('onboarding');
       }
       return;
     }
+
+    if (canUseDevSimulation && !isSimulating && ['onboarding', 'outside-area', 'auth'].includes(currentView)) return;
+
+    // Approved developers can inspect existing authentication screens without signing out.
+    if (canUseDevSimulation && params.developerInspect === true && isPublicAuthView) return;
 
     // Check if authenticated user is the designated municipal administrator
     const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
@@ -251,7 +273,7 @@ const AppContent: React.FC = () => {
       console.log(`[AUTH] routing decision: outside-area (entered service area) -> home`);
       replaceView('home');
     }
-  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus]);
+  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
   
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
   const isSplashActive = currentView === 'splash';
@@ -286,6 +308,7 @@ const AppContent: React.FC = () => {
   const showBottomNav = !hideBottomNavViews.includes(activeMainView);
 
   const isExemptView =
+    ['onboarding', 'auth', 'phone-auth', 'otp', 'profile-setup', 'profile-onboarding'].includes(currentView) ||
     currentView === 'outside-area' ||
     currentView === 'safety-sos' ||
     currentView === 'sexual-violence-support' ||
@@ -296,26 +319,32 @@ const AppContent: React.FC = () => {
   // 3. CONDITIONAL EARLY RETURNS (Must be AFTER all hooks)
   
   // Location bypass (admins and exempt routes are never blocked)
-  if (serviceAreaStatus === 'outside' && !isExemptView && !isOfficialAdmin) {
+  if (!isLoading && !developerAuthPending && serviceAreaStatus === 'outside' && !isExemptView && !isOfficialAdmin) {
     return (
       <div className="w-full min-h-screen flex flex-col">
         <main className="flex-1 w-full">
           <OutsideAreaView onNavigate={navigate} />
         </main>
+        <DeveloperModePanel />
         <Toast />
       </div>
     );
   }
 
-  if ((locationStatus === 'denied' || locationStatus === 'permission_denied') && !isExemptView && !isOfficialAdmin) {
+  if (!isLoading && !developerAuthPending && (locationStatus === 'denied' || locationStatus === 'permission_denied') && !isExemptView && !isOfficialAdmin) {
     return (
       <div className="w-full min-h-screen flex flex-col">
         <main className="flex-1 w-full">
           <LocationPermissionRequiredView onNavigate={navigate} />
         </main>
+        <DeveloperModePanel />
         <Toast />
       </div>
     );
+  }
+
+  if (!isExemptView && !isOfficialAdmin && serviceAreaStatus === 'pending') {
+    return <div className="min-h-screen flex items-center justify-center"><p>Verifying device location…</p><DeveloperModePanel /></div>;
   }
 
   // Loading / Redirect states
@@ -494,6 +523,7 @@ const AppContent: React.FC = () => {
         <div className={`flex-1 min-h-0 w-full overflow-hidden ${!isOnline ? 'hidden' : ''}`}>
           <AdminDashboardView />
         </div>
+        <DeveloperModePanel />
         <Toast />
       </div>
     );
@@ -568,6 +598,7 @@ const AppContent: React.FC = () => {
           )}
         </>
       )}
+      <DeveloperModePanel />
       <Toast />
     </div>
   );

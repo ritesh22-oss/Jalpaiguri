@@ -23,7 +23,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from '../lib/firestore';
 
 function formatFirebaseAuthError(err: any): string {
   if (!err) return 'An error occurred. Please try again.';

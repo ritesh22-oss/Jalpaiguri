@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -149,7 +150,7 @@ export const ShopDetailView: React.FC = () => {
     if (!shop) return;
     const text = `Nomoshkar ${shop.name}! I want to order/inquire about "${product.name}" (Price: ₹${product.price}/${product.unit}) which I saw on MYJPG. Is this available right now?`;
     const waPhone = (shop.whatsappNumber || shop.phone || (shop as any).ownerPhone || '9832011094').replace(/\D/g, '');
-    window.open(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
+    openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
   };
 
   return (
@@ -304,7 +305,7 @@ export const ShopDetailView: React.FC = () => {
           <button
             onClick={() => {
               const ph = shop.phone || (shop as any).ownerPhone || '+919832011094';
-              window.location.href = `tel:${ph.replace(/\s+/g, '')}`;
+              openResidentContact(`tel:${ph.replace(/\s+/g, '')}`);
             }}
             className="py-3 px-3 rounded-2xl bg-blue-100 dark:bg-blue-900/30 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex flex-col items-center justify-center gap-1 hover:bg-blue-200 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer border border-blue-200/50 dark:border-blue-800/40"
           >
@@ -317,7 +318,7 @@ export const ShopDetailView: React.FC = () => {
             onClick={() => {
               const text = `Nomoshkar ${shop.name}! I am contacting you from MYJPG app regarding your products.`;
               const waPhone = (shop.whatsappNumber || shop.phone || (shop as any).ownerPhone || '9832011094').replace(/\D/g, '');
-              window.open(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
+              openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
             }}
             className="py-3 px-3 rounded-2xl bg-blue-600 text-white font-bold text-xs flex flex-col items-center justify-center gap-1 hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-xs"
           >

@@ -177,10 +177,9 @@ export function validateServiceArea(
   // 2. Run Point-in-Polygon Ray Casting
   const inPolygon = inBoundingBox && isPointInPolygon(lat, lng, boundary.polygon);
 
-  // Allow generous 15km buffer around center or district for realistic GPS drift
-  const isWithinBuffer = centerDist <= (mode === 'JALPAIGURI_DISTRICT' ? 45 : 15);
-
-  const isInside = inPolygon || isWithinBuffer;
+  // Eligibility follows the configured polygon. A radius buffer would admit
+  // neighboring cities (including Siliguri) in district mode.
+  const isInside = inPolygon;
 
   if (isInside) {
     return {

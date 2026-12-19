@@ -1,3 +1,4 @@
+import { assertProductionOperation } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
@@ -56,6 +57,7 @@ export async function validateFirestoreConnection(): Promise<boolean> {
 }
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) assertProductionOperation();
   const token = await auth.currentUser?.getIdToken();
   const res = await fetch(endpoint, {
     ...options,

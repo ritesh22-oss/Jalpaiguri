@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -76,7 +77,7 @@ export const WorkersView: React.FC = () => {
 
   const handleCall = (worker: AppWorker, e: React.MouseEvent) => {
     e.stopPropagation();
-    window.location.href = `tel:${worker.phone.replace(/\s+/g, '')}`;
+    openResidentContact(`tel:${worker.phone.replace(/\s+/g, '')}`);
   };
 
   const handleMessage = (worker: AppWorker, e: React.MouseEvent) => {

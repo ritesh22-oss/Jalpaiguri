@@ -1,4 +1,4 @@
-import { collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, serverTimestamp, setDoc } from '../lib/firestore';
 import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 
 export enum OperationType {

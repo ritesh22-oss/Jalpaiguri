@@ -9,7 +9,7 @@ import {
   query, 
   orderBy, 
   where 
-} from 'firebase/firestore';
+} from '../lib/firestore';
 import { db } from '../lib/firebase';
 import { AppNotification } from '../types';
 

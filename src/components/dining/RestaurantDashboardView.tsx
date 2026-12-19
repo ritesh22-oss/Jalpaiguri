@@ -1,5 +1,6 @@
+import { productionFetch } from '../../lib/productionFetch';
 import React, { useState, useEffect } from 'react';
-import { doc, getDoc, collection, getDocs, updateDoc, setDoc, addDoc, query, where, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, updateDoc, setDoc, addDoc, query, where, deleteDoc } from '../../lib/firestore';
 import { db } from '../../lib/firebase';
 import {
   ArrowLeft,
@@ -241,7 +242,7 @@ export const RestaurantDashboardView: React.FC = () => {
     setIsExtractingAi(true);
 
     try {
-      const res = await fetch('/api/ai/extract-menuItems', {
+      const res = await productionFetch('/api/ai/extract-menuItems', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: importRawText })
@@ -296,7 +297,7 @@ export const RestaurantDashboardView: React.FC = () => {
 
     try {
       // Create payment/order securely through backend (Simulated Razorpay flow)
-      const res = await fetch(`/api/restaurants/${restaurant.id}/subscription`, {
+      const res = await productionFetch(`/api/restaurants/${restaurant.id}/subscription`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ plan: selectedPlan })
@@ -396,7 +397,7 @@ export const RestaurantDashboardView: React.FC = () => {
     if (!restaurant) return;
     setIsGeneratingAiBio(true);
     try {
-      const res = await fetch('/api/ai/generate-restaurant-description', {
+      const res = await productionFetch('/api/ai/generate-restaurant-description', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -228,7 +229,7 @@ export const RentalsView: React.FC = () => {
                     <div className="pt-2.5 border-t border-[#F0ECE1] dark:border-white/10 flex items-center justify-between">
                       <span className="text-xs font-bold text-[#55685F] dark:text-[#A2B3AA]">Deposit: {p.deposit}</span>
                       <button
-                        onClick={() => window.location.href = `tel:${p.contact.replace(/\s+/g, '')}`}
+                        onClick={() => openResidentContact(`tel:${p.contact.replace(/\s+/g, '')}`)}
                         className="px-4 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                       >
                         <Phone className="w-3.5 h-3.5" />

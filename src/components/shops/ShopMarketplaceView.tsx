@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -653,7 +654,7 @@ export const ShopMarketplaceView: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           const ph = shop.phone || (shop as any).ownerPhone || '+919832011094';
-                          window.location.href = `tel:${ph.replace(/\s+/g, '')}`;
+                          openResidentContact(`tel:${ph.replace(/\s+/g, '')}`);
                         }}
                         className="w-9 h-9 rounded-xl bg-[#dbeafe] dark:bg-blue-900/30 text-[#007AFF] dark:text-blue-300 hover:bg-blue-200 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer border border-blue-200/50 dark:border-blue-800/40 flex items-center justify-center shrink-0"
                         title="Call Store"
@@ -667,7 +668,7 @@ export const ShopMarketplaceView: React.FC = () => {
                           e.stopPropagation();
                           const msg = encodeURIComponent(`Nomoshkar! I found your shop ${shop.name} on MYJPG. Are you open right now?`);
                           const waPhone = (shop.whatsappNumber || shop.phone || (shop as any).ownerPhone || '9832011094').replace(/\D/g, '');
-                          window.open(`https://wa.me/91${waPhone.slice(-10)}?text=${msg}`, '_blank');
+                          openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${msg}`, '_blank');
                         }}
                         className="w-9 h-9 rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-2xs flex items-center justify-center shrink-0"
                         title="Chat on WhatsApp"

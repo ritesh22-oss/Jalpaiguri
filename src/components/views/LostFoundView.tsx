@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useRef } from 'react';
 import {
   ArrowLeft,
@@ -233,7 +234,7 @@ export const LostFoundView: React.FC = () => {
                     </span>
                     <button
                       onClick={() =>
-                        (window.location.href = `tel:${item.contactPreference.replace(/\s+/g, '')}`)
+                        (openResidentContact(`tel:${item.contactPreference.replace(/\s+/g, '')}`))
                       }
                       className="px-3.5 py-1.5 rounded-xl bg-[#007AFF] hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-xs"
                     >

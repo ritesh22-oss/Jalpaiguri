@@ -1,3 +1,4 @@
+import { assertProductionOperation } from '../../lib/developerTestMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -39,7 +40,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc
-} from 'firebase/firestore';
+} from '../../lib/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useNav } from '../../context/NavigationContext';
 import { useApp } from '../../context/AppContext';
@@ -556,6 +557,7 @@ export const AdminDashboardView: React.FC = () => {
       await guard.requireAdminAction(async () => {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
         const path = `place-thumbnails/${selectedPlace}/${Date.now()}-${safeName}`;
+        assertProductionOperation();
         const upload = await uploadBytes(ref(storage, path), file, { contentType: file.type });
         const url = await getDownloadURL(upload.ref);
         let nextImages: string[];
@@ -618,6 +620,7 @@ export const AdminDashboardView: React.FC = () => {
           }
           const safeName = newPhotoFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
           const storagePath = `place-photos/${targetPlace.placeId}/${Date.now()}-${safeName}`;
+          assertProductionOperation();
           const snap = await uploadBytes(ref(storage, storagePath), newPhotoFile, {
             contentType: newPhotoFile.type
           });

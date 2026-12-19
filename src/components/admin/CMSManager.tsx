@@ -1,3 +1,4 @@
+import { assertProductionOperation } from '../../lib/developerTestMode';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   db,
@@ -12,7 +13,7 @@ import {
   updateDoc,
   deleteDoc,
   serverTimestamp
-} from 'firebase/firestore';
+} from '../../lib/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   Store, Wrench, PlusSquare, Users, AlertTriangle,
@@ -518,6 +519,7 @@ export const CMSManager: React.FC = () => {
     try {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
       const path = `cms-media/${activeMeta.dbName}/${Date.now()}-${safeName}`;
+      assertProductionOperation();
       const upload = await uploadBytes(ref(storage, path), file, { contentType: file.type });
       const url = await getDownloadURL(upload.ref);
       handleImageUrlChange(slotIdx, url);

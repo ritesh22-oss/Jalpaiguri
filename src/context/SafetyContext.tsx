@@ -1,3 +1,4 @@
+import { isDeveloperTestMode } from '../lib/developerTestMode';
 import { authenticatedFetch } from '../lib/firebase';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -257,7 +258,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Submit confirmed SOS to backend (never fabricates SENT on failure)
   const dispatchSosToBackend = useCallback(async () => {
     if (isSubmittingRef.current) return;
-    if (location?.locationSource === 'simulated') {
+    if (isDeveloperTestMode() || location?.locationSource === 'simulated') {
       console.warn('[SAFETY] Blocked SOS dispatch while developer location simulation is active.');
       setSosError('Simulated developer location cannot trigger real emergency dispatch. Reset to real device GPS first.');
       setSosStateSync('FAILED');
@@ -548,6 +549,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [setSosStateSync]);
 
   const call112 = useCallback(() => {
+    if (isDeveloperTestMode()) { setSosError('Developer test mode: emergency calls are disabled.'); return; }
     window.location.href = 'tel:112';
   }, []);
 
@@ -563,6 +565,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [user?.name, location, activeEvent?.id]);
 
   const shareEmergencyLocation = useCallback(async () => {
+    if (isDeveloperTestMode()) { setSosError('Developer test mode: emergency sharing is disabled.'); return; }
     const text = getEmergencyMessageText();
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -585,6 +588,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [getEmergencyMessageText, location]);
 
   const sendSmsToTrustedContacts = useCallback(() => {
+    if (isDeveloperTestMode()) { setSosError('Developer test mode: SMS is disabled.'); return; }
     if (trustedContacts.length === 0) return;
     const text = encodeURIComponent(getEmergencyMessageText());
     const firstContactPhone = trustedContacts[0].phone.replace(/[^0-9+]/g, '');

@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -105,7 +106,7 @@ export const MedicalView: React.FC = () => {
             </div>
           </div>
           <button
-            onClick={() => window.location.href = 'tel:03561224001'}
+            onClick={() => openResidentContact('tel:03561224001')}
             className="px-3 py-1.5 rounded-xl bg-[#0056b3] dark:bg-sky-600 text-white font-bold text-xs cursor-pointer shadow-xs"
           >
             Call
@@ -189,7 +190,7 @@ export const MedicalView: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#F0ECE1] dark:border-white/10">
                     <button
-                      onClick={() => window.location.href = `tel:${doc.phone.replace(/\s+/g, '')}`}
+                      onClick={() => openResidentContact(`tel:${doc.phone.replace(/\s+/g, '')}`)}
                       className="py-2.5 rounded-xl bg-[#D2EBE0] dark:bg-[#1C4532] text-[#007AFF] dark:text-[#38BDF8] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Phone className="w-3.5 h-3.5" />

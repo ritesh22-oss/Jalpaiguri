@@ -1,3 +1,5 @@
+import { openResidentContact } from '../../lib/developerTestMode';
+import { productionFetch } from '../../lib/productionFetch';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -96,7 +98,7 @@ export const SmartShoppingSearchView: React.FC = () => {
     saveToHistory(searchTerm);
 
     try {
-      const res = await fetch(`/api/shops/search-item?q=${encodeURIComponent(searchTerm.trim())}`);
+      const res = await productionFetch(`/api/shops/search-item?q=${encodeURIComponent(searchTerm.trim())}`);
       if (res.ok) {
         const data = await res.json();
         setSearchResults(data.results || []);
@@ -127,7 +129,7 @@ export const SmartShoppingSearchView: React.FC = () => {
     setIsMatchingList(true);
 
     try {
-      const res = await fetch('/api/shops/match-list', {
+      const res = await productionFetch('/api/shops/match-list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: listItems })
@@ -363,7 +365,7 @@ export const SmartShoppingSearchView: React.FC = () => {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            window.location.href = `tel:${shop.phone.replace(/\s+/g, '')}`;
+                            openResidentContact(`tel:${shop.phone.replace(/\s+/g, '')}`);
                           }}
                           className="px-3 py-1.5 rounded-xl bg-[#dbeafe] dark:bg-blue-900/30 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex items-center gap-1 cursor-pointer"
                         >
@@ -375,7 +377,7 @@ export const SmartShoppingSearchView: React.FC = () => {
                             e.stopPropagation();
                             const msg = encodeURIComponent(`Nomoshkar ${shop.name}! Is "${matchingProducts[0]?.name || query}" available right now? Saw on MYJPG.`);
                             const wa = (shop.whatsappNumber || shop.phone).replace(/\D/g, '');
-                            window.open(`https://wa.me/91${wa.slice(-10)}?text=${msg}`, '_blank');
+                            openResidentContact(`https://wa.me/91${wa.slice(-10)}?text=${msg}`, '_blank');
                           }}
                           className="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shadow-2xs"
                         >
@@ -489,7 +491,7 @@ export const SmartShoppingSearchView: React.FC = () => {
                       onClick={() => {
                         const msg = `Nomoshkar ${m.shop.name}! I would like to order the following items from MYJPG:\n${listItems.map((it, i) => `${i+1}. ${it}`).join('\n')}\nCan you deliver to my address?`;
                         const wa = (m.shop.whatsappNumber || m.shop.phone).replace(/\D/g, '');
-                        window.open(`https://wa.me/91${wa.slice(-10)}?text=${encodeURIComponent(msg)}`, '_blank');
+                        openResidentContact(`https://wa.me/91${wa.slice(-10)}?text=${encodeURIComponent(msg)}`, '_blank');
                       }}
                       className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                     >

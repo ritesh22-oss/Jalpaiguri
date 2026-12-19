@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -53,12 +54,12 @@ export const DonorDetailsView: React.FC = () => {
   }, [donorId, donor]);
 
   const handleCall = (phone: string) => {
-    window.open(`tel:${phone}`);
+    openResidentContact(`tel:${phone}`);
   };
 
   const handleWhatsApp = (phone: string, group: string) => {
     const text = `Hello, I found your contact on MYJPG Blood Help. We have an emergency need for ${group} blood. Are you available to help?`;
-    window.open(`https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`);
+    openResidentContact(`https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`);
   };
 
   if (loading) {

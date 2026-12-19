@@ -1,3 +1,4 @@
+import { DeveloperAccess } from '../common/DeveloperAccess';
 import React from 'react';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -62,6 +63,7 @@ export const OnboardingView: React.FC = () => {
 
       {/* Bottom Action Button & Login Link */}
       <div className="space-y-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+        <DeveloperAccess />
         <button
           id="get-started-btn"
           onClick={handleGetStarted}

@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -27,7 +28,7 @@ export const WorkerDetailView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'about' | 'reviews'>('about');
 
   const handleCall = () => {
-    window.location.href = `tel:${worker.phone.replace(/\s+/g, '')}`;
+    openResidentContact(`tel:${worker.phone.replace(/\s+/g, '')}`);
   };
 
   const handleChat = () => {

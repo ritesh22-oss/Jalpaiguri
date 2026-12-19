@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -63,7 +64,7 @@ export const ChatView: React.FC = () => {
         </div>
 
         <button
-          onClick={() => window.location.href = `tel:${recipientPhone}`}
+          onClick={() => openResidentContact(`tel:${recipientPhone}`)}
           className="w-9 h-9 rounded-full bg-[#E6F4EA] text-[#007AFF] flex items-center justify-center shadow-xs cursor-pointer"
         >
           <Phone className="w-4 h-4" />

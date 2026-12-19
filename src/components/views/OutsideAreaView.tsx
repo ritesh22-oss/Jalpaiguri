@@ -1,3 +1,4 @@
+import { DeveloperAccess } from '../common/DeveloperAccess';
 import React, { useState } from 'react';
 import { JPGLogo } from '../common/JPGLogo';
 import {
@@ -29,17 +30,12 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
     status,
     errorMessage,
     serviceAreaValidation,
-    serviceAreaMode,
-    setServiceAreaMode,
-    setSimulatedLocation,
-    canUseDevSimulation,
-    isSimulating
+    isSimulating,
   } = useLocation();
 
   const { user, firebaseUser, isAuthenticated, isProfileComplete, logout } = useAuth();
   const { call112 } = useSafety();
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [showDevControls, setShowDevControls] = useState(false);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -189,94 +185,8 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
         </div>
       </div>
 
-      {/* Developer / Testing Switcher Toggle (hidden for ordinary production users) */}
       <div className="py-6 text-center space-y-3">
-        {canUseDevSimulation && (
-          <>
-        <button
-          type="button"
-          onClick={() => setShowDevControls(prev => !prev)}
-          className="text-xs font-semibold text-[#8C9B93] dark:text-[#A2B3AA] hover:text-[#11241C] dark:hover:text-white transition-colors cursor-pointer"
-        >
-          {showDevControls ? 'Hide Developer Test Controls ▲' : 'Developer / Testing Controls ▼'}
-        </button>
-
-        {showDevControls && (
-          <div className="bg-white dark:bg-[#0F172A] border border-[#D2CEBE] dark:border-white/10 rounded-2xl p-4 text-left space-y-3 text-xs transition-colors">
-            <div className="flex items-center justify-between border-b border-[#E8E4DA] dark:border-white/10 pb-2">
-              <span className="font-bold text-[#11241C] dark:text-white">Coverage Mode:</span>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setServiceAreaMode('JALPAIGURI_CITY')}
-                  className={`px-2 py-1 rounded-md font-bold cursor-pointer ${serviceAreaMode === 'JALPAIGURI_CITY' ? 'bg-[#007AFF] dark:bg-blue-600 text-white' : 'bg-[#F2F4F7] dark:bg-white/10 text-[#475467] dark:text-[#A2B3AA]'}`}
-                >
-                  City (Wards 1-25)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setServiceAreaMode('JALPAIGURI_DISTRICT')}
-                  className={`px-2 py-1 rounded-md font-bold cursor-pointer ${serviceAreaMode === 'JALPAIGURI_DISTRICT' ? 'bg-[#007AFF] dark:bg-blue-600 text-white' : 'bg-[#F2F4F7] dark:bg-white/10 text-[#475467] dark:text-[#A2B3AA]'}`}
-                >
-                  District
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="font-bold text-[#11241C] dark:text-white mb-1.5">Simulate Coordinates for Testing:</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSimulatedLocation('JALPAIGURI');
-                    const nextView = !isAuthenticated
-                      ? 'onboarding'
-                      : !isProfileComplete
-                        ? 'profile-setup'
-                        : 'home';
-                    console.log(`[LOCATION SIM] Onboarding state transition: outside-area -> ${nextView}`);
-                    onNavigate(nextView);
-                  }}
-                  className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-transparent dark:border-blue-800/40 text-[#007AFF] dark:text-blue-300 font-bold text-center hover:bg-blue-100 cursor-pointer"
-                >
-                  ✓ Jalpaiguri (Inside)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSimulatedLocation('CHENNAI')}
-                  className="p-2 rounded-xl bg-[#FEF3F2] dark:bg-red-950/60 border border-transparent dark:border-red-800/40 text-[#D92D20] dark:text-red-400 font-bold text-center hover:bg-[#FEE4E2] cursor-pointer"
-                >
-                  ✕ Chennai (Outside)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSimulatedLocation('KOLKATA')}
-                  className="p-2 rounded-xl bg-[#FEF3F2] dark:bg-red-950/60 border border-transparent dark:border-red-800/40 text-[#D92D20] dark:text-red-400 font-bold text-center hover:bg-[#FEE4E2] cursor-pointer"
-                >
-                  ✕ Kolkata (Outside)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSimulatedLocation('SILIGURI')}
-                  className="p-2 rounded-xl bg-[#FEF3F2] dark:bg-red-950/60 border border-transparent dark:border-red-800/40 text-[#D92D20] dark:text-red-400 font-bold text-center hover:bg-[#FEE4E2] cursor-pointer"
-                >
-                  ✕ Siliguri (Outside)
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSimulatedLocation('RESET')}
-              className="w-full py-2 rounded-xl bg-[#FAF8F5] dark:bg-[#121E19] border border-[#D2CEBE] dark:border-white/10 font-bold text-[#55685F] dark:text-[#A2B3AA] text-center hover:bg-[#F3F0E6] cursor-pointer"
-            >
-              Reset to Real Device GPS
-            </button>
-          </div>
-        )}
-          </>
-        )}
+        <DeveloperAccess />
 
         <p className="text-[11px] font-semibold text-[#8C9B93] dark:text-[#A2B3AA]">
           MYJPG • Official Municipal Service Area Protection

@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -162,7 +163,7 @@ export const VehicleView: React.FC = () => {
               </div>
             </div>
             <button
-              onClick={() => window.location.href = 'tel:9832077412'}
+              onClick={() => openResidentContact('tel:9832077412')}
               className="px-3.5 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               Call Now
@@ -180,7 +181,7 @@ export const VehicleView: React.FC = () => {
               </div>
             </div>
             <button
-              onClick={() => window.location.href = 'tel:9434188990'}
+              onClick={() => openResidentContact('tel:9434188990')}
               className="px-3.5 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold shadow-xs cursor-pointer hover:bg-rose-600"
             >
               Rescue Helpline
@@ -248,7 +249,7 @@ export const VehicleView: React.FC = () => {
 
                 <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/10 flex justify-end">
                   <button
-                    onClick={() => window.location.href = `tel:${item.phone.replace(/\s+/g, '')}`}
+                    onClick={() => openResidentContact(`tel:${item.phone.replace(/\s+/g, '')}`)}
                     className="px-4 py-2 rounded-xl bg-[#D2EBE0] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer border border-transparent dark:border-blue-800/40 hover:bg-[#C2E4D5] dark:hover:bg-blue-900/60"
                   >
                     <Phone className="w-3.5 h-3.5" />

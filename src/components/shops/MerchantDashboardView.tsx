@@ -1,5 +1,6 @@
+import { productionFetch } from '../../lib/productionFetch';
 import React, { useState, useEffect } from 'react';
-import { doc, getDoc, collection, getDocs, updateDoc, setDoc, addDoc, query, where, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, updateDoc, setDoc, addDoc, query, where, deleteDoc } from '../../lib/firestore';
 import { db } from '../../lib/firebase';
 import {
   ArrowLeft,
@@ -236,7 +237,7 @@ export const MerchantDashboardView: React.FC = () => {
     setIsExtractingAi(true);
 
     try {
-      const res = await fetch('/api/ai/extract-products', {
+      const res = await productionFetch('/api/ai/extract-products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: importRawText })
@@ -291,7 +292,7 @@ export const MerchantDashboardView: React.FC = () => {
 
     try {
       // Create payment/order securely through backend (Simulated Razorpay flow)
-      const res = await fetch(`/api/shops/${shop.id}/subscription`, {
+      const res = await productionFetch(`/api/shops/${shop.id}/subscription`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ plan: selectedPlan })
@@ -391,7 +392,7 @@ export const MerchantDashboardView: React.FC = () => {
     if (!shop) return;
     setIsGeneratingAiBio(true);
     try {
-      const res = await fetch('/api/ai/generate-shop-description', {
+      const res = await productionFetch('/api/ai/generate-shop-description', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

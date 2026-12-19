@@ -3,10 +3,17 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Default deny catch-all
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if productionWritesAllowed() && (false);
     }
 
     // --- GLOBAL HELPERS ---
+    // Only the backend writes these sessions. Test sessions cannot mutate production records.
+    function productionWritesAllowed() {
+      return request.auth == null ||
+        (!exists(/databases/$(database)/documents/_developerSessions/$(request.auth.uid)) ||
+         get(/databases/$(database)/documents/_developerSessions/$(request.auth.uid)).data.active != true);
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -142,8 +149,8 @@ service cloud.firestore {
     }
 
     // Server-only abuse counters; configure expiresAt as a TTL field.
-    match /_authRateLimits/{id} { allow read, write: if false; }
-    match /_truecallerTransactions/{id} { allow read, write: if false; }
+    match /_authRateLimits/{id} { allow read, write: if productionWritesAllowed() && (false); }
+    match /_truecallerTransactions/{id} { allow read, write: if productionWritesAllowed() && (false); }
 
     // --- COLLECTION RULES ---
 
@@ -151,9 +158,9 @@ service cloud.firestore {
       // Public profiles are not a directory. A citizen can access only their private profile;
       // administrators need verified admin identity/claim.
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && isValidUserProfile(incoming()) &&
-                    incoming().keys().hasOnly(['id', 'createdAt', 'name', 'phone', 'location', 'language', 'age', 'gender', 'bloodGroup', 'avatarUrl', 'isVolunteer', 'isBloodDonor', 'coordinates', 'latitude', 'longitude', 'accuracy', 'city', 'district', 'state', 'pincode', 'locationSource', 'locationUpdatedAt', 'serviceAreaStatus', 'tourCompleted', 'tourLanguage', 'tourVersion']);
-      allow update: if (
+      allow create: if productionWritesAllowed() && (isOwner(userId) && isValidUserProfile(incoming()) &&
+                    incoming().keys().hasOnly(['id', 'createdAt', 'name', 'phone', 'location', 'language', 'age', 'gender', 'bloodGroup', 'avatarUrl', 'isVolunteer', 'isBloodDonor', 'coordinates', 'latitude', 'longitude', 'accuracy', 'city', 'district', 'state', 'pincode', 'locationSource', 'locationUpdatedAt', 'serviceAreaStatus', 'tourCompleted', 'tourLanguage', 'tourVersion']));
+      allow update: if productionWritesAllowed() && ((
         isOwner(userId) && isValidUserProfile(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'location', 'language', 'age', 'gender', 'bloodGroup', 'avatarUrl', 'isVolunteer', 'isBloodDonor', 'coordinates', 'latitude', 'longitude', 'accuracy', 'city', 'district', 'state', 'pincode', 'locationSource', 'locationUpdatedAt', 'serviceAreaStatus', 'tourCompleted', 'tourLanguage', 'tourVersion'])
       ) || (
@@ -161,213 +168,218 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy', 'isVerifiedCitizen']) &&
         (!incoming().keys().hasAny(['status']) || incoming().status in ['active', 'suspended'])
-      );
-      allow delete: if isAdmin();
+      ));
+      allow delete: if productionWritesAllowed() && (isAdmin());
 
       match /saved_pandals/{pandalId} {
-        allow read, create, delete: if isOwner(userId);
+        allow read: if isOwner(userId);
+      allow create, delete: if productionWritesAllowed() && (isOwner(userId));
       }
 
       match /notifications/{notifId} {
-        allow read, create, update, delete: if isOwner(userId);
+        allow read: if isOwner(userId);
+      allow create, update, delete: if productionWritesAllowed() && (isOwner(userId));
       }
     }
 
     match /adminNotifications/{id} {
-      allow read, update, delete: if isAdmin();
-      allow create: if isSignedIn();
+      allow read: if isAdmin();
+      allow update, delete: if productionWritesAllowed() && (isAdmin());
+      allow create: if productionWritesAllowed() && (isSignedIn());
     }
 
     // Immutable admin audit log
     match /admin_audit_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming());
-      allow update, delete: if false;
+      allow create: if productionWritesAllowed() && (isAdmin() && isValidId(logId) && isValidAuditLog(incoming()));
+      allow update, delete: if productionWritesAllowed() && (false);
     }
 
     // Console-managed editorial content and administrator preferences.
     match /cms_content/{id} {
-      allow read, create, update, delete: if isAdmin();
+      allow read: if isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /admin_settings/{id} {
-      allow read, create, update, delete: if isAdmin();
+      allow read: if isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /workers/{workerId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidWorker(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']);
-      allow update: if (
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidWorker(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
+      allow update: if productionWritesAllowed() && ((
         isOwner(existing().userId) && isValidWorker(incoming()) && incoming().userId == existing().userId
       ) || (
         isAdmin() && (!incoming().keys().hasAny(['userId']) || incoming().userId == existing().userId)
-      );
-      allow delete: if isOwner(existing().userId) || isAdmin();
+      ));
+      allow delete: if productionWritesAllowed() && (isOwner(existing().userId) || isAdmin());
     }
 
     match /restaurants/{restaurantId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidRestaurant(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']);
-      allow update: if (
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidRestaurant(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
+      allow update: if productionWritesAllowed() && ((
         isOwner(existing().ownerId) && isValidRestaurant(incoming()) && incoming().ownerId == existing().ownerId
-      ) || isAdmin();
-      allow delete: if isOwner(existing().ownerId) || isAdmin();
+      ) || isAdmin());
+      allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
 
       match /menuItems/{menuItemId} {
         allow read: if true;
-        allow create: if isSignedIn() && isValidMenuItem(incoming());
-        allow update: if (isOwner(existing().ownerId) && isValidMenuItem(incoming())) || isAdmin();
-        allow delete: if isOwner(existing().ownerId) || isAdmin();
+        allow create: if productionWritesAllowed() && (isSignedIn() && isValidMenuItem(incoming()));
+        allow update: if productionWritesAllowed() && ((isOwner(existing().ownerId) && isValidMenuItem(incoming())) || isAdmin());
+        allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
       }
     }
 
     match /shops/{shopId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidShop(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']);
-      allow update: if (
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidShop(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
+      allow update: if productionWritesAllowed() && ((
         isOwner(existing().ownerId) && isValidShop(incoming()) && incoming().ownerId == existing().ownerId
       ) || (
         isAdmin() && (!incoming().keys().hasAny(['ownerId']) || incoming().ownerId == existing().ownerId)
-      );
-      allow delete: if isOwner(existing().ownerId) || isAdmin();
+      ));
+      allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
     }
 
     match /civic_reports/{reportId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidCivicReport(incoming());
-      allow update: if (isOwner(existing().userId) || isAdmin()) && (
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidCivicReport(incoming()));
+      allow update: if productionWritesAllowed() && ((isOwner(existing().userId) || isAdmin()) && (
         (incoming().diff(existing()).affectedKeys().hasOnly(['upvotes'])) ||
         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'officialResponse', 'assignedAdministrator', 'updatedAt', 'resolvedAt']))
-      );
-      allow delete: if isAdmin();
+      ));
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /blood_donors/{donorId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidBloodDonor(incoming());
-      allow update: if ((isOwner(existing().userId) || isAdmin()) && isValidBloodDonor(incoming())) || isAdmin();
-      allow delete: if isOwner(existing().userId) || isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidBloodDonor(incoming()));
+      allow update: if productionWritesAllowed() && (((isOwner(existing().userId) || isAdmin()) && isValidBloodDonor(incoming())) || isAdmin());
+      allow delete: if productionWritesAllowed() && (isOwner(existing().userId) || isAdmin());
     }
 
     match /local_alerts/{alertId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /blood_requests/{requestId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidBloodRequest(incoming());
-      allow update: if ((isOwner(existing().userId) || isAdmin()) && isValidBloodRequest(incoming())) || isAdmin();
-      allow delete: if isOwner(existing().userId) || isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn() && isValidBloodRequest(incoming()));
+      allow update: if productionWritesAllowed() && (((isOwner(existing().userId) || isAdmin()) && isValidBloodRequest(incoming())) || isAdmin());
+      allow delete: if productionWritesAllowed() && (isOwner(existing().userId) || isAdmin());
     }
 
     match /jobs/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /rentals/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /lost_found/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /service_requests/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /admin_verifications/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /doctors/{id} {
       allow read: if true;
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isAdmin());
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /hospitals/{id} {
       allow read: if true;
-      allow create: if isAdmin();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isAdmin());
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /puja_pandals/{pandalId} {
       allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
 
       match /reviews/{reviewId} {
         allow read: if true;
-        allow create: if isSignedIn();
-        allow update, delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+        allow create: if productionWritesAllowed() && (isSignedIn());
+        allow update, delete: if productionWritesAllowed() && (isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin()));
       }
     }
 
     match /pandal_reports/{reportId} {
       allow read: if true;
-      allow create: if true;
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (true);
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /place_photos/{photoId} {
       allow read: if true;
-      allow create: if isSignedIn() && !incoming().keys().hasAny(['uploaderEmail', 'email']);
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if productionWritesAllowed() && (isSignedIn() && !incoming().keys().hasAny(['uploaderEmail', 'email']));
+      allow update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /place_thumbnails/{placeId} {
       allow read: if true;
-      allow create, update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create, update: if productionWritesAllowed() && (isAdmin());
+      allow delete: if productionWritesAllowed() && (isAdmin());
     }
 
     match /vehicles/{id} {
       allow read: if true;
-      allow create, update, delete: if isSignedIn() || isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
 
     match /animals/{id} {
       allow read: if true;
-      allow create, update, delete: if isSignedIn() || isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
 
     match /transports/{id} {
       allow read: if true;
-      allow create, update, delete: if isSignedIn() || isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
 
     match /gov_services/{id} {
       allow read: if true;
-      allow create, update, delete: if isSignedIn() || isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
 
     match /education/{id} {
       allow read: if true;
-      allow create, update, delete: if isSignedIn() || isAdmin();
+      allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
   }
 }

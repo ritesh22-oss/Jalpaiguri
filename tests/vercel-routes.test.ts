@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+test('production Express function serves nested and explicitly rewritten Vercel API paths', async () => {
+  process.env.VERCEL = '1';
+  process.env.NODE_ENV = 'production';
+  const { default: app } = await import('../server');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    for (const path of ['/api/realtime/stream', '/api/index?__myjpg_path=realtime%2Fstream']) {
+      const res = await fetch(base + path);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type') || '', /text\/event-stream/);
+      assert.match(await res.text(), /retry:/);
+    }
+    for (const path of ['/api/location/reverse-geocode?lat=invalid&lng=88', '/api/index?__myjpg_path=location%2Freverse-geocode&lat=invalid&lng=88']) {
+      const res = await fetch(base + path);
+      assert.equal(res.status, 400); // Reaches the API handler, never the SPA or a 404.
+      assert.match((await res.json()).error, /latitude/);
+    }
+    const events = await fetch(base + '/api/index?__myjpg_path=realtime%2Fevents');
+    assert.equal(events.status, 200);
+    assert.ok(Array.isArray((await events.json()).events));
+    const unauthorized = await fetch(base + '/api/auth/dev-test-status');
+    assert.equal(unauthorized.status, 401);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});

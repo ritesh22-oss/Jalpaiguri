@@ -1,3 +1,4 @@
+import { assertProductionOperation } from '../lib/developerTestMode';
 import { auth } from '../lib/firebase';
 
 /**
@@ -322,6 +323,7 @@ class ApiClient {
     }
 
     try {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(String(fetchOptions.method || 'GET').toUpperCase())) assertProductionOperation();
       const response = await fetch(targetUrl, {
         ...fetchOptions,
         headers: mergedHeaders,

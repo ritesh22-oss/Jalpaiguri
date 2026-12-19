@@ -1,3 +1,5 @@
+import { openResidentContact } from '../../lib/developerTestMode';
+import { assertProductionOperation } from '../../lib/developerTestMode';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ShieldAlert,
@@ -953,7 +955,8 @@ export const SafetySosView: React.FC<SafetySosViewProps> = ({ onBack, onNavigate
               <button
                 type="button"
                 onClick={() => {
-                  window.location.href = 'tel:1091';
+                  assertProductionOperation();
+                  openResidentContact('tel:1091');
                 }}
                 className="p-3.5 rounded-3xl bg-[#FAF8F5] dark:bg-[#0F172A] border border-[#D2CEBE] dark:border-white/10 text-[#11241C] dark:text-white font-extrabold text-xs flex items-center justify-center gap-2 hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 transition-all cursor-pointer"
               >

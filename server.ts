@@ -1,3 +1,4 @@
+import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
 import { truecallerRouter } from './server/truecallerAuth';
 import express, { Request, Response } from 'express';
@@ -21,6 +22,15 @@ const app = express();
 
 // Vercel serverless path normalization middleware (fixes 404 when Vercel strips /api prefix)
 app.use((req: Request, res: Response, next: Function) => {
+  // The rewrite explicitly carries nested paths so routing works whether Vercel
+  // preserves the original URL or supplies the function destination URL.
+  const routedUrl = new URL(req.url || '/', 'http://localhost');
+  const rewrittenPath = routedUrl.searchParams.get('__myjpg_path');
+  if (process.env.VERCEL && rewrittenPath !== null) {
+    routedUrl.searchParams.delete('__myjpg_path');
+    const query = routedUrl.searchParams.toString();
+    req.url = `/api/${rewrittenPath.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
+  }
   const pathname = (req.url || '').split('?')[0];
   if (
     process.env.VERCEL &&
@@ -57,6 +67,10 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
   }
   next();
 });
+
+// A server-managed test session blocks all production mutations, even if a client
+// omits its simulation marker. Auth/session operations above remain available.
+app.use('/api', testSessionGuard());
 
 // Safe lazy initialization for Gemini AI via centralized apiKeyService
 function getGeminiClient(): GoogleGenAI | null {

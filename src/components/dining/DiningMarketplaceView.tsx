@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -626,7 +627,7 @@ export const DiningMarketplaceView: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           const ph = restaurant.phone || (restaurant as any).ownerPhone || '+919832011094';
-                          window.location.href = `tel:${ph.replace(/\s+/g, '')}`;
+                          openResidentContact(`tel:${ph.replace(/\s+/g, '')}`);
                         }}
                         className="p-2 rounded-xl bg-[#dbeafe] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 hover:bg-[#C2E4D5] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer border border-blue-200/50 dark:border-blue-800/40"
                         title="Call Restaurant"
@@ -639,7 +640,7 @@ export const DiningMarketplaceView: React.FC = () => {
                           e.stopPropagation();
                           const msg = encodeURIComponent(`Nomoshkar! I found your restaurant ${restaurant.name} on MYJPG. Are you open right now?`);
                           const waPhone = (restaurant.whatsappNumber || restaurant.phone || (restaurant as any).ownerPhone || '9832011094').replace(/\D/g, '');
-                          window.open(`https://wa.me/91${waPhone.slice(-10)}?text=${msg}`, '_blank');
+                          openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${msg}`, '_blank');
                         }}
                         className="p-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-2xs"
                         title="Chat on WhatsApp"

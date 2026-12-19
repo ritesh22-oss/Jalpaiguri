@@ -35,7 +35,7 @@ import {
   addDoc,
   getDocs,
   deleteDoc
-} from 'firebase/firestore';
+} from '../lib/firestore';
 import confetti from 'canvas-confetti';
 import { useLanguage } from './LanguageContext';
 import { useAuth } from './AuthContext';
@@ -503,10 +503,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const isItemSaved = (id: string) => savedItemIds.includes(id);
 
   const submitCivicReport = async (reportData: Omit<CivicReport, 'id' | 'reportedAt' | 'status' | 'upvotes' | 'timeline'>): Promise<CivicReport> => {
-    if (location?.locationSource === 'simulated') {
-      console.warn('[CIVIC REPORT] Blocked civic complaint submission while developer location simulation is active.');
-      throw new Error('Simulated developer location cannot submit real civic complaints. Reset to real device GPS first.');
-    }
     const randomId = 'JPG-' + Math.floor(10000 + Math.random() * 90000);
     const nowIso = new Date().toISOString();
     const now = new Date();

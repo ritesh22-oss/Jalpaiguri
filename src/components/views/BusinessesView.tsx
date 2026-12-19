@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -103,7 +104,7 @@ export const BusinessesView: React.FC = () => {
                     </button>
 
                     <button
-                      onClick={() => window.location.href = `tel:${(b.phone || b.ownerPhone).replace(/\s+/g, '')}`}
+                      onClick={() => openResidentContact(`tel:${(b.phone || b.ownerPhone).replace(/\s+/g, '')}`)}
                       className="px-4 py-2 rounded-xl bg-[#D2EBE0] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer border border-transparent dark:border-blue-800/40 hover:bg-[#C2E4D5] dark:hover:bg-blue-900/60"
                     >
                       <Phone className="w-3.5 h-3.5" />

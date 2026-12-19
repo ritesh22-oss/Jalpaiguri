@@ -1,3 +1,4 @@
+import { openResidentContact } from '../../lib/developerTestMode';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -110,7 +111,7 @@ export const EmergencyView: React.FC = () => {
       : `Direct emergency dial for ${label}: ${number}\n\nCall now?`;
     const confirmCall = confirm(confirmMessage);
     if (confirmCall) {
-      window.location.href = `tel:${number}`;
+      openResidentContact(`tel:${number}`);
     }
   };
 

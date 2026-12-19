@@ -1,3 +1,4 @@
+import { DeveloperAccess } from '../common/DeveloperAccess';
 import React, { useState } from 'react';
 import { JPGLogo } from '../common/JPGLogo';
 import {
@@ -22,13 +23,11 @@ export const LocationPermissionRequiredView: React.FC<LocationPermissionRequired
   const {
     requestCurrentLocation,
     status,
-    errorMessage,
-    setSimulatedLocation
+    errorMessage
   } = useLocation();
 
   const { call112 } = useSafety();
   const [isRetrying, setIsRetrying] = useState(false);
-  const [showDevControls, setShowDevControls] = useState(false);
 
   const handleAllowAndRetry = async () => {
     setIsRetrying(true);
@@ -134,40 +133,8 @@ export const LocationPermissionRequiredView: React.FC<LocationPermissionRequired
         </div>
       </div>
 
-      {/* Developer testing toggle */}
       <div className="py-6 text-center space-y-3">
-        <button
-          onClick={() => setShowDevControls(prev => !prev)}
-          className="text-xs font-semibold text-[#8C9B93] dark:text-[#A2B3AA] hover:text-[#11241C] dark:hover:text-white transition-colors cursor-pointer"
-        >
-          {showDevControls ? 'Hide Developer Test Controls ▲' : 'Developer / Testing Controls ▼'}
-        </button>
-
-        {showDevControls && (
-          <div className="bg-white dark:bg-[#0F172A] border border-[#D2CEBE] dark:border-white/10 rounded-2xl p-4 text-left space-y-3 text-xs transition-colors">
-            <p className="font-bold text-[#11241C] dark:text-white">Simulate Location for Testing:</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setSimulatedLocation('JALPAIGURI')}
-                className="p-2 rounded-xl bg-[#E6F4EA] dark:bg-blue-950/60 border border-transparent dark:border-blue-800/40 text-[#007AFF] dark:text-blue-300 font-bold text-center hover:bg-[#CEEAD6] cursor-pointer"
-              >
-                ✓ Jalpaiguri (Inside)
-              </button>
-              <button
-                onClick={() => setSimulatedLocation('CHENNAI')}
-                className="p-2 rounded-xl bg-[#FEF3F2] dark:bg-red-950/60 border border-transparent dark:border-red-800/40 text-[#D92D20] dark:text-red-400 font-bold text-center hover:bg-[#FEE4E2] cursor-pointer"
-              >
-                ✕ Chennai (Outside)
-              </button>
-            </div>
-            <button
-              onClick={() => setSimulatedLocation('RESET')}
-              className="w-full py-2 rounded-xl bg-[#FAF8F5] dark:bg-[#121E19] border border-[#D2CEBE] dark:border-white/10 font-bold text-[#55685F] dark:text-[#A2B3AA] text-center hover:bg-[#F3F0E6] cursor-pointer"
-            >
-              Retry Real Device GPS
-            </button>
-          </div>
-        )}
+        <DeveloperAccess />
 
         <p className="text-[11px] font-semibold text-[#8C9B93] dark:text-[#A2B3AA]">
           MYJPG • GPS-Verified Civic Protection

@@ -1,6 +1,7 @@
+import { setDeveloperTestMode } from '../lib/developerTestMode';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { onIdTokenChanged } from 'firebase/auth';
+import { auth, authenticatedFetch } from '../lib/firebase';
 import { UserLocation, LocationStatus } from '../types';
 import {
   SERVICE_AREA_MODE,
@@ -73,7 +74,9 @@ interface LocationContextType {
   requestCurrentLocation: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
   refreshLocation: () => Promise<{ success: boolean; locality?: string; error?: string }>;
   setManualLocation: (loc: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string }) => void;
-  setSimulatedLocation: (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => void;
+  setSimulatedLocation: (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => Promise<void>;
+  setCustomSimulatedLocation: (lat: number, lng: number) => Promise<void>;
+  developerAuthPending: boolean;
   canUseDevSimulation: boolean;
   isSimulating: boolean;
   getDistanceTo: (targetLat: number, targetLng: number) => { distanceKm: number; distanceText: string };
@@ -173,100 +176,92 @@ async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<Reve
   };
 }
 
+async function establishTestSession(active = true) {
+  const uid = auth.currentUser?.uid;
+  const response = await authenticatedFetch('/api/auth/dev-test-session', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active })
+  });
+  if (!response.ok || !uid || auth.currentUser?.uid !== uid) throw new Error('Cannot update protected developer test session. Check server configuration.');
+  setDeveloperTestMode(active);
+}
+
 export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [serviceAreaMode, setServiceAreaMode] = useState<ServiceAreaMode>(() => {
-    try {
-      const saved = localStorage.getItem('jpg_service_area_mode');
-      if (saved === 'JALPAIGURI_CITY' || saved === 'JALPAIGURI_DISTRICT') {
-        return saved;
-      }
-    } catch (e) {}
-    return SERVICE_AREA_MODE;
-  });
-
-  const [location, setLocation] = useState<ExtendedUserLocation | null>(() => {
-    try {
-      const saved = localStorage.getItem('jpg_user_location');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.warn('Error reading saved location:', e);
-    }
-    return DEFAULT_JALPAIGURI_LOCATION;
-  });
-
-  // Track the ground-truth verified GPS reading (distinct from any manual info view)
-  const [verifiedGpsLocation, setVerifiedGpsLocation] = useState<ExtendedUserLocation | null>(() => {
-    try {
-      const saved = localStorage.getItem('jpg_verified_gps_location');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.locationSource === 'gps') {
-          return parsed;
-        }
-      }
-    } catch (e) {}
-    return null;
-  });
+  const [serviceAreaMode, updateServiceAreaMode] = useState<ServiceAreaMode>(SERVICE_AREA_MODE);
+  const [location, setLocation] = useState<ExtendedUserLocation | null>(DEFAULT_JALPAIGURI_LOCATION);
+  const [verifiedGpsLocation, setVerifiedGpsLocation] = useState<ExtendedUserLocation | null>(null);
 
   const [status, setStatus] = useState<LocationStatus>('detecting');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLocationSelectorOpen, setIsLocationSelectorOpen] = useState<boolean>(false);
   const [isLiveTracking, setIsLiveTracking] = useState<boolean>(false);
-  const [canUseDevSimulation, setCanUseDevSimulation] = useState<boolean>(() => Boolean(import.meta.env.DEV));
+  const [canUseDevSimulation, setCanUseDevSimulation] = useState<boolean>(false);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const isSimulatingRef = useRef<boolean>(false);
   const watchIdRef = useRef<number | null>(null);
+  const activeLocationRef = useRef(location);
+  activeLocationRef.current = location;
 
-  // Verify server-authorized developer testing mode for Vercel production builds
+  const [developerAuthPending, setDeveloperAuthPending] = useState(true);
+  const gpsGeneration = useRef(0);
+  const authorizedUidRef = useRef<string | null>(null);
+  const setServiceAreaMode = useCallback((mode: ServiceAreaMode) => {
+    if (canUseDevSimulation) updateServiceAreaMode(mode);
+  }, [canUseDevSimulation]);
+
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      setCanUseDevSimulation(true);
-      return;
-    }
     let active = true;
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (!active) return;
-      if (!fbUser) {
+    let generation = 0;
+    const unsub = onIdTokenChanged(auth, async (fbUser) => {
+      const current = ++generation;
+      setDeveloperAuthPending(true);
+      const sameUser = fbUser && authorizedUidRef.current === fbUser.uid;
+      if (!sameUser) {
         setCanUseDevSimulation(false);
-        if (isSimulatingRef.current) {
-          isSimulatingRef.current = false;
-          setIsSimulating(false);
-        }
-        return;
+        setDeveloperTestMode(true);
+        isSimulatingRef.current = false;
+        setIsSimulating(false);
+        setLocation(DEFAULT_JALPAIGURI_LOCATION);
+        setVerifiedGpsLocation(null);
+        updateServiceAreaMode(SERVICE_AREA_MODE);
+        gpsGeneration.current++;
       }
       try {
+        if (!fbUser) { authorizedUidRef.current = null; setDeveloperTestMode(false); return; }
         const token = await fbUser.getIdToken();
         const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
         const res = await fetch(`${base}/api/auth/dev-test-status`, {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
         });
-        const data = await res.json().catch(() => ({}));
-        if (!active) return;
-        const allowed = Boolean(res.ok && data?.authorized === true);
-        setCanUseDevSimulation(allowed);
-        if (!allowed && isSimulatingRef.current) {
-          isSimulatingRef.current = false;
-          setIsSimulating(false);
+        const data = await res.json();
+        if (active && current === generation) {
+          const allowed = res.ok && data.authorized === true;
+          authorizedUidRef.current = allowed ? fbUser.uid : null;
+          setCanUseDevSimulation(allowed);
+          setDeveloperTestMode(!res.ok || data.testMode === true);
+          if (!allowed) {
+            isSimulatingRef.current = false;
+            setIsSimulating(false);
+            setVerifiedGpsLocation(null);
+            updateServiceAreaMode(SERVICE_AREA_MODE);
+          }
         }
       } catch {
-        if (active) setCanUseDevSimulation(false);
+        if (active && current === generation) {
+          setCanUseDevSimulation(false);
+          isSimulatingRef.current = false;
+          setIsSimulating(false);
+          setVerifiedGpsLocation(null);
+          setDeveloperTestMode(true);
+        }
+      } finally {
+        if (active && current === generation) setDeveloperAuthPending(false);
       }
     });
-    return () => {
-      active = false;
-      unsub();
-    };
+    return () => { active = false; unsub(); };
   }, []);
 
   // Calculate geospatial service area validation based on ground truth verified location or current location
-  const activeGeoLocation = location;
+  const activeGeoLocation = isSimulating && canUseDevSimulation ? location : verifiedGpsLocation;
   const serviceAreaValidation: ServiceAreaValidationResult | null = activeGeoLocation
     ? validateServiceArea(activeGeoLocation.lat, activeGeoLocation.lng, serviceAreaMode)
     : null;
@@ -306,9 +301,10 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const requestCurrentLocation = useCallback(async (): Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }> => {
     if (isSimulatingRef.current) {
       console.log('[LOCATION SIM] Skipping real GPS detection while developer simulation mode is active.');
-      return { success: true, locality: location?.locality, location: location || undefined };
+      return { success: true, locality: activeLocationRef.current?.locality, location: activeLocationRef.current || undefined };
     }
     console.log('[AUTH] location check started');
+    const generation = ++gpsGeneration.current;
     setStatus('detecting');
     setErrorMessage(null);
 
@@ -329,7 +325,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          if (isSimulatingRef.current) {
+          if (isSimulatingRef.current || generation !== gpsGeneration.current) {
             console.log('[LOCATION SIM] Ignoring real GPS callback while simulation mode is active.');
             return resolve({ success: true });
           }
@@ -347,6 +343,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           // Real reverse geocoding on the EXACT device coordinates
           const geoResult = await reverseGeocodeCoordinates(lat, lng);
+          if (isSimulatingRef.current || generation !== gpsGeneration.current) return resolve({ success: false });
           const validation = validateServiceArea(lat, lng, serviceAreaMode);
 
           const newLoc: ExtendedUserLocation = {
@@ -383,22 +380,15 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           resolve({ success: true, locality: geoResult.locality, location: newLoc });
         },
         (error) => {
-          if (isSimulatingRef.current) {
+          if (isSimulatingRef.current || generation !== gpsGeneration.current) {
             console.log('[LOCATION SIM] Ignoring real GPS error while simulation mode is active.');
             return resolve({ success: true });
           }
           console.warn(`[LOCATION ERROR] message: ${error.message}`);
-          // Graceful fallback to Jalpaiguri default center for Vercel / remote deployment
-          const defaultLoc: ExtendedUserLocation = {
-            ...DEFAULT_JALPAIGURI_LOCATION,
-            updatedAt: new Date().toISOString()
-          };
-
-          setLocation(defaultLoc);
-          setStatus('found');
-          setErrorMessage(null);
-          console.log('[AUTH] location result: INSIDE_JALPAIGURI (Default Fallback Center)');
-          resolve({ success: true, locality: 'Kadamtala', location: defaultLoc });
+          setVerifiedGpsLocation(null);
+          setStatus('unavailable');
+          setErrorMessage(error.message || 'Real device GPS verification is required.');
+          resolve({ success: false, error: error.message });
         },
         options
       );
@@ -411,6 +401,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Live GPS tracking via watchPosition
   const startLiveTracking = useCallback(() => {
+    if (isSimulatingRef.current) return;
     if (!navigator.geolocation) {
       setStatus('unavailable');
       setErrorMessage('Geolocation not supported');
@@ -421,11 +412,12 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       navigator.geolocation.clearWatch(watchIdRef.current);
     }
 
+    const generation = gpsGeneration.current;
     setIsLiveTracking(true);
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       async (pos) => {
-        if (isSimulatingRef.current) {
+        if (isSimulatingRef.current || generation !== gpsGeneration.current) {
           console.log('[LOCATION SIM] Ignoring background GPS watcher update while simulation mode is active.');
           return;
         }
@@ -437,7 +429,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (isSimulatingRef.current) return prev;
           if (!prev || calculateHaversineDistance(prev.lat, prev.lng, lat, lng) > 0.05) {
             reverseGeocodeCoordinates(lat, lng).then((geo) => {
-              if (isSimulatingRef.current) return;
+              if (isSimulatingRef.current || generation !== gpsGeneration.current) return;
               const validation = validateServiceArea(lat, lng, serviceAreaMode);
               const updated: ExtendedUserLocation = {
                 name: geo.formattedName,
@@ -494,11 +486,12 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // On initial mount, immediately attempt to detect real device GPS
   useEffect(() => {
-    requestCurrentLocation();
-  }, [requestCurrentLocation]);
+    if (!developerAuthPending) void requestCurrentLocation();
+  }, [requestCurrentLocation, developerAuthPending]);
 
   // Manual location for general informational view (explicitly marked as manual)
   const setManualLocation = useCallback((loc: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string }) => {
+    if (isSimulatingRef.current) return;
     stopLiveTracking();
     const localityName = 'shortName' in loc ? loc.shortName : loc.locality;
     const rawName = loc.name;
@@ -529,19 +522,25 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [stopLiveTracking, serviceAreaMode]);
 
   // Developer & Tester Simulation Preset Switcher (authorized dev/admin only)
-  const setSimulatedLocation = useCallback((preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
+  const setSimulatedLocation = useCallback(async (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
     if (!canUseDevSimulation) {
       console.warn('[LOCATION SIM] Unauthorized: simulated location is restricted to authorized developers.');
       return;
     }
 
+    if (preset !== 'RESET') await establishTestSession();
     console.log(`[LOCATION SIM] Simulation button clicked: ${preset}`);
     stopLiveTracking();
+    gpsGeneration.current++;
 
     if (preset === 'RESET') {
       isSimulatingRef.current = false;
       setIsSimulating(false);
+      setLocation(DEFAULT_JALPAIGURI_LOCATION);
+      setVerifiedGpsLocation(null);
       console.log('[LOCATION SIM] GPS reset: simulation cleared, resuming real device GPS.');
+      updateServiceAreaMode(SERVICE_AREA_MODE);
+      await establishTestSession(false);
       void requestCurrentLocation();
       return;
     }
@@ -576,7 +575,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     setLocation(simLoc);
-    setVerifiedGpsLocation(simLoc);
+    setVerifiedGpsLocation(null);
     setStatus('found');
     setErrorMessage(null);
 
@@ -585,6 +584,22 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     console.log('[LOCATION SIM] Active location source: simulated');
     console.log(`[LOCATION SIM] Service-area validation result: ${validation.serviceAreaStatus.toUpperCase()} (${validation.centerDistanceKm} km from Jalpaiguri)`);
   }, [canUseDevSimulation, stopLiveTracking, requestCurrentLocation, serviceAreaMode]);
+
+  const setCustomSimulatedLocation = useCallback(async (lat: number, lng: number) => {
+    if (!canUseDevSimulation || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      throw new Error('Authorized developer and valid latitude/longitude required.');
+    }
+    await establishTestSession();
+    stopLiveTracking();
+    gpsGeneration.current++;
+    isSimulatingRef.current = true;
+    setIsSimulating(true);
+    setVerifiedGpsLocation(null);
+    setLocation({ lat, lng, name: 'Custom (Simulated)', locality: 'Custom', locationSource: 'simulated',
+      isApproximate: false, updatedAt: new Date().toISOString() });
+    setStatus('found');
+    setErrorMessage(null);
+  }, [canUseDevSimulation, stopLiveTracking]);
 
   const getDistanceTo = useCallback(
     (targetLat: number, targetLng: number) => {
@@ -621,6 +636,8 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshLocation,
         setManualLocation,
         setSimulatedLocation,
+        setCustomSimulatedLocation,
+        developerAuthPending,
         canUseDevSimulation,
         isSimulating,
         getDistanceTo,

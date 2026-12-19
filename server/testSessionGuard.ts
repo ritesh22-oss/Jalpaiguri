@@ -1,0 +1,22 @@
+import type { RequestHandler } from 'express';
+import { adminServices } from './firebaseAdmin';
+
+export function testSessionGuard(services = adminServices): RequestHandler {
+  return async (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req.body?.locationSource === 'simulated' || req.body?.location?.locationSource === 'simulated' || req.headers['x-myjpg-test-mode'] === 'true') {
+      return res.status(409).json({ error: 'Developer test mode: production operations are disabled.' });
+    }
+    const bearer = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || '');
+    if (!bearer) return next();
+    try {
+      const { auth, db } = services();
+      const user = await auth.verifyIdToken(bearer[1], true);
+      const session = await db.collection('_developerSessions').doc(user.uid).get();
+      if (session.data()?.active === true) return res.status(409).json({ error: 'Developer test mode: production operations are disabled.' });
+      next();
+    } catch {
+      return res.status(401).json({ error: 'Unable to verify production operation permission.' });
+    }
+  };
+}

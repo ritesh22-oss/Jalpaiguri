@@ -1,5 +1,6 @@
+import { productionFetch } from '../../lib/productionFetch';
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc } from '../../lib/firestore';
 import { db } from '../../lib/firebase';
 import {
   ArrowLeft,
@@ -222,7 +223,7 @@ export const AddRestaurantWizardView: React.FC = () => {
     setErrorMessage('');
     setIsGeneratingDescription(true);
     try {
-      const res = await fetch('/api/ai/generate-restaurant-description', {
+      const res = await productionFetch('/api/ai/generate-restaurant-description', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
