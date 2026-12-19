@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 process.env.VERCEL = '1';
 process.env.NODE_ENV = 'production';
-const require = createRequire(import.meta.url);
-const app = require('../build/server.cjs').default;
-const server = app.listen(0, '127.0.0.1');
+const { default: handler } = await import('../api/index.ts');
+const server = createServer(handler).listen(0, '127.0.0.1');
 await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 try {

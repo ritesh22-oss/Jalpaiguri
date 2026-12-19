@@ -18,7 +18,8 @@
     "audit:maps": "node scripts/audit-maps-config.mjs",
     "test:browser": "node --import tsx tests/public-sandbox-browser.mjs",
     "test:packaged-backend": "node tests/packaged-backend.mjs",
-    "test:android-bundle": "node tests/native-bundle-browser.mjs"
+    "test:android-bundle": "node tests/native-bundle-browser.mjs",
+    "vercel-build": "npm run build"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",
