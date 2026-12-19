@@ -68,30 +68,65 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(interval);
   }, []);
 
-  // Real-time EventSource listener for Server-Sent Events (SSE)
+  // Real-time sync: use SSE in persistent dev/Node environments and lightweight polling on Vercel serverless
   React.useEffect(() => {
-    let evtSource: EventSource | null = null;
-    try {
-      evtSource = new EventSource('/api/realtime/stream');
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-      evtSource.addEventListener('alert_created', (e: MessageEvent) => {
-        try {
-          const alert = JSON.parse(e.data);
-          triggerPushNotification({
-            appTitle: 'MYJPG',
-            category: 'ALERT',
-            title: alert.title || 'Local Alert',
-            body: alert.description || 'New civic announcement for your area.',
-            actionLabel: 'View Alert'
-          });
-        } catch (_) {}
-      });
-    } catch (err) {
-      console.warn('SSE initialization note:', err);
+    if (isLocalHost) {
+      let evtSource: EventSource | null = null;
+      try {
+        evtSource = new EventSource('/api/realtime/stream');
+        evtSource.addEventListener('alert_created', (e: MessageEvent) => {
+          try {
+            const alert = JSON.parse(e.data);
+            triggerPushNotification({
+              appTitle: 'MYJPG',
+              category: 'ALERT',
+              title: alert.title || 'Local Alert',
+              body: alert.description || 'New civic announcement for your area.',
+              actionLabel: 'View Alert'
+            });
+          } catch (_) {}
+        });
+      } catch (err) {
+        console.warn('SSE initialization note:', err);
+      }
+      return () => {
+        if (evtSource) evtSource.close();
+      };
     }
 
+    let since = Date.now();
+    let cancelled = false;
+    const pollEvents = async () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      try {
+        const res = await fetch(`/api/realtime/events?since=${since}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (typeof data?.serverTime === 'number') since = data.serverTime;
+        if (Array.isArray(data?.events)) {
+          for (const evt of data.events) {
+            if (evt?.type === 'alert_created' && evt.data) {
+              triggerPushNotification({
+                appTitle: 'MYJPG',
+                category: 'ALERT',
+                title: evt.data.title || 'Local Alert',
+                body: evt.data.description || 'New civic announcement for your area.',
+                actionLabel: 'View Alert'
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    };
+
+    const timer = setInterval(pollEvents, 30_000);
     return () => {
-      if (evtSource) evtSource.close();
+      cancelled = true;
+      clearInterval(timer);
     };
   }, []);
 

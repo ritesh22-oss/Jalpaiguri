@@ -460,8 +460,12 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsLocationSelectorOpen(false);
   }, [stopLiveTracking, serviceAreaMode]);
 
-  // Developer & Tester Simulation Preset Switcher
+  // Developer & Tester Simulation Preset Switcher (strictly disabled in production builds)
   const setSimulatedLocation = useCallback((preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
+    if (!import.meta.env.DEV) {
+      console.warn('[LOCATION] Simulated location is disabled in production.');
+      return;
+    }
     stopLiveTracking();
     if (preset === 'RESET') {
       requestCurrentLocation();

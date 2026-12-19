@@ -1,7 +1,5 @@
-const CACHE_NAME = 'myjpg-static-cache-v3';
+const CACHE_NAME = 'myjpg-static-cache-v4';
 const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/logo.png',
   '/favicon.png',
@@ -60,15 +58,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strictly skip caching Firebase Auth, Firestore, Google APIs, and backend API routes
+  // Strictly skip caching Firebase Auth, Firestore, Google APIs, auth handlers, and backend API routes
   if (
     url.origin.includes('googleapis.com') ||
     url.origin.includes('firebase') ||
     url.origin.includes('firestore') ||
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/') ||
     url.origin !== self.location.origin
   ) {
-    // Network-only strategy for private APIs and cross-origin authentication
+    return;
+  }
+
+  // Navigation & HTML shell: always bypass HTTP cache to pick up new deployments immediately
+  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(new Request(request, { cache: 'no-store' }))
+        .then((networkResponse) => {
+          if (networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
     return;
   }
 

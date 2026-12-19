@@ -21,7 +21,15 @@ const app = express();
 
 // Vercel serverless path normalization middleware (fixes 404 when Vercel strips /api prefix)
 app.use((req: Request, res: Response, next: Function) => {
-  if (process.env.VERCEL && req.url && !req.url.startsWith('/api') && !req.url.startsWith('/assets') && req.url !== '/' && !req.url.includes('.')) {
+  const pathname = (req.url || '').split('?')[0];
+  if (
+    process.env.VERCEL &&
+    pathname &&
+    !pathname.startsWith('/api') &&
+    !pathname.startsWith('/assets') &&
+    pathname !== '/' &&
+    !pathname.includes('.')
+  ) {
     req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
   }
   next();
@@ -57,6 +65,57 @@ function getGeminiClient(): GoogleGenAI | null {
 
 // In-Memory Database Store for real-time live sync across clients
 const sseClients: Response[] = [];
+const recentRealtimeEvents: Array<{ id: string; type: string; data: any; timestamp: number }> = [];
+
+export function broadcastRealtimeEvent(type: string, data: any) {
+  const event = { id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, type, data, timestamp: Date.now() };
+  recentRealtimeEvents.push(event);
+  if (recentRealtimeEvents.length > 50) recentRealtimeEvents.shift();
+  const payload = `id: ${event.id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (let i = sseClients.length - 1; i >= 0; i--) {
+    try {
+      sseClients[i].write(payload);
+    } catch {
+      sseClients.splice(i, 1);
+    }
+  }
+}
+
+// Vercel-compatible polling endpoint for real-time events (replaces long-lived SSE on serverless)
+app.get('/api/realtime/events', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const since = Number(req.query.since || 0);
+  const events = Number.isFinite(since) && since > 0
+    ? recentRealtimeEvents.filter(e => e.timestamp > since)
+    : recentRealtimeEvents.slice(-10);
+  return res.json({ events, serverTime: Date.now() });
+});
+
+// SSE endpoint for persistent Node/Express servers (gracefully ends on serverless)
+app.get('/api/realtime/stream', (req: Request, res: Response) => {
+  if (process.env.VERCEL) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).setHeader('Content-Type', 'text/event-stream').end('retry: 30000\n\n');
+  }
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  res.write('retry: 15000\n\n');
+  sseClients.push(res);
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      clearInterval(keepAlive);
+    }
+  }, 25_000);
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    const idx = sseClients.indexOf(res);
+    if (idx !== -1) sseClients.splice(idx, 1);
+  });
+});
 
 const memoryDb = {
   profiles: new Map<string, any>(),

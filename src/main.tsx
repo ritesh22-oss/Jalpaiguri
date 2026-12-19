@@ -137,9 +137,26 @@ if ('serviceWorker' in navigator) {
     }
   } else {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./service-worker.js')
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
         .then((reg) => {
           console.log('[Service Worker] Registered successfully with scope:', reg.scope);
+          reg.update().catch(() => {});
+          reg.addEventListener('updatefound', () => {
+            const nextWorker = reg.installing;
+            if (!nextWorker) return;
+            nextWorker.addEventListener('statechange', () => {
+              if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                nextWorker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
         })
         .catch((err) => {
           console.warn('[Service Worker] Registration failed:', err);

@@ -5,16 +5,19 @@ import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Firebase client configuration identifies the project and is public. Admin keys never use VITE_.
+const cleanEnv = (value: string | undefined): string =>
+  (value || '').trim().replace(/^["']|["']$/g, '');
+
 const config = {
   ...firebaseConfig,
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
+  apiKey: cleanEnv(import.meta.env.VITE_FIREBASE_API_KEY) || firebaseConfig.apiKey,
+  authDomain: cleanEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN) || firebaseConfig.authDomain,
+  projectId: cleanEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID) || firebaseConfig.projectId,
+  appId: cleanEnv(import.meta.env.VITE_FIREBASE_APP_ID) || firebaseConfig.appId,
+  storageBucket: cleanEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) || firebaseConfig.storageBucket,
 };
 const app = initializeApp(config);
-export const db = getFirestore(app, import.meta.env.VITE_FIREBASE_DATABASE_ID || firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app, cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) || firebaseConfig.firestoreDatabaseId);
 /** Shared Firebase Storage instance for administrator-managed place media. */
 export const storage = getStorage(app);
 export const auth = getAuth(app);
