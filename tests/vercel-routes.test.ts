@@ -23,6 +23,14 @@ test('production Express function serves nested and explicitly rewritten Vercel 
     const events = await fetch(base + '/api/index?__myjpg_path=realtime%2Fevents');
     assert.equal(events.status, 200);
     assert.ok(Array.isArray((await events.json()).events));
+    const telemetry = await fetch(base + '/api/alerts/waterlogging-live');
+    const waterlogging = await telemetry.json();
+    assert.equal(waterlogging.available, false);
+    assert.deepEqual(waterlogging.incidents, []);
+    assert.equal((await fetch(base + '/api/notifications/analytics')).status, 401);
+    const missing = await fetch(base + '/api/missing-route');
+    assert.equal(missing.status, 404);
+    assert.match((await missing.json()).error, /Unknown MYJPG API route/);
     const unauthorized = await fetch(base + '/api/auth/dev-test-status');
     assert.equal(unauthorized.status, 401);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }

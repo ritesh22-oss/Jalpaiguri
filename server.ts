@@ -1,3 +1,6 @@
+import { validateServiceArea } from './src/utils/serviceArea';
+import { notificationsRouter } from './server/notifications';
+import { createMapsLocationRouter } from './server/mapsLocation';
 import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
 import { truecallerRouter } from './server/truecallerAuth';
@@ -59,6 +62,7 @@ app.use(express.json({ limit: '10mb' }));
 
 // CORS support for native WebView (appassets.androidplatform.net) and cross-origin API calls
 app.use('/api', (req: Request, res: Response, next: Function) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
@@ -160,10 +164,6 @@ app.get('/api/keys/status', (req: Request, res: Response) => {
   res.json(apiKeyService.getStatus());
 });
 
-// Coordinate cache for reverse-geocoding & nearby POI identification (30-min TTL)
-const reverseGeocodeCache = new Map<string, { payload: any; expiresAt: number }>();
-const REVERSE_GEOCODE_CACHE_TTL = 30 * 60 * 1000;
-
 function calcGeoDistMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
@@ -192,40 +192,6 @@ function formatGoogleHttpError(endpointName: string, status: number, errJson: an
   }
   console.error(`[GMP:${endpointName}] HTTP ${status} status=${googleStatus} msg=${googleMsg}`);
   return { userMessage, googleStatus, googleMsg };
-}
-
-function getCompText(components: any[], type: string): string {
-  if (!Array.isArray(components)) return '';
-  const found = components.find((c: any) => Array.isArray(c.types) && c.types.includes(type));
-  return found?.longText || found?.long_name || found?.shortText || found?.short_name || '';
-}
-
-function cleanLocalityToken(raw?: string): string {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  const first = val.split(',')[0].trim();
-  if (/^(nh|sh)\s*-?\d+[a-z0-9]*$/i.test(val) || /^(nh|sh)\s*-?\d+[a-z0-9]*$/i.test(first)) return '';
-  if (/nh31/i.test(val) && val.length < 22) return '';
-  if (/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,4}$/i.test(first)) return '';
-  return val;
-}
-
-function isMinorResidentialOrGarage(types: string[], primaryType: string, name: string): boolean {
-  const lower = name.trim().toLowerCase();
-  if (lower.startsWith('house of ') || lower.includes('apartment') || lower.includes('niwas')) return true;
-  const minor = new Set([
-    'premise',
-    'subpremise',
-    'street_address',
-    'apartment_building',
-    'apartment_complex',
-    'housing_complex',
-    'condominium_complex',
-    'parking',
-    'parking_garage'
-  ]);
-  if (minor.has(primaryType)) return true;
-  return Array.isArray(types) && types.some((t) => minor.has(t));
 }
 
 function decodeServerPolyline(encoded: string): Array<{ lat: number; lng: number }> {
@@ -319,396 +285,8 @@ function sampleRoutePointsServer(
   });
 }
 
-// Dedicated Server-Side High-Accuracy Reverse Geocoding + POI Identification (Geocoding API v4 + Places API New)
-app.get('/api/location/reverse-geocode', async (req: Request, res: Response) => {
-  const latStr = req.query.lat as string;
-  const lngStr = req.query.lng as string;
-  const placeIdParam = (req.query.placeId as string || '').trim();
-  const lang = req.query.language === 'bn' ? 'bn' : 'en';
-
-  const lat = parseFloat(latStr);
-  const lng = parseFloat(lngStr);
-
-  if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    return res.status(400).json({ error: 'Valid latitude and longitude are required.' });
-  }
-
-  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}:${placeIdParam}:${lang}`;
-  const cached = reverseGeocodeCache.get(cacheKey);
-  if (cached && Date.now() < cached.expiresAt) {
-    return res.json({ ...cached.payload, cached: true });
-  }
-
-  const gApiKey = apiKeyService.getGoogleMapsApiKey();
-  if (gApiKey) {
-    try {
-      // Run Geocoding API v4 reverse geocode, Geocoding v4 Destinations, Places Nearby (New), and optional Place Details in parallel
-      const geocodePromise = fetch(
-        `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=${lang}&regionCode=IN`,
-        {
-          headers: {
-            'X-Goog-Api-Key': gApiKey,
-            'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-          }
-        }
-      );
-
-      const destinationsPromise = fetch('https://geocode.googleapis.com/v4/geocode/destinations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': gApiKey,
-          'X-Goog-FieldMask': 'destinations.primary,destinations.containingPlaces,destinations.landmarks',
-          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-        },
-        body: JSON.stringify({
-          locationQuery: { location: { latitude: lat, longitude: lng } },
-          languageCode: lang
-        })
-      });
-
-      const nearbyPromise = fetch('https://places.googleapis.com/v1/places:searchNearby', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': gApiKey,
-          'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName,places.types,places.rating,places.userRatingCount,places.googleMapsUri',
-          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-        },
-        body: JSON.stringify({
-          maxResultCount: 8,
-          rankPreference: 'DISTANCE',
-          languageCode: lang,
-          regionCode: 'IN',
-          locationRestriction: {
-            circle: {
-              center: { latitude: lat, longitude: lng },
-              radius: 180.0
-            }
-          }
-        })
-      });
-
-      const placeDetailPromise = placeIdParam
-        ? fetch(
-            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeIdParam)}?languageCode=${lang}`,
-            {
-              headers: {
-                'X-Goog-Api-Key': gApiKey,
-                'X-Goog-FieldMask': 'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,primaryType,primaryTypeDisplayName,types,rating,userRatingCount,googleMapsUri,currentOpeningHours',
-                'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-              }
-            }
-          )
-        : Promise.resolve(null);
-
-      const [geoRes, destRes, nearbyRes, detailRes] = await Promise.allSettled([
-        geocodePromise,
-        destinationsPromise,
-        nearbyPromise,
-        placeDetailPromise
-      ]);
-
-      let geoJson: any = null;
-      let geoHttpError: { status: number; info: any } | null = null;
-      if (geoRes.status === 'fulfilled') {
-        const parsed = await geoRes.value.json().catch(() => ({}));
-        if (geoRes.value.ok) {
-          geoJson = parsed;
-        } else {
-          geoHttpError = {
-            status: geoRes.value.status,
-            info: formatGoogleHttpError('geocoding-v4-reverse', geoRes.value.status, parsed)
-          };
-        }
-      }
-
-      let destJson: any = null;
-      if (destRes.status === 'fulfilled' && destRes.value.ok) {
-        destJson = await destRes.value.json().catch(() => null);
-      }
-
-      let nearbyJson: any = null;
-      if (nearbyRes.status === 'fulfilled' && nearbyRes.value.ok) {
-        nearbyJson = await nearbyRes.value.json().catch(() => null);
-      }
-
-      let explicitPlaceJson: any = null;
-      if (detailRes.status === 'fulfilled' && detailRes.value && detailRes.value.ok) {
-        explicitPlaceJson = await detailRes.value.json().catch(() => null);
-      }
-
-      let geoResults: any[] = Array.isArray(geoJson?.results) ? geoJson.results : [];
-
-      // Fallback to Geocoding API v3 if Geocoding v4 failed or returned empty (e.g., if project enabled classic Geocoding API only)
-      if ((geoHttpError || geoResults.length === 0) && !explicitPlaceJson) {
-        try {
-          const v3Resp = await fetch(
-            `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=${lang}&region=IN&key=${encodeURIComponent(gApiKey)}`,
-            { headers: { 'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio' } }
-          );
-          const v3Json = await v3Resp.json().catch(() => ({}));
-          if (v3Resp.ok && v3Json?.status === 'OK' && Array.isArray(v3Json.results) && v3Json.results.length > 0) {
-            geoResults = v3Json.results.map((r: any) => ({
-              formattedAddress: r.formatted_address,
-              placeId: r.place_id,
-              types: r.types || [],
-              addressComponents: r.address_components || []
-            }));
-            geoHttpError = null;
-          }
-        } catch {
-          // Keep original v4 error state if v3 fallback also fails
-        }
-      }
-
-      if (geoHttpError && geoResults.length === 0 && !explicitPlaceJson) {
-        return res.status(geoHttpError.status).json({
-          success: false,
-          error: geoHttpError.info.userMessage,
-          googleStatus: geoHttpError.info.googleStatus,
-          lat,
-          lng
-        });
-      }
-
-      // Inspect multiple geocode results (ROOFTOP / route / neighborhood / locality) to extract richest components
-      let road = '';
-      let neighborhood = '';
-      let sublocality = '';
-      let city = '';
-      let district = '';
-      let state = '';
-      let pincode = '';
-      let formattedAddress = '';
-      let geocodePlaceId = '';
-      let primaryGeocodeTypes: string[] = [];
-
-      for (const r of geoResults) {
-        const comps = r.addressComponents || [];
-        if (!formattedAddress && r.formattedAddress) {
-          formattedAddress = r.formattedAddress;
-          geocodePlaceId = r.placeId || '';
-          primaryGeocodeTypes = Array.isArray(r.types) ? r.types : [];
-        }
-        if (!road) {
-          const candidateRoad = cleanLocalityToken(getCompText(comps, 'route'));
-          if (candidateRoad && candidateRoad !== 'Unnamed Road') {
-            road = candidateRoad;
-          }
-        }
-        if (!neighborhood) neighborhood = cleanLocalityToken(getCompText(comps, 'neighborhood'));
-        if (!sublocality) {
-          sublocality =
-            cleanLocalityToken(getCompText(comps, 'sublocality_level_1')) ||
-            cleanLocalityToken(getCompText(comps, 'sublocality_level_2')) ||
-            cleanLocalityToken(getCompText(comps, 'sublocality'));
-        }
-        if (!city) city = cleanLocalityToken(getCompText(comps, 'locality') || r.postalAddress?.locality || '');
-        if (!district) district = cleanLocalityToken(getCompText(comps, 'administrative_area_level_2'));
-        if (!state) state = getCompText(comps, 'administrative_area_level_1') || r.postalAddress?.administrativeArea || '';
-        if (!pincode) pincode = getCompText(comps, 'postal_code') || r.postalAddress?.postalCode || '';
-      }
-
-      // Extract explicit components if Place Details had them
-      if (explicitPlaceJson?.addressComponents) {
-        const pComps = explicitPlaceJson.addressComponents;
-        road = road || cleanLocalityToken(getCompText(pComps, 'route'));
-        neighborhood = neighborhood || cleanLocalityToken(getCompText(pComps, 'neighborhood'));
-        sublocality =
-          sublocality ||
-          cleanLocalityToken(getCompText(pComps, 'sublocality_level_1')) ||
-          cleanLocalityToken(getCompText(pComps, 'sublocality'));
-        city = city || cleanLocalityToken(getCompText(pComps, 'locality'));
-        district = district || cleanLocalityToken(getCompText(pComps, 'administrative_area_level_2'));
-        state = state || getCompText(pComps, 'administrative_area_level_1');
-        pincode = pincode || getCompText(pComps, 'postal_code');
-      }
-
-      // Process nearby POIs with exact distance from tapped coordinate
-      const rawNearby: any[] = Array.isArray(nearbyJson?.places) ? nearbyJson.places : [];
-      const nearbyPlaces = rawNearby
-        .filter((p: any) => p?.displayName?.text && p?.location)
-        .map((p: any) => {
-          const dMeters = calcGeoDistMeters(lat, lng, p.location.latitude, p.location.longitude);
-          return {
-            placeId: p.id,
-            name: p.displayName.text,
-            category: p.primaryTypeDisplayName?.text || p.primaryType?.replace(/_/g, ' ') || 'Place',
-            primaryType: p.primaryType || '',
-            types: Array.isArray(p.types) ? p.types : [],
-            address: p.shortFormattedAddress || p.formattedAddress || '',
-            formattedAddress: p.formattedAddress || '',
-            lat: p.location.latitude,
-            lng: p.location.longitude,
-            distanceMeters: dMeters,
-            rating: p.rating,
-            userRatingCount: p.userRatingCount,
-            googleMapsUri: p.googleMapsUri
-          };
-        })
-        .sort((a: any, b: any) => a.distanceMeters - b.distanceMeters);
-
-      // Extract destination landmarks / containing places from Geocode v4 destinations
-      const destPrimary = destJson?.destinations?.[0]?.primary;
-      const containingPlaces = Array.isArray(destJson?.destinations?.[0]?.containingPlaces)
-        ? destJson.destinations[0].containingPlaces
-        : [];
-      const destLandmarks = Array.isArray(destJson?.destinations?.[0]?.landmarks)
-        ? destJson.destinations[0].landmarks
-        : [];
-
-      const containingClean = containingPlaces
-        .map((cp: any) => cleanLocalityToken(cp?.displayName?.text))
-        .find((val: string) => Boolean(val)) || '';
-
-      const localityLabel =
-        sublocality ||
-        neighborhood ||
-        containingClean ||
-        city ||
-        'Jalpaiguri';
-
-      // Determine entity classification ('poi' | 'road' | 'locality' | 'coordinate')
-      let kind: 'poi' | 'road' | 'locality' | 'coordinate' = 'coordinate';
-      let primaryTitle = '';
-      let primaryCategory = '';
-      let primaryPlace: any = null;
-
-      const closestPoi = nearbyPlaces.find(
-        (p: any) => !isMinorResidentialOrGarage(p.types || [], p.primaryType || '', p.name || '')
-      ) || nearbyPlaces[0];
-
-      const isClosestMinor = closestPoi
-        ? isMinorResidentialOrGarage(closestPoi.types || [], closestPoi.primaryType || '', closestPoi.name || '')
-        : false;
-
-      if (explicitPlaceJson?.displayName?.text) {
-        kind = 'poi';
-        primaryTitle = explicitPlaceJson.displayName.text;
-        primaryCategory = explicitPlaceJson.primaryTypeDisplayName?.text || 'Point of Interest';
-        primaryPlace = {
-          placeId: explicitPlaceJson.id,
-          name: explicitPlaceJson.displayName.text,
-          category: primaryCategory,
-          address: explicitPlaceJson.formattedAddress || formattedAddress,
-          rating: explicitPlaceJson.rating,
-          userRatingCount: explicitPlaceJson.userRatingCount,
-          googleMapsUri: explicitPlaceJson.googleMapsUri,
-          openNow: explicitPlaceJson.currentOpeningHours?.openNow
-        };
-      } else if (
-        destPrimary?.displayName?.text &&
-        !isMinorResidentialOrGarage([], destPrimary.primaryType || '', destPrimary.displayName.text)
-      ) {
-        kind = 'poi';
-        primaryTitle = destPrimary.displayName.text;
-        primaryCategory = destPrimary.primaryType?.replace(/_/g, ' ') || 'Landmark';
-        primaryPlace = {
-          placeId: destPrimary.placeId,
-          name: destPrimary.displayName.text,
-          category: primaryCategory,
-          address: destPrimary.formattedAddress || formattedAddress
-        };
-      } else if (closestPoi && !isClosestMinor && closestPoi.distanceMeters <= (road ? 25 : 45)) {
-        kind = 'poi';
-        primaryTitle = closestPoi.name;
-        primaryCategory = closestPoi.category;
-        primaryPlace = closestPoi;
-      } else if (road) {
-        kind = 'road';
-        primaryTitle = road;
-        primaryCategory = 'Road / Street';
-      } else if (closestPoi && closestPoi.distanceMeters <= 45) {
-        kind = 'poi';
-        primaryTitle = closestPoi.name;
-        primaryCategory = closestPoi.category;
-        primaryPlace = closestPoi;
-      } else if (localityLabel) {
-        kind = 'locality';
-        primaryTitle = localityLabel;
-        primaryCategory = 'Locality / Area';
-      } else if (destLandmarks[0]?.place?.displayName?.text) {
-        kind = 'locality';
-        primaryTitle = `Near ${destLandmarks[0].place.displayName.text}`;
-        primaryCategory = 'Area';
-      } else {
-        kind = 'coordinate';
-        primaryTitle = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        primaryCategory = 'Coordinates';
-      }
-
-      const finalFormatted =
-        explicitPlaceJson?.formattedAddress ||
-        formattedAddress ||
-        [road, localityLabel, city, state, pincode].filter(Boolean).join(', ') ||
-        `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-
-      const payload = {
-        success: true,
-        lat,
-        lng,
-        kind,
-        title: primaryTitle,
-        category: primaryCategory,
-        name: finalFormatted,
-        locality: localityLabel || city || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-        city: city || 'Jalpaiguri',
-        district: district || city || 'Jalpaiguri',
-        state: state || 'West Bengal',
-        country: 'India',
-        pincode,
-        road,
-        placeId: explicitPlaceJson?.id || primaryPlace?.placeId || geocodePlaceId,
-        primaryPlace,
-        nearbyPlaces,
-        landmarks: destLandmarks.slice(0, 4).map((l: any) => ({
-          name: l.place?.displayName?.text || '',
-          description: l.relationalDescription?.text || '',
-          distanceMeters: Math.round(l.straightLineDistanceMeters || 0),
-          placeId: l.place?.placeId || ''
-        })).filter((l: any) => l.name),
-        source: 'google-geocoding-v4'
-      };
-
-      reverseGeocodeCache.set(cacheKey, {
-        payload,
-        expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL
-      });
-      return res.json(payload);
-    } catch (err: any) {
-      console.error('[REVERSE GEOCODE v4] Network/Exception:', err?.message || err);
-      return res.status(502).json({
-        success: false,
-        error: err?.message || 'Failed to contact Google Geocoding API v4',
-        lat,
-        lng
-      });
-    }
-  }
-
-  // Fallback ONLY when GOOGLE_MAPS_API_KEY is not configured at all
-  const coordsLabel = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-  return res.json({
-    success: true,
-    lat,
-    lng,
-    kind: 'coordinate',
-    title: coordsLabel,
-    category: 'Coordinates',
-    name: `Coordinates ${coordsLabel}`,
-    locality: coordsLabel,
-    city: 'Jalpaiguri',
-    district: 'Jalpaiguri',
-    state: 'West Bengal',
-    country: 'India',
-    pincode: '',
-    road: '',
-    nearbyPlaces: [],
-    landmarks: [],
-    source: 'coordinates-fallback'
-  });
-});
+// Reverse geocoding and exact place-ID details use separate, bounded Google requests.
+app.use('/api', createMapsLocationRouter());
 
 // Google Places Cache & Proxy Endpoints
 interface PlacePhotoCacheEntry {
@@ -724,7 +302,6 @@ interface PlaceAiImageCacheEntry {
 }
 const serverPlacePhotoCache = new Map<string, PlacePhotoCacheEntry>();
 const serverPlaceAiImageCache = new Map<string, PlaceAiImageCacheEntry>();
-const serverPlaceDetailsCache = new Map<string, { data: any; expiresAt: number }>();
 const SERVER_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
 // Google Maps API Key Config Endpoint (Safe for client-side maps loader)
@@ -923,69 +500,6 @@ app.get('/api/places/photo', async (req: Request, res: Response) => {
 });
 
 // 2. Google Places Details Endpoint (Cached + Rich Details)
-app.get('/api/places/details/:placeId', async (req: Request, res: Response) => {
-  const { placeId } = req.params;
-  const sessionToken = typeof req.query.sessionToken === 'string' ? req.query.sessionToken : '';
-  const lang = req.query.language === 'bn' ? 'bn' : 'en';
-  if (!placeId) {
-    return res.status(400).json({ error: 'placeId is required' });
-  }
-
-  const cacheKey = `${placeId}:${lang}`;
-  if (!sessionToken) {
-    const cached = serverPlaceDetailsCache.get(cacheKey);
-    if (cached && Date.now() < cached.expiresAt) {
-      return res.json(cached.data);
-    }
-  }
-
-  const apiKey = apiKeyService.getGoogleMapsApiKey();
-  if (!apiKey) {
-    return res.status(503).json({
-      placeId,
-      error: 'GOOGLE_MAPS_API_KEY is not configured on the server.'
-    });
-  }
-
-  try {
-    const fields =
-      'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,rating,userRatingCount,primaryType,primaryTypeDisplayName,types,photos,location,currentOpeningHours,googleMapsUri,nationalPhoneNumber,internationalPhoneNumber,websiteUri,editorialSummary';
-    const params = new URLSearchParams({
-      languageCode: lang,
-      regionCode: 'IN'
-    });
-    if (sessionToken) params.set('sessionToken', sessionToken);
-
-    const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?${params.toString()}`;
-    const resp = await fetch(url, {
-      headers: {
-        'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask': fields,
-        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-      }
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (resp.ok) {
-      if (Array.isArray(data.photos)) {
-        data.photoProxyPaths = data.photos.slice(0, 4).map((p: any) =>
-          `/api/places/photo?name=${encodeURIComponent(p.name)}&width=720&height=480`
-        );
-      }
-      serverPlaceDetailsCache.set(cacheKey, {
-        data,
-        expiresAt: Date.now() + SERVER_CACHE_TTL
-      });
-      return res.json(data);
-    } else {
-      const info = formatGoogleHttpError('places-details', resp.status, data);
-      return res.status(resp.status).json({ error: info.userMessage, googleStatus: info.googleStatus });
-    }
-  } catch (err: any) {
-    console.error('[GMP:places-details] Exception:', err?.message || err);
-    return res.status(500).json({ error: 'Server error fetching place details' });
-  }
-});
-
 // 2b. Google Places API (New) Autocomplete Endpoint (Jalpaiguri-scoped, English & Bengali)
 app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
   const {
@@ -1541,97 +1055,24 @@ app.post('/api/streetview/journey-preview', async (req: Request, res: Response) 
 // GEOGRAPHIC BOUNDARY & SERVICE AREA VALIDATION
 // ==========================================
 // Centralized Jalpaiguri service area boundaries on server-side
-const JALPAIGURI_CITY_POLYGON: [number, number][] = [
-  [26.5480, 88.7050],
-  [26.5560, 88.7280],
-  [26.5520, 88.7520],
-  [26.5380, 88.7620],
-  [26.5180, 88.7550],
-  [26.5020, 88.7420],
-  [26.4950, 88.7280],
-  [26.4980, 88.7020],
-  [26.5220, 88.6880],
-  [26.5400, 88.6920]
-];
-
-const JALPAIGURI_DISTRICT_POLYGON: [number, number][] = [
-  [27.0200, 88.7200],
-  [27.0100, 89.0500],
-  [26.8500, 89.1500],
-  [26.5500, 89.1000],
-  [26.3200, 88.8500],
-  [26.3800, 88.5800],
-  [26.6500, 88.4200],
-  [26.8800, 88.5500]
-];
-
-function checkPointInPolygon(lat: number, lng: number, polygon: [number, number][]): boolean {
-  let inside = false;
-  const n = polygon.length;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = polygon[i][0];
-    const yi = polygon[i][1];
-    const xj = polygon[j][0];
-    const yj = polygon[j][1];
-    const intersect = ((yi > lng) !== (yj > lng)) &&
-      (lat < (xj - xi) * (lng - yi) / (yj - yi) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function haversineDistKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * (Math.PI / 180);
-  const dLon = (lon2 - lon1) * (Math.PI / 180);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function verifyServerServiceArea(lat: number, lng: number, mode: string = 'JALPAIGURI_CITY') {
-  if (mode === 'JALPAIGURI_DISTRICT') {
-    const inBox = lat >= 26.25 && lat <= 27.05 && lng >= 88.38 && lng <= 89.20;
-    const isInside = inBox && checkPointInPolygon(lat, lng, JALPAIGURI_DISTRICT_POLYGON);
-    return {
-      isInside,
-      mode: 'JALPAIGURI_DISTRICT',
-      boundaryName: 'Jalpaiguri District',
-      centerDistKm: haversineDistKm(lat, lng, 26.5414, 88.7196)
-    };
-  }
-
-  // Default: JALPAIGURI_CITY
-  const inBox = lat >= 26.490 && lat <= 26.565 && lng >= 88.685 && lng <= 88.765;
-  const isInside = inBox && checkPointInPolygon(lat, lng, JALPAIGURI_CITY_POLYGON);
-  return {
-    isInside,
-    mode: 'JALPAIGURI_CITY',
-    boundaryName: 'Jalpaiguri Municipality',
-    centerDistKm: haversineDistKm(lat, lng, 26.5265, 88.7230)
-  };
-}
-
 // 2. Server-side Service Area Verification Endpoint
 app.post('/api/location/verify-service-area', (req: Request, res: Response) => {
   const { lat, lng, mode = 'JALPAIGURI_CITY' } = req.body;
-  const numLat = parseFloat(lat);
-  const numLng = parseFloat(lng);
+  const numLat = Number(lat);
+  const numLng = Number(lng);
 
-  if (isNaN(numLat) || isNaN(numLng)) {
+  if (lat === null || lat === '' || lng === null || lng === '' || !Number.isFinite(numLat) || !Number.isFinite(numLng) || Math.abs(numLat) > 90 || Math.abs(numLng) > 180 || !['JALPAIGURI_CITY', 'JALPAIGURI_DISTRICT'].includes(mode)) {
     return res.status(400).json({ error: 'Valid lat and lng are required.' });
   }
 
-  const result = verifyServerServiceArea(numLat, numLng, mode);
+  const result = validateServiceArea(numLat, numLng, mode);
   return res.json({
     success: true,
     isInside: result.isInside,
     serviceAreaStatus: result.isInside ? 'inside' : 'outside',
-    mode: result.mode,
+    mode: result.configuredMode,
     boundaryName: result.boundaryName,
-    distanceToCenterKm: Math.round(result.centerDistKm * 10) / 10,
+    distanceToCenterKm: Math.round(result.centerDistanceKm * 10) / 10,
     allowed: result.isInside
   });
 });
@@ -1784,9 +1225,9 @@ app.post('/api/emergency/sos', requireFirebaseUser, (req: Request, res: Response
     latitude,
     longitude,
     accuracy: typeof accuracy === 'number' ? accuracy : 20,
-    city: typeof city === 'string' && city.trim() ? city.trim().slice(0, 100) : 'Jalpaiguri',
+    city: typeof city === 'string' && city.trim() ? city.trim().slice(0, 100) : '',
     district: typeof district === 'string' ? district.trim().slice(0, 100) : '',
-    state: typeof state === 'string' && state.trim() ? state.trim().slice(0, 80) : 'West Bengal',
+    state: typeof state === 'string' && state.trim() ? state.trim().slice(0, 80) : '',
     status: 'ACTIVE',
     alerts_sent_trusted: safeContacts.length > 0,
     trusted_contacts_count: safeContacts.length,
@@ -1884,89 +1325,16 @@ const NOTIFICATION_CATEGORIES = [
   { id: 'security', name: 'Account & Security', nameBn: 'অ্যাকাউন্ট ও নিরাপত্তা', icon: 'shield', priority: 'high' }
 ];
 
-const processedEventIds = new Set<string>();
-
-app.get('/api/notifications/categories', (req: Request, res: Response) => {
-  res.json({ success: true, categories: NOTIFICATION_CATEGORIES });
+app.get('/api/alerts/waterlogging-live', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ available: false, incidents: [], message: 'Live waterlogging data is currently unavailable.',
+    reason: 'No verified municipal telemetry integration is configured.' });
 });
 
-app.post('/api/notifications/dispatch', (req: Request, res: Response) => {
-  const { eventId, userId, title, message, category, referenceId, priority, timeline, actionRequired, primaryAction } = req.body;
-  if (!title || !message) {
-    return res.status(400).json({ success: false, error: 'Title and message are required.' });
-  }
+app.get('/api/notifications/categories', (_req, res) => res.json({ success: true, categories: NOTIFICATION_CATEGORIES }));
+app.use('/api/notifications', notificationsRouter);
 
-  if (eventId && processedEventIds.has(eventId)) {
-    return res.json({ success: true, duplicate: true, message: 'Event already processed idempotently.' });
-  }
-  if (eventId) processedEventIds.add(eventId);
-
-  const notification = {
-    notificationId: `notif_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-    eventId: eventId || null,
-    userId: userId || 'all',
-    title,
-    message,
-    category: category || 'system',
-    priority: priority || 'normal',
-    referenceId: referenceId || null,
-    actionRequired: actionRequired || false,
-    primaryAction: primaryAction || null,
-    timeline: timeline || [],
-    deliveryStatus: 'delivered',
-    createdAt: new Date().toISOString()
-  };
-
-  res.json({ success: true, notification });
-});
-
-app.post('/api/notifications/broadcast', (req: Request, res: Response) => {
-  const { title, message, category, priority, affectedWards, issuingAuthority } = req.body;
-  if (!title || !message) {
-    return res.status(400).json({ success: false, error: 'Title and message are required.' });
-  }
-
-  res.json({
-    success: true,
-    broadcastId: `brd_${Date.now()}`,
-    title,
-    message,
-    category: category || 'emergency',
-    priority: priority || 'critical',
-    affectedWards: affectedWards || ['All Wards (1-25)'],
-    issuingAuthority: issuingAuthority || 'Jalpaiguri District Administration',
-    timestamp: new Date().toISOString()
-  });
-});
-
-app.get('/api/notifications/analytics', (req: Request, res: Response) => {
-  res.json({
-    success: true,
-    stats: {
-      totalGenerated: 1420,
-      fcmDelivered: 1385,
-      fcmFailed: 35,
-      readCount: 1120,
-      unreadCount: 300,
-      activeDeviceTokens: 890,
-      byCategory: {
-        government: 340,
-        emergency: 85,
-        marketplace: 420,
-        services: 210,
-        complaints: 195,
-        medical: 90,
-        support: 50,
-        security: 30
-      },
-      lastEmergencyAlert: {
-        title: 'Teesta River Flood Advisory',
-        timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
-        status: 'Active'
-      }
-    }
-  });
-});
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
 
 // Start Server with Vite Middleware
 async function startServer() {

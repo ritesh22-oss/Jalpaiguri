@@ -24,10 +24,10 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.admin == true ||
+        request.auth.token.get('admin', false) == true ||
         (
-          request.auth.token.email != null &&
-          request.auth.token.email_verified == true &&
+          request.auth.token.get('email', null) != null &&
+          request.auth.token.get('email_verified', false) == true &&
           request.auth.token.email.lower() == 'riteshganguly0911@gmail.com'
         )
       );
@@ -178,14 +178,17 @@ service cloud.firestore {
 
       match /notifications/{notifId} {
         allow read: if isOwner(userId);
-      allow create, update, delete: if productionWritesAllowed() && (isOwner(userId));
+        allow create: if productionWritesAllowed() && isAdmin();
+        allow update: if productionWritesAllowed() && isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
+        allow delete: if productionWritesAllowed() && isOwner(userId);
       }
     }
 
     match /adminNotifications/{id} {
       allow read: if isAdmin();
       allow update, delete: if productionWritesAllowed() && (isAdmin());
-      allow create: if productionWritesAllowed() && (isSignedIn());
+      allow create: if productionWritesAllowed() && isAdmin();
     }
 
     // Immutable admin audit log

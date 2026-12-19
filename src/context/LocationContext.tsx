@@ -85,25 +85,6 @@ interface LocationContextType {
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
 
-// The application renders map, directory, profile, and assistant surfaces before the asynchronous
-// Android GPS callback completes. Keep one valid, in-area coordinate from the first render so no
-// route can ever dereference `location.lat`/`location.lng` while GPS is still pending.
-const DEFAULT_JALPAIGURI_LOCATION: ExtendedUserLocation = {
-  name: 'Jalpaiguri Sadar',
-  locality: 'Kadamtala',
-  city: 'Jalpaiguri',
-  district: 'Jalpaiguri',
-  state: 'West Bengal',
-  country: 'India',
-  pincode: '735101',
-  lat: 26.5265,
-  lng: 88.7230,
-  isApproximate: true,
-  locationSource: 'manual',
-  serviceAreaStatus: 'inside',
-  updatedAt: new Date(0).toISOString()
-};
-
 // Real reverse geocoding via dedicated server-side proxy
 async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<ReverseGeocodeResult> {
   try {
@@ -115,7 +96,7 @@ async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<Reve
         city: data.city || '',
         district: data.district || '',
         state: data.state || '',
-        country: data.country || 'India',
+        country: data.country || '',
         pincode: data.pincode || '',
         road: data.road || '',
         source: data.source || 'server-api',
@@ -134,46 +115,9 @@ async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<Reve
     console.warn('[REVERSE GEOCODE] Server proxy call failed or timed out:', serverErr);
   }
 
-  // Client-side regional boundary fallback if server reverse geocode is unreachable
-  const REGIONAL_REFERENCE = [
-    { city: 'Chennai', district: 'Chennai', state: 'Tamil Nadu', lat: 13.0827, lng: 80.2707, radiusKm: 70 },
-    { city: 'Bengaluru', district: 'Bangalore Urban', state: 'Karnataka', lat: 12.9716, lng: 77.5946, radiusKm: 60 },
-    { city: 'Kolkata', district: 'Kolkata', state: 'West Bengal', lat: 22.5726, lng: 88.3639, radiusKm: 50 },
-    { city: 'Jalpaiguri', district: 'Jalpaiguri', state: 'West Bengal', lat: 26.5414, lng: 88.7196, radiusKm: 30 },
-    { city: 'Siliguri', district: 'Darjeeling', state: 'West Bengal', lat: 26.7271, lng: 88.3953, radiusKm: 35 },
-    { city: 'Mumbai', district: 'Mumbai City', state: 'Maharashtra', lat: 19.0760, lng: 72.8777, radiusKm: 65 },
-    { city: 'Delhi', district: 'New Delhi', state: 'Delhi', lat: 28.6139, lng: 77.2090, radiusKm: 60 },
-    { city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', lat: 17.3850, lng: 78.4867, radiusKm: 60 }
-  ];
-
-  for (const reg of REGIONAL_REFERENCE) {
-    const d = calculateHaversineDistance(lat, lng, reg.lat, reg.lng);
-    if (d <= reg.radiusKm) {
-      return {
-        formattedName: `${reg.city}, ${reg.state}`,
-        locality: reg.city,
-        city: reg.city,
-        district: reg.district,
-        state: reg.state,
-        country: 'India',
-        pincode: '',
-        road: '',
-        source: 'regional-fallback'
-      };
-    }
-  }
-
-  return {
-    formattedName: `Location (${lat.toFixed(4)}°, ${lng.toFixed(4)}°)`,
-    locality: `Coordinates ${lat.toFixed(2)}, ${lng.toFixed(2)}`,
-    city: 'Detected Area',
-    district: '',
-    state: '',
-    country: 'India',
-    pincode: '',
-    road: '',
-    source: 'raw-coordinates'
-  };
+  // Coordinates remain useful for eligibility without inventing an address.
+  return { formattedName: 'Address unavailable', locality: 'Address unavailable', city: '', district: '', state: '',
+    country: '', pincode: '', road: '', source: 'coordinates-only' };
 }
 
 async function establishTestSession(active = true) {
@@ -187,7 +131,7 @@ async function establishTestSession(active = true) {
 
 export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [serviceAreaMode, updateServiceAreaMode] = useState<ServiceAreaMode>(SERVICE_AREA_MODE);
-  const [location, setLocation] = useState<ExtendedUserLocation | null>(DEFAULT_JALPAIGURI_LOCATION);
+  const [location, setLocation] = useState<ExtendedUserLocation | null>(null);
   const [verifiedGpsLocation, setVerifiedGpsLocation] = useState<ExtendedUserLocation | null>(null);
 
   const [status, setStatus] = useState<LocationStatus>('detecting');
@@ -205,7 +149,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const gpsGeneration = useRef(0);
   const authorizedUidRef = useRef<string | null>(null);
   const setServiceAreaMode = useCallback((mode: ServiceAreaMode) => {
-    if (canUseDevSimulation) updateServiceAreaMode(mode);
+    if (canUseDevSimulation && isSimulatingRef.current) updateServiceAreaMode(mode);
   }, [canUseDevSimulation]);
 
   useEffect(() => {
@@ -217,10 +161,10 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const sameUser = fbUser && authorizedUidRef.current === fbUser.uid;
       if (!sameUser) {
         setCanUseDevSimulation(false);
-        setDeveloperTestMode(true);
+        setDeveloperTestMode(true, false);
         isSimulatingRef.current = false;
         setIsSimulating(false);
-        setLocation(DEFAULT_JALPAIGURI_LOCATION);
+        setLocation(null);
         setVerifiedGpsLocation(null);
         updateServiceAreaMode(SERVICE_AREA_MODE);
         gpsGeneration.current++;
@@ -237,7 +181,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const allowed = res.ok && data.authorized === true;
           authorizedUidRef.current = allowed ? fbUser.uid : null;
           setCanUseDevSimulation(allowed);
-          setDeveloperTestMode(!res.ok || data.testMode === true);
+          setDeveloperTestMode(res.ok ? data.testMode === true : true, res.ok);
           if (!allowed) {
             isSimulatingRef.current = false;
             setIsSimulating(false);
@@ -251,7 +195,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           isSimulatingRef.current = false;
           setIsSimulating(false);
           setVerifiedGpsLocation(null);
-          setDeveloperTestMode(true);
+          setDeveloperTestMode(true, false);
         }
       } finally {
         if (active && current === generation) setDeveloperAuthPending(false);
@@ -342,7 +286,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : null;
 
           // Real reverse geocoding on the EXACT device coordinates
-          const geoResult = await reverseGeocodeCoordinates(lat, lng);
+          const geoResult: ReverseGeocodeResult = { formattedName: 'GPS location', locality: 'GPS location', city: '', district: '', state: '', country: '', pincode: '', road: '', source: 'gps' };
           if (isSimulatingRef.current || generation !== gpsGeneration.current) return resolve({ success: false });
           const validation = validateServiceArea(lat, lng, serviceAreaMode);
 
@@ -374,6 +318,13 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setVerifiedGpsLocation(newLoc);
           setStatus('found');
           setErrorMessage(null);
+          void reverseGeocodeCoordinates(lat, lng).then(geo => {
+            if (isSimulatingRef.current || generation !== gpsGeneration.current) return;
+            const resolved = { ...newLoc, name: geo.formattedName, locality: geo.locality, city: geo.city,
+              district: geo.district, state: geo.state, country: geo.country, pincode: geo.pincode, road: geo.road, addressDetails: geo.details };
+            setLocation(resolved);
+            setVerifiedGpsLocation(resolved);
+          });
 
           console.log(`[AUTH] location result: ${validation.serviceAreaStatus === 'inside' ? 'INSIDE_JALPAIGURI' : 'OUTSIDE_JALPAIGURI'} (${geoResult.formattedName})`);
           console.log(`[GPS DETECTED] (${lat.toFixed(4)}, ${lng.toFixed(4)}) -> ${geoResult.formattedName} -> Service Area: ${validation.serviceAreaStatus.toUpperCase()}`);
@@ -486,7 +437,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // On initial mount, immediately attempt to detect real device GPS
   useEffect(() => {
-    if (!developerAuthPending) void requestCurrentLocation();
+    void requestCurrentLocation();
   }, [requestCurrentLocation, developerAuthPending]);
 
   // Manual location for general informational view (explicitly marked as manual)
@@ -536,7 +487,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (preset === 'RESET') {
       isSimulatingRef.current = false;
       setIsSimulating(false);
-      setLocation(DEFAULT_JALPAIGURI_LOCATION);
+      setLocation(null);
       setVerifiedGpsLocation(null);
       console.log('[LOCATION SIM] GPS reset: simulation cleared, resuming real device GPS.');
       updateServiceAreaMode(SERVICE_AREA_MODE);
@@ -603,8 +554,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const getDistanceTo = useCallback(
     (targetLat: number, targetLng: number) => {
-      const currentLat = location ? location.lat : 26.5414;
-      const currentLng = location ? location.lng : 88.7196;
+      if (!location) return { distanceKm: Number.NaN, distanceText: 'Location unavailable' };
+      const currentLat = location.lat;
+      const currentLng = location.lng;
       const distanceKm = calculateHaversineDistance(currentLat, currentLng, targetLat, targetLng);
       return {
         distanceKm,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myjpg-static-cache-v4';
+const CACHE_NAME = 'myjpg-static-cache-v5';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/logo.png',
@@ -81,7 +81,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(async () => (await caches.match('/index.html')) || new Response('MYJPG is offline. Reconnect and try again.', { status: 503, headers: { 'Content-Type': 'text/plain' } }))
     );
     return;
   }

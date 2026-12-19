@@ -80,8 +80,8 @@ export function DeveloperModePanel() {
           {(['JALPAIGURI', 'CHENNAI', 'KOLKATA', 'SILIGURI'] as const).map(preset => <button key={preset} type="button" className={button} onClick={() => void run(async () => { await setSimulatedLocation(preset); replaceView(preset === 'JALPAIGURI' ? 'home' : 'outside-area'); })}>{preset[0] + preset.slice(1).toLowerCase()} ({preset === 'JALPAIGURI' ? 'Inside' : 'Outside'})</button>)}
         </div>
         <div className="flex gap-2">
-          <button type="button" aria-pressed={serviceAreaMode === 'JALPAIGURI_CITY'} className={button} onClick={() => setServiceAreaMode('JALPAIGURI_CITY')}>City coverage mode</button>
-          <button type="button" aria-pressed={serviceAreaMode === 'JALPAIGURI_DISTRICT'} className={button} onClick={() => setServiceAreaMode('JALPAIGURI_DISTRICT')}>District coverage mode</button>
+          <button type="button" disabled={!isSimulating} aria-pressed={serviceAreaMode === 'JALPAIGURI_CITY'} className={button} onClick={() => setServiceAreaMode('JALPAIGURI_CITY')}>City coverage mode</button>
+          <button type="button" disabled={!isSimulating} aria-pressed={serviceAreaMode === 'JALPAIGURI_DISTRICT'} className={button} onClick={() => setServiceAreaMode('JALPAIGURI_DISTRICT')}>District coverage mode</button>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label>Latitude<input className="w-full border rounded p-2 dark:bg-slate-800" type="number" min="-90" max="90" step="any" value={lat} onChange={e => setLat(e.target.value)} /></label>

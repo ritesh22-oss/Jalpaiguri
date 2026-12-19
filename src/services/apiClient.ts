@@ -1,3 +1,4 @@
+import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation } from '../lib/developerTestMode';
 import { auth } from '../lib/firebase';
 
@@ -323,7 +324,7 @@ class ApiClient {
     }
 
     try {
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(String(fetchOptions.method || 'GET').toUpperCase())) assertProductionOperation();
+      if (!isReadOnlyApiRequest(String(fetchOptions.method || 'GET'), targetUrl)) assertProductionOperation();
       const response = await fetch(targetUrl, {
         ...fetchOptions,
         headers: mergedHeaders,

@@ -76,7 +76,9 @@ test('simulated contact actions and Firestore writes stay local without contacti
     await deleteDoc(ref);
     assert.equal(contacts, 0);
     assert.equal(sandboxRecords.length - before, 5);
-    setDeveloperTestMode(false);
+    setDeveloperTestMode(true, false);
+    assert.throws(assertProductionOperation, /Developer test mode/);
+    // Auth-service uncertainty cannot take national telephone resources offline.
     openResidentContact('tel:112');
     assert.equal(contacts, 1); // Stub only; never opens a real dialer.
   } finally { setDeveloperTestMode(false); (globalThis as any).window = previous; }

@@ -18,6 +18,24 @@
           "value": "no-cache, must-revalidate"
         }
       ]
+    },
+    {
+      "source": "/((?!api/|assets/|icons/|screenshots/).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ],
   "rewrites": [

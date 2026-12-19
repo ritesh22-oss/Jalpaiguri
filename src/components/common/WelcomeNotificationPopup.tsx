@@ -25,7 +25,7 @@ export const WelcomeNotificationPopup: React.FC<WelcomeNotificationPopupProps> =
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-black text-[#11241C] dark:text-[#F8FAFC] tracking-tight">
-              {isBengali ? `MYJPG-তে স্বাগতম, ${userName}! 👋` : `Welcome to MYJPG, ${userName}! 👋`}
+              Welcome to MYJPG!
             </h4>
             <button
               onClick={onClose}
@@ -36,9 +36,7 @@ export const WelcomeNotificationPopup: React.FC<WelcomeNotificationPopupProps> =
             </button>
           </div>
           <p className="text-[11px] text-[#55685F] dark:text-[#94A3B8] mt-1 leading-relaxed">
-            {isBengali 
-              ? `আমরা আপনাকে পেয়ে আনন্দিত। জলপাইগুড়ির সমস্ত স্থানীয় পরিষেবা এবং তথ্য এখন আপনার হাতের মুঠোয়।`
-              : `We're happy to have you here. Explore MYJPG and discover Jalpaiguri with real-time updates.`}
+            Welcome to your connected Jalpaiguri community. Discover local services, shops, healthcare and civic resources in one place.
           </p>
           <div className="mt-3 flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-white/10">
             <button

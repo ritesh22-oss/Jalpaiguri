@@ -1,6 +1,7 @@
+import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation } from './developerTestMode';
 export const productionFetch: typeof fetch = (input, init) => {
   const method = init?.method || (input instanceof Request ? input.method : 'GET');
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) assertProductionOperation();
+  if (!isReadOnlyApiRequest(method, typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)) assertProductionOperation();
   return fetch(input, init);
 };

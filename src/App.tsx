@@ -1,4 +1,6 @@
-import { isDeveloperTestMode, recordSandboxOperation } from './lib/developerTestMode';
+import { startupLocationGate } from './utils/startupLocation';
+import { LocationVerificationView } from './components/views/LocationVerificationView';
+import { isDeveloperTestMode, isActiveDeveloperTestSession, recordSandboxOperation } from './lib/developerTestMode';
 import { DeveloperModePanel } from './components/common/DeveloperAccess';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -88,7 +90,7 @@ import { AdminDashboardView } from './components/views/AdminDashboardView';
 import { NotificationsView } from './components/views/NotificationsView';
 import { AdminNotificationsView } from './components/views/AdminNotificationsView';
 import { WelcomeNotificationPopup } from './components/common/WelcomeNotificationPopup';
-import { checkAndCreateWelcomeNotification } from './services/notificationService';
+import { initializeUserNotifications } from './services/notificationService';
 import { FAQView } from './components/views/FAQView';
 import { OutsideAreaView } from './components/views/OutsideAreaView';
 import { LocationPermissionRequiredView } from './components/views/LocationPermissionRequiredView';
@@ -147,7 +149,7 @@ const AppContent: React.FC = () => {
 
   React.useEffect(() => {
     const guardContact = (event: MouseEvent) => {
-      if (!isDeveloperTestMode()) return;
+      if (!isActiveDeveloperTestSession()) return;
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
       const href = anchor?.getAttribute('href') || '';
       if (/^(tel:|sms:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com)\/)/i.test(href)) {
@@ -177,19 +179,13 @@ const AppContent: React.FC = () => {
   }, [currentView, user?.role]);
 
   React.useEffect(() => {
-    const isTourDone = user?.tourCompleted || localStorage.getItem('jpg_has_seen_tour') === 'true';
-    if (isAuthenticated && isProfileComplete && user && user.id && isTourDone) {
-      checkAndCreateWelcomeNotification({
-        id: user.id,
-        name: user.name || 'Citizen',
-        language: isBengali ? 'বাংলা' : 'English'
-      }).then((isNew) => {
-        if (isNew) {
-          setShowWelcomePopup(true);
-        }
-      });
-    }
-  }, [isAuthenticated, isProfileComplete, user, user?.tourCompleted, isBengali]);
+    if (!isAuthenticated || !firebaseUser || developerAuthPending || isDeveloperTestMode()) return;
+    let active = true;
+    initializeUserNotifications().then(created => {
+      if (active && created) setShowWelcomePopup(true);
+    }).catch(() => { /* The durable server event can be retried at the next login. */ });
+    return () => { active = false; };
+  }, [isAuthenticated, firebaseUser?.uid, developerAuthPending]);
 
   // Unified Router & Protection State Machine
   React.useEffect(() => {
@@ -202,6 +198,13 @@ const AppContent: React.FC = () => {
 
     const publicAuthViews = ['onboarding', 'auth', 'phone-auth', 'otp'];
     const isPublicAuthView = publicAuthViews.includes(currentView);
+
+    if (['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView)) return;
+    if (serviceAreaStatus !== 'inside') return;
+    if (['outside-area', 'location-verification', 'location-permission-required'].includes(currentView)) {
+      replaceView(!isAuthenticated ? 'onboarding' : !isProfileComplete ? 'profile-setup' : 'home');
+      return;
+    }
 
     // B. Unauthenticated Users trying to access protected views
     if (!isAuthenticated) {
@@ -239,40 +242,8 @@ const AppContent: React.FC = () => {
       return;
     }
 
-    // D. Authenticated Citizens with Complete Profile on Auth/Onboarding Screens
-    if (isPublicAuthView) {
-      if (serviceAreaStatus === 'outside') {
-        console.log(`[AUTH] routing decision: ${currentView} (authenticated outside) -> outside-area`);
-        replaceView('outside-area');
-      } else {
-        console.log(`[AUTH] routing decision: ${currentView} (authenticated inside) -> home`);
-        replaceView('home');
-      }
-      return;
-    }
+    if (isPublicAuthView) replaceView('home');
 
-    // E. Service Area Guard: Route authenticated users outside Jalpaiguri to outside-area unless on exempt views
-    const exemptFromOutsideView = [
-      'outside-area',
-      'profile-setup',
-      'profile-onboarding',
-      'safety-sos',
-      'sexual-violence-support',
-      'profile',
-      'admin-dashboard',
-      'admin-notifications'
-    ];
-    if (serviceAreaStatus === 'outside' && !exemptFromOutsideView.includes(currentView)) {
-      console.log(`[AUTH] routing decision: ${currentView} (outside service area) -> outside-area`);
-      replaceView('outside-area');
-      return;
-    }
-
-    // F. Service Area Transition (User on outside-area screen moves inside Jalpaiguri)
-    if (serviceAreaStatus === 'inside' && currentView === 'outside-area') {
-      console.log(`[AUTH] routing decision: outside-area (entered service area) -> home`);
-      replaceView('home');
-    }
   }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
   
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
@@ -298,6 +269,7 @@ const AppContent: React.FC = () => {
     'location-permission',
     'outside-area',
     'location-permission-required',
+    'location-verification',
     'safety-sos',
     'sexual-violence-support',
     'chat',
@@ -318,37 +290,20 @@ const AppContent: React.FC = () => {
 
   // 3. CONDITIONAL EARLY RETURNS (Must be AFTER all hooks)
   
-  // Location bypass (admins and exempt routes are never blocked)
-  if (!isLoading && !developerAuthPending && serviceAreaStatus === 'outside' && !isExemptView && !isOfficialAdmin) {
-    return (
-      <div className="w-full min-h-screen flex flex-col">
-        <main className="flex-1 w-full">
-          <OutsideAreaView onNavigate={navigate} />
-        </main>
-        <DeveloperModePanel />
-        <Toast />
-      </div>
-    );
-  }
-
-  if (!isLoading && !developerAuthPending && (locationStatus === 'denied' || locationStatus === 'permission_denied') && !isExemptView && !isOfficialAdmin) {
-    return (
-      <div className="w-full min-h-screen flex flex-col">
-        <main className="flex-1 w-full">
-          <LocationPermissionRequiredView onNavigate={navigate} />
-        </main>
-        <DeveloperModePanel />
-        <Toast />
-      </div>
-    );
-  }
-
-  if (!isExemptView && !isOfficialAdmin && serviceAreaStatus === 'pending') {
-    return <div className="min-h-screen flex items-center justify-center"><p>Verifying device location…</p><DeveloperModePanel /></div>;
+  const locationGate = startupLocationGate(serviceAreaStatus, locationStatus);
+  const emergencyResourceView = ['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView);
+  if (!emergencyResourceView && locationGate) {
+    return <div className="w-full min-h-screen flex flex-col">
+      <main className="flex-1 w-full">
+        {locationGate === 'verifying' ? <LocationVerificationView /> : locationGate === 'permission'
+          ? <LocationPermissionRequiredView onNavigate={navigate} /> : <OutsideAreaView onNavigate={navigate} />}
+      </main>
+      <DeveloperModePanel /><Toast />
+    </div>;
   }
 
   // Loading / Redirect states
-  if (isLoading) {
+  if (isLoading && !emergencyResourceView) {
     if (isRedirectPending) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF8F5] dark:bg-[#020617] transition-colors">
@@ -394,6 +349,8 @@ const AppContent: React.FC = () => {
         return <ProfileSetupView />;
       case 'outside-area':
         return <OutsideAreaView onNavigate={navigate} />;
+      case 'location-verification':
+        return <LocationVerificationView />;
       case 'location-permission-required':
         return <LocationPermissionRequiredView onNavigate={navigate} />;
       case 'safety-sos':

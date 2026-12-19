@@ -21,9 +21,7 @@ export async function resolveGoogleMapsApiKey(): Promise<string> {
 
   const rawEnvKey =
     typeof import.meta !== 'undefined'
-      ? (import.meta.env?.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ||
-        (import.meta.env?.GOOGLE_MAPS_API_KEY as string | undefined) ||
-        ((import.meta as any).env?.MAPS_API_KEY as string | undefined)
+      ? (import.meta.env?.VITE_GOOGLE_MAPS_API_KEY as string | undefined)
       : undefined;
 
   const envKey = rawEnvKey?.trim().replace(/^["']|["']$/g, '');

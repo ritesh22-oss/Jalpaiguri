@@ -1,3 +1,4 @@
+import { useUserNotifications } from '../../hooks/useUserNotifications';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ArrowLeft, 
@@ -37,7 +38,7 @@ import {
   markNotificationRead, 
   deleteUserNotification, 
   deleteAllUserNotifications,
-  seedDetailedSampleNotifications 
+  markAllUserNotificationsRead
 } from '../../services/notificationService';
 import { AppNotification, NotificationCategory } from '../../types';
 
@@ -46,55 +47,28 @@ export const NotificationsView: React.FC = () => {
   const { goBack, navigate } = useNav();
   const { isBengali } = useLanguage();
 
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedNotification, setSelectedNotification] = useState<AppNotification | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isSeeding, setIsSeeding] = useState(false);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
 
   const userId = user?.id || '';
 
-  // Firestore Real-Time Stream
-  useEffect(() => {
-    if (!userId || !db) {
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      const notifRef = collection(db, 'users', userId, 'notifications');
-      const q = query(notifRef, orderBy('createdAt', 'desc'));
-
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const list: AppNotification[] = [];
-        snapshot.docs.forEach((docSnap) => {
-          list.push(docSnap.data() as AppNotification);
-        });
-        setNotifications(list);
-        setIsLoading(false);
-        setError(null);
-      }, (err) => {
-        console.error('Error fetching notifications:', err);
-        setError('Couldn\'t load notifications');
-        setIsLoading(false);
-      });
-
-      return () => unsubscribe();
-    } catch (e) {
-      setError('Couldn\'t load notifications');
-      setIsLoading(false);
-    }
-  }, [userId]);
-
+  const { notifications, isLoading, error: loadError, retry, unreadCount } = useUserNotifications(userId);
+  const error = operationError || loadError;
+  const operate = async (action: () => Promise<void>) => {
+    if (isBusy) return;
+    setIsBusy(true); setOperationError(null);
+    try { await action(); }
+    catch (err) { setOperationError(err instanceof Error ? err.message : 'Notification update failed. Please retry.'); }
+    finally { setIsBusy(false); }
+  };
   const handleNotificationClick = async (notif: AppNotification) => {
-    if (!notif.read && userId) {
-      await markNotificationRead(userId, notif.notificationId);
-    }
     setSelectedNotification(notif);
+    if (!notif.read && userId) await operate(() => markNotificationRead(userId, notif.notificationId));
   };
 
   const executeAction = (actionType?: string, actionData?: any) => {
@@ -112,24 +86,17 @@ export const NotificationsView: React.FC = () => {
   const handleDelete = async (notificationId: string, notifType: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!userId) return;
-    await deleteUserNotification(userId, notificationId, notifType);
-    if (selectedNotification?.notificationId === notificationId) {
-      setSelectedNotification(null);
-    }
+    await operate(async () => {
+      await deleteUserNotification(userId, notificationId, notifType);
+      if (selectedNotification?.notificationId === notificationId) setSelectedNotification(null);
+    });
   };
-
   const handleDeleteAll = async () => {
     if (!userId) return;
-    await deleteAllUserNotifications(userId);
-    setShowDeleteConfirm(false);
-    setSelectedNotification(null);
-  };
-
-  const handleSeedSamples = async () => {
-    if (!userId) return;
-    setIsSeeding(true);
-    await seedDetailedSampleNotifications(userId, isBengali);
-    setIsSeeding(false);
+    await operate(async () => {
+      await deleteAllUserNotifications(userId);
+      setShowDeleteConfirm(false); setSelectedNotification(null);
+    });
   };
 
   const handleCopy = (text: string, e: React.MouseEvent) => {
@@ -259,7 +226,6 @@ export const NotificationsView: React.FC = () => {
     });
   }, [notifications, selectedCategory, searchQuery]);
 
-  const unreadCount = notifications.filter(n => !n.read).length;
 
   const categoriesTabs = [
     { id: 'all', label: isBengali ? 'সকল' : 'All', count: notifications.length },
@@ -317,6 +283,8 @@ export const NotificationsView: React.FC = () => {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+        {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error} <button className="underline font-bold" onClick={() => { setOperationError(null); retry(); }}>Retry</button></div>}
+        {isBusy && <p role="status" className="text-xs text-blue-600">Updating notifications…</p>}
         
         {/* Search Bar */}
         <div className="relative">
@@ -375,12 +343,8 @@ export const NotificationsView: React.FC = () => {
               </span>
             </div>
             <button
-              onClick={async () => {
-                if (!userId) return;
-                for (const n of notifications) {
-                  if (!n.read) await markNotificationRead(userId, n.notificationId);
-                }
-              }}
+              disabled={isBusy}
+              onClick={() => void operate(() => markAllUserNotificationsRead(userId))}
               className="text-xs font-extrabold text-[#0756D9] dark:text-blue-300 hover:underline flex items-center gap-1"
             >
               <CheckCheck className="w-3.5 h-3.5" />
@@ -405,38 +369,29 @@ export const NotificationsView: React.FC = () => {
           </div>
         )}
 
-        {/* Empty State with Seeding Option */}
-        {!isLoading && !error && filteredNotifications.length === 0 && (
+        {/* Empty State */}
+        {!isLoading && !loadError && filteredNotifications.length === 0 && (
           <div className="bg-white dark:bg-[#0F172A] rounded-3xl p-8 border border-[#E8E4DA] dark:border-white/10 text-center space-y-4 shadow-sm animate-in fade-in zoom-in-95 duration-200">
             <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-[#0756D9] dark:text-blue-400 flex items-center justify-center mx-auto shadow-inner">
               <Bell className="w-7 h-7" />
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-black text-[#11241C] dark:text-white">
-                {searchQuery ? (isBengali ? 'কোনো ফলাফল পাওয়া যায়নি' : 'No matching notifications') : (isBengali ? 'বিজ্ঞপ্তি তালিকা ফাঁকা' : 'No notifications in this filter')}
+                {searchQuery ? (isBengali ? 'কোনো ফলাফল পাওয়া যায়নি' : 'No matching notifications') : (notifications.length === 0 ? "You're all caught up!" : 'No notifications in this filter')}
               </h3>
               <p className="text-xs text-[#55685F] dark:text-[#94A3B8] max-w-sm mx-auto">
                 {searchQuery
                   ? (isBengali ? 'অন্য কোনো কীওয়ার্ড দিয়ে অনুসন্ধান করুন।' : 'Try searching with a different keyword or reference number.')
-                  : (isBengali ? 'আপনি অফিসিয়াল পৌরসভা বিজ্ঞপ্তি ও জরুরি আপডেট লোড করতে পারেন।' : 'Explore official announcements, flood warnings, civic complaints, and order updates.')}
+                  : 'You have no new notifications.'}
               </p>
             </div>
 
-            {!searchQuery && (
-              <button
-                onClick={handleSeedSamples}
-                disabled={isSeeding}
-                className="mt-2 inline-flex items-center gap-2 px-4 py-2 bg-[#0756D9] hover:bg-[#0647b5] text-white rounded-xl text-xs font-bold shadow-md transition-all active:scale-95 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSeeding ? 'animate-spin' : ''}`} />
-                <span>{isBengali ? 'অফিসিয়াল বিজ্ঞপ্তি ও আপডেট লোড করুন' : 'Load Official Notices & Alerts'}</span>
-              </button>
-            )}
+
           </div>
         )}
 
         {/* Notifications Stream */}
-        {!isLoading && !error && filteredNotifications.length > 0 && (
+        {!isLoading && !loadError && filteredNotifications.length > 0 && (
           <div className="space-y-3">
             {filteredNotifications.map((notif) => {
               const catDetails = getCategoryDetails(notif.category, notif.type);
@@ -524,6 +479,7 @@ export const NotificationsView: React.FC = () => {
                       </span>
 
                       <button
+                        disabled={isBusy}
                         onClick={(e) => handleDelete(notif.notificationId, notif.type, e)}
                         className="p-1 text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                         title="Delete notification"
@@ -743,6 +699,7 @@ export const NotificationsView: React.FC = () => {
               </p>
             </div>
 
+            {operationError && <p role="alert" className="text-xs text-rose-600">{operationError}</p>}
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
                 onClick={() => setShowDeleteConfirm(false)}
@@ -751,6 +708,7 @@ export const NotificationsView: React.FC = () => {
                 {isBengali ? 'বাতিল' : 'Cancel'}
               </button>
               <button
+                disabled={isBusy}
                 onClick={handleDeleteAll}
                 className="py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold shadow-md cursor-pointer transition-colors"
               >

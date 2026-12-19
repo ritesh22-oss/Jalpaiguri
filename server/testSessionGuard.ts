@@ -1,9 +1,10 @@
+import { isReadOnlyApiRequest } from '../src/utils/apiOperations';
 import type { RequestHandler } from 'express';
 import { adminServices } from './firebaseAdmin';
 
 export function testSessionGuard(services = adminServices): RequestHandler {
   return async (req, res, next) => {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (isReadOnlyApiRequest(req.method, `/api${req.path}`)) return next();
     if (req.body?.locationSource === 'simulated' || req.body?.location?.locationSource === 'simulated' || req.headers['x-myjpg-test-mode'] === 'true') {
       return res.status(409).json({ error: 'Developer test mode: production operations are disabled.' });
     }

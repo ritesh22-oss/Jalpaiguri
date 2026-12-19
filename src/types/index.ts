@@ -67,6 +67,7 @@ export type ViewType =
   | 'safety-sos'
   | 'sexual-violence-support'
   | 'outside-area'
+  | 'location-verification'
   | 'location-permission-required'
   | 'faq'
 

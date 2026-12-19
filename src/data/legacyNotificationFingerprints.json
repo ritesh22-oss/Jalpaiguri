@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Important Municipal Announcement – Water Supply Notice",
+    "message": "Jalpaiguri Municipality has announced a scheduled water supply interruption in your selected area tomorrow from 10:00 AM to 2:00 PM due to urgent main pipeline maintenance.",
+    "referenceId": "MUNI-WAT-2026-08"
+  },
+  {
+    "title": "HIGH PRIORITY – Flood & Waterlogging Warning",
+    "message": "A high priority flood warning has been issued for the low-lying areas near the Teesta river embankment. Residents in vulnerable locations should follow official safety instructions.",
+    "referenceId": "ALERT-FL-2026-03"
+  },
+  {
+    "title": "Your Civic Complaint Has Been Assigned",
+    "message": "Your complaint regarding road surface repairs, reference JPG-CIV-2041, has been assigned to the Municipal Works Department. The department has acknowledged the report and scheduled inspection.",
+    "referenceId": "JPG-CIV-2041"
+  },
+  {
+    "title": "Your Order Is Confirmed! (JPG-ORD-1024)",
+    "message": "Your order JPG-ORD-1024 (3 items, ₹450) has been accepted by the merchant. Your items are currently being prepared and packed for dispatch.",
+    "referenceId": "JPG-ORD-1024"
+  },
+  {
+    "title": "Blood Donation Request Update – Donor Matched",
+    "message": "A registered local donor has responded to your emergency blood donation request for B+ blood at District Sadar Hospital. Open the request to coordinate directly.",
+    "referenceId": "BLD-REQ-4019"
+  },
+  {
+    "title": "Worker Verification Approved! 🎉",
+    "message": "Congratulations! Your worker registration has been successfully verified by the MYJPG administrative team. Your professional profile is now listed in the Jalpaiguri Verified Workers Directory.",
+    "referenceId": "WRK-VER-8821"
+  },
+  {
+    "title": "MYJPG Support Replied (Ticket JPG-SUP-1024)",
+    "message": "Our support team has responded to your ticket JPG-SUP-1024 regarding your marketplace registration. Open the support centre to review the complete resolution.",
+    "referenceId": "JPG-SUP-1024"
+  },
+  {
+    "title": "Security Alert: New Device Sign-In",
+    "message": "Your MYJPG account was accessed from a new Android device session in Jalpaiguri. If this was not you, please review your account security immediately.",
+    "referenceId": "SEC-LOG-9032"
+  },
+  {
+    "title": "গুরুত্বপূর্ণ পৌর বিজ্ঞপ্তি – জল সরবরাহ বিঘ্নিত",
+    "message": "জলপাইগুড়ি পৌরসভা জানিয়েছে যে জরুরি পাইপলাইন মেরামতির জন্য আগামীকাল সকাল ১০:০০ থেকে দুপুর ২:০০ পর্যন্ত জল সরবরাহ বন্ধ থাকবে।",
+    "referenceId": "MUNI-WAT-2026-08"
+  },
+  {
+    "title": "উচ্চ সতর্কতা – তিস্তা নদী বন্যা সতর্কতা",
+    "message": "তিস্তা নদীর তীরবর্তী নিম্নাঞ্চলে বন্যা সতর্কতা জারি করা হয়েছে। ঝুঁকিপূর্ণ এলাকার বাসিন্দাদের সরকারি নিরাপত্তা নির্দেশিকা মানতে অনুরোধ করা হচ্ছে।",
+    "referenceId": "ALERT-FL-2026-03"
+  },
+  {
+    "title": "আপনার নাগরিক অভিযোগ দায়িত্বপ্রাপ্ত হয়েছে",
+    "message": "রাস্তা সংস্কার সম্পর্কিত আপনার অভিযোগ (রেফারেন্স: JPG-CIV-2041) পৌর পূর্ত দপ্তরের উপর ন্যস্ত হয়েছে। দপ্তর বিষয়টি পর্যালোচনা করছে।",
+    "referenceId": "JPG-CIV-2041"
+  },
+  {
+    "title": "আপনার অর্ডার সফলভাবে নিশ্চিত হয়েছে!",
+    "message": "আপনার অর্ডার JPG-ORD-1024 মার্চেন্ট দ্বারা গৃহীত হয়েছে। প্যাকেজিং চলছে। ডেলিভারির সময় আপনাকে পুনরায় জানানো হবে।",
+    "referenceId": "JPG-ORD-1024"
+  },
+  {
+    "title": "জরুরি রক্তদানের অনুরোধের আপডেট",
+    "message": "জলপাইগুড়ি সদর হাসপাতালের জন্য আপনার B+ রক্তদানের অনুরোধে একজন নিবন্ধিত দাতা সাড়া দিয়েছেন।",
+    "referenceId": "BLD-REQ-4019"
+  },
+  {
+    "title": "কর্মী ভেরিফিকেশন অনুমোদিত হয়েছে 🎉",
+    "message": "অভিনন্দন! আপনার কর্মী প্রোফাইল MYJPG প্রশাসন দল কর্তৃক সফলভাবে যাচাই করা হয়েছে। আপনার প্রোফাইল এখন ডিরেক্টরিতে দৃশ্যমান।",
+    "referenceId": "WRK-VER-8821"
+  },
+  {
+    "title": "MYJPG সাপোর্ট টিম উত্তর দিয়েছে",
+    "message": "আপনার মার্কেটপ্লেস শপ রেজিস্ট্রেশন সম্পর্কিত টিকিট JPG-SUP-1024 এর সমাধান করা হয়েছে।",
+    "referenceId": "JPG-SUP-1024"
+  },
+  {
+    "title": "নতুন ডিভাইসে লগইন সনাক্ত হয়েছে",
+    "message": "আপনার MYJPG অ্যাকাউন্টে জলপাইগুড়িতে একটি নতুন অ্যান্ড্রয়েড ডিভাইস থেকে লগইন করা হয়েছে। এটি আপনি না হলে তৎক্ষণাৎ অ্যাকাউন্ট সুরক্ষিত করুন।",
+    "referenceId": "SEC-LOG-9032"
+  }
+]

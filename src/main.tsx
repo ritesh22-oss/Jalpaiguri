@@ -144,7 +144,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       });
 
-      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
         .then((reg) => {
           console.log('[Service Worker] Registered successfully with scope:', reg.scope);
           reg.update().catch(() => {});

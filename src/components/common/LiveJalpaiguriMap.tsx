@@ -1,3 +1,4 @@
+import { initialLocationCamera } from '../../utils/mapCamera';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdvancedMarker,
@@ -225,6 +226,18 @@ const MapCameraController: React.FC<{
   return null;
 };
 
+const GpsAccuracyOverlay: React.FC<{ lat: number; lng: number; accuracy?: number }> = ({ lat, lng, accuracy }) => {
+  const map = useMap();
+  const maps = useMapsLibrary('maps');
+  useEffect(() => {
+    if (!map || !maps || !Number.isFinite(accuracy) || accuracy! <= 0) return;
+    const circle = new maps.Circle({ map, center: { lat, lng }, radius: accuracy,
+      fillColor: '#007AFF', fillOpacity: 0.12, strokeColor: '#007AFF', strokeOpacity: 0.4, strokeWeight: 1, clickable: false });
+    return () => circle.setMap(null);
+  }, [map, maps, lat, lng, accuracy]);
+  return null;
+};
+
 const RemoteTrajectoryOverlay: React.FC<{
   show: boolean;
   from: { lat: number; lng: number };
@@ -275,6 +288,8 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 }) => {
   const {
     location,
+    verifiedGpsLocation,
+    isSimulating,
     requestCurrentLocation,
     isWithinServiceRegion,
     distanceToServiceRegionKm,
@@ -283,10 +298,11 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const { navigate } = useNav();
   const { apiKey, isLoading: isKeyLoading } = useGoogleMapsApiKey();
 
-  const safeLat = location?.lat ?? 26.5265;
-  const safeLng = location?.lng ?? 88.723;
-  const safeName = location?.name ?? 'Jalpaiguri Sadar';
-  const safeLocality = location?.locality ?? location?.city ?? 'Current GPS';
+  const activeLocation = isSimulating ? location : verifiedGpsLocation;
+  const safeLat = activeLocation?.lat ?? 0;
+  const safeLng = activeLocation?.lng ?? 0;
+  const safeName = activeLocation?.name || 'Your location';
+  const safeLocality = activeLocation?.locality || activeLocation?.city || 'Current GPS';
 
   const [activeView, setActiveView] = useState<'user' | 'jalpaiguri' | 'both'>('user');
   const [mapViewMode, setMapViewMode] = useState<MapViewMode>('standard');
@@ -363,6 +379,14 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     cmdSeqRef.current += 1;
     setCameraCommand({ ...cmd, id: cmdSeqRef.current });
   }, []);
+  const centeredLocationKey = useRef<string | null>(null);
+  useEffect(() => {
+    const camera = initialLocationCamera(activeLocation, centeredLocationKey.current);
+    if (!camera) return;
+    centeredLocationKey.current = camera.key;
+    issueCamera({ type: 'pan', center: camera.center, zoom: camera.zoom });
+  }, [activeLocation?.lat, activeLocation?.lng, activeLocation?.locationSource, issueCamera]);
+
 
   const activeOrigin = useMemo(
     () =>
@@ -485,7 +509,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 
         await applySelectedRouteOption(options[0], dest, controller);
       } catch (err: any) {
-        if (err instanceof ApiClientError && err.status === 499) return;
+        if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
         console.error('Google Routes compute failed:', err);
 
         // Try cached offline route metadata/steps if network failed
@@ -662,12 +686,12 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 
       setInspectedPoint((prev) => ({
         kind: 'poi',
-        title: opts?.fallbackName || prev?.title || 'Identifying place...',
+        title: opts?.fallbackName || 'Identifying place...',
         category: 'Loading Place Details',
-        formattedAddress: prev?.formattedAddress || 'Fetching verified address...',
+        formattedAddress: 'Fetching verified address...',
         road: prev?.road || '',
         locality: prev?.locality || '',
-        city: 'Jalpaiguri',
+        city: '',
         pincode: '',
         lat: prev?.lat ?? safeLat,
         lng: prev?.lng ?? safeLng,
@@ -689,13 +713,15 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
           sessionTokenRef.current = createSessionToken();
         }
 
-        const lat = detail?.location?.latitude ?? safeLat;
-        const lng = detail?.location?.longitude ?? safeLng;
+        const lat = detail?.location?.latitude;
+        const lng = detail?.location?.longitude;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('Google returned no coordinates for this place.');
+        if (controller.signal.aborted) return;
         const road = extractAddressComponent(detail?.addressComponents, 'route');
         const sublocality =
           extractAddressComponent(detail?.addressComponents, 'sublocality_level_1') ||
           extractAddressComponent(detail?.addressComponents, 'neighborhood');
-        const city = extractAddressComponent(detail?.addressComponents, 'locality') || 'Jalpaiguri';
+        const city = extractAddressComponent(detail?.addressComponents, 'locality');
         const pincode = extractAddressComponent(detail?.addressComponents, 'postal_code');
         const title = detail?.displayName?.text || opts?.fallbackName || 'Selected Place';
         const category = detail?.primaryTypeDisplayName?.text || 'Point of Interest';
@@ -731,7 +757,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
           tilt: mapViewMode === '3d' ? 58 : 0
         });
       } catch (err: any) {
-        if (err instanceof ApiClientError && err.status === 499) return;
+        if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
         setInspectedPoint((prev) =>
           prev
             ? {
@@ -779,7 +805,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         );
         setAutocompleteSuggestions(res.suggestions || []);
       } catch (err: any) {
-        if (err instanceof ApiClientError && err.status === 499) return;
+        if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
         setSearchError(err?.message || 'Autocomplete temporarily unavailable.');
         setAutocompleteSuggestions([]);
       } finally {
@@ -814,7 +840,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         const sublocality =
           extractAddressComponent(detail.addressComponents, 'sublocality_level_1') ||
           extractAddressComponent(detail.addressComponents, 'neighborhood');
-        const city = extractAddressComponent(detail.addressComponents, 'locality') || 'Jalpaiguri';
+        const city = extractAddressComponent(detail.addressComponents, 'locality');
         const pincode = extractAddressComponent(detail.addressComponents, 'postal_code');
         const title = detail.displayName?.text || label;
         const category = detail.primaryTypeDisplayName?.text || 'Selected Place';
@@ -927,17 +953,17 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       formattedAddress: res.name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       road: res.road || '',
       locality: res.locality || '',
-      city: res.city || 'Jalpaiguri',
+      city: res.city || '',
       pincode: res.pincode || '',
-      lat,
-      lng,
+      lat: res.lat ?? lat,
+      lng: res.lng ?? lng,
       placeId: res.placeId || res.primaryPlace?.placeId,
       rating: res.primaryPlace?.rating,
       userRatingCount: res.primaryPlace?.userRatingCount,
       googleMapsUri: res.primaryPlace?.googleMapsUri,
       nearbyPlaces: res.nearbyPlaces || [],
       landmarks: res.landmarks || [],
-      source: res.source || 'google-geocoding-v4',
+      source: res.source || 'google-geocoding',
       isLoading: false,
       error: null
     });
@@ -971,7 +997,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       formattedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       road: '',
       locality: '',
-      city: 'Jalpaiguri',
+      city: '',
       pincode: '',
       lat,
       lng,
@@ -990,6 +1016,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         language: languageCode,
         signal: controller.signal
       });
+      if (controller.signal.aborted) return;
       if (response.success) {
         tapCacheRef.current.set(cacheKey, response);
         applyReverseGeocodeToState(response, lat, lng);
@@ -1007,7 +1034,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         );
       }
     } catch (err: any) {
-      if (err instanceof ApiClientError && err.status === 499) return;
+      if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
       setInspectedPoint((prev) =>
         prev
           ? {
@@ -1027,12 +1054,13 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     setIsLocating(true);
     const result = await requestCurrentLocation();
     setIsLocating(false);
+    if (!result.success) { setActionFeedback(result.error || 'Unable to obtain GPS. Please retry.'); return; }
     const targetLat = result?.location?.lat ?? safeLat;
     const targetLng = result?.location?.lng ?? safeLng;
     issueCamera({
       type: 'pan',
       center: { lat: targetLat, lng: targetLng },
-      zoom: isWithinServiceRegion ? 15 : 13
+      zoom: 17
     });
   };
 
@@ -1397,15 +1425,17 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             <MapPin className="w-6 h-6 text-[#007AFF] mb-1.5" />
             <p className="text-xs font-extrabold text-gray-800">Google Maps API Key Required</p>
             <p className="text-[11px] text-gray-500 mt-0.5">
-              Set GOOGLE_MAPS_API_KEY on the server or VITE_GOOGLE_MAPS_API_KEY in env.
+              Set the restricted browser VITE_GOOGLE_MAPS_API_KEY for map rendering.
             </p>
           </div>
+        ) : !activeLocation ? (
+          <div role="status" className="p-6 text-sm text-slate-500">Waiting for a verified GPS or authorized simulated location.</div>
         ) : (
           <MyJpgMapsProvider apiKey={apiKey}>
             <GoogleMapCanvas
               mapId={DEFAULT_GOOGLE_MAP_ID}
               defaultCenter={{ lat: safeLat, lng: safeLng }}
-              defaultZoom={isWithinServiceRegion ? 15 : 12}
+              defaultZoom={17}
               mapTypeId={mapViewMode === 'standard' ? 'roadmap' : 'hybrid'}
               gestureHandling="greedy"
               disableDefaultUI={true}
@@ -1427,13 +1457,14 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                 <RoutePolylineOverlay path={routePath} strokeColor="#007AFF" strokeWeight={5} fitBounds={true} />
               )}
 
+              <GpsAccuracyOverlay lat={safeLat} lng={safeLng} accuracy={isSimulating ? undefined : activeLocation?.accuracy} />
               {/* Live User GPS Marker */}
               <AdvancedMarker
                 position={{ lat: safeLat, lng: safeLng }}
                 title={safeName}
                 onClick={() => setOpenInfoTarget('user')}
               >
-                <Pin background="#064E3B" borderColor="#FFFFFF" glyphColor="#60A5FA" />
+                <Pin background="#007AFF" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
               </AdvancedMarker>
 
               {/* Jalpaiguri Civic Hub Marker */}
@@ -1705,6 +1736,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               </div>
             </div>
 
+            {inspectedPoint.error && <button type="button" className="text-xs font-bold text-blue-600" onClick={() => void handleMapClick({ detail: { latLng: { lat: inspectedPoint.lat, lng: inspectedPoint.lng }, placeId: inspectedPoint.placeId } })}>Retry lookup</button>}
             <button
               onClick={() => {
                 tapAbortRef.current?.abort();
@@ -1835,7 +1867,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                   locality: inspectedPoint.locality || inspectedPoint.title,
                   lat: inspectedPoint.lat,
                   lng: inspectedPoint.lng,
-                  city: inspectedPoint.city || 'Jalpaiguri'
+                  city: inspectedPoint.city || ''
                 });
                 setOpenInfoTarget(null);
               }}
@@ -2154,10 +2186,10 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               <span className="font-bold text-[#11241C] truncate">{safeName}</span>
             </div>
 
-            {location?.locationSource === 'gps' ? (
+            {activeLocation ? (
               <span className="text-[10px] font-extrabold text-blue-800 bg-blue-100 px-2 py-0.5 rounded-md shrink-0 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                <span>GPS {location.accuracy ? `±${location.accuracy}m` : 'Active'}</span>
+                <span>{isSimulating ? 'Simulated location' : `GPS ${activeLocation?.accuracy ? `±${activeLocation.accuracy}m` : 'Active'}`}</span>
               </span>
             ) : (
               <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md shrink-0">

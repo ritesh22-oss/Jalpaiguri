@@ -1,4 +1,4 @@
-import { isDeveloperTestMode } from '../lib/developerTestMode';
+import { isDeveloperTestMode, isActiveDeveloperTestSession } from '../lib/developerTestMode';
 import { authenticatedFetch } from '../lib/firebase';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -101,7 +101,7 @@ function getLocalUserId(userId?: string | null): string {
 }
 
 export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { location } = useLocation();
+  const { location, verifiedGpsLocation } = useLocation();
   const { user } = useAuth();
 
   const [sosState, setSosState] = useState<SosState>('IDLE');
@@ -124,20 +124,11 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [trustedContacts, setTrustedContacts] = useState<TrustedContact[]>(() => {
     try {
       const saved = localStorage.getItem('jpg_trusted_contacts');
-      if (saved) return JSON.parse(saved);
+      if (saved) return JSON.parse(saved).filter((contact: TrustedContact) => !(contact.id === 'tc-default-1' && contact.phone === '+91 98320 00001'));
     } catch {
       // Ignore storage errors
     }
-    return [
-      {
-        id: 'tc-default-1',
-        name: 'Primary Family Contact',
-        phone: '+91 98320 00001',
-        relationship: 'Parent',
-        isEmergencyAlertContact: true,
-        addedAt: new Date().toISOString()
-      }
-    ];
+    return [];
   });
 
   const [privateNotes, setPrivateNotes] = useState<PrivateIncidentNote[]>(() => {
@@ -264,6 +255,11 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSosStateSync('FAILED');
       return;
     }
+    if (!verifiedGpsLocation || verifiedGpsLocation.locationSource !== 'gps') {
+      setSosError('Real GPS is unavailable. Your SOS was not sent. Call 112 for national emergency assistance.');
+      setSosStateSync('FAILED');
+      return;
+    }
     isSubmittingRef.current = true;
     clearCountdownTimer();
 
@@ -278,11 +274,11 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const userId = getLocalUserId(user?.id);
     const userName = user?.name || 'Citizen';
-    const lat = typeof location?.lat === 'number' ? location.lat : 26.5414;
-    const lng = typeof location?.lng === 'number' ? location.lng : 88.7196;
-    const accuracy = typeof location?.accuracy === 'number' ? location.accuracy : 20;
-    const city = location?.city || location?.locality || 'Jalpaiguri';
-    const state = location?.state || 'West Bengal';
+    const lat = verifiedGpsLocation.lat;
+    const lng = verifiedGpsLocation.lng;
+    const accuracy = verifiedGpsLocation.accuracy;
+    const city = verifiedGpsLocation.city || '';
+    const state = verifiedGpsLocation.state || '';
 
     try {
       const res = await authenticatedFetch('/api/emergency/sos', {
@@ -342,6 +338,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [
     clearCountdownTimer,
     location,
+    verifiedGpsLocation,
     safetySettings.nearbyAlertsEnabled,
     setSosStateSync,
     trustedContacts,
@@ -549,20 +546,20 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [setSosStateSync]);
 
   const call112 = useCallback(() => {
-    if (isDeveloperTestMode()) { setSosError('Developer test mode: emergency calls are disabled.'); return; }
+    if (isActiveDeveloperTestSession()) { setSosError('Developer test mode: emergency calls are disabled.'); return; }
     window.location.href = 'tel:112';
   }, []);
 
   const getEmergencyMessageText = useCallback(() => {
     const userName = user?.name || 'Citizen';
-    const area = location
-      ? `${location.locality || location.city || 'Area'}, ${location.state || ''}`
-      : 'Jalpaiguri, West Bengal';
-    const mapUrl = location ? `https://maps.google.com/?q=${location.lat},${location.lng}` : '';
+    const area = verifiedGpsLocation
+      ? `${verifiedGpsLocation.locality || verifiedGpsLocation.city || 'GPS location'}, ${verifiedGpsLocation.state || ''}`
+      : 'Location unavailable';
+    const mapUrl = verifiedGpsLocation ? `https://maps.google.com/?q=${verifiedGpsLocation.lat},${verifiedGpsLocation.lng}` : '';
     const eventId = activeEvent?.id || 'SOS-ACTIVE';
 
     return `EMERGENCY ALERT: ${userName} has activated Safety SOS on MYJPG (Ref: ${eventId}). They may need immediate assistance.\nApproximate Location: ${area}\nMap link: ${mapUrl}\nTime: ${new Date().toLocaleTimeString()}`;
-  }, [user?.name, location, activeEvent?.id]);
+  }, [user?.name, verifiedGpsLocation, activeEvent?.id]);
 
   const shareEmergencyLocation = useCallback(async () => {
     if (isDeveloperTestMode()) { setSosError('Developer test mode: emergency sharing is disabled.'); return; }
@@ -572,7 +569,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         await navigator.share({
           title: 'Emergency SOS - MYJPG',
           text,
-          url: location ? `https://maps.google.com/?q=${location.lat},${location.lng}` : undefined
+          url: verifiedGpsLocation ? `https://maps.google.com/?q=${verifiedGpsLocation.lat},${verifiedGpsLocation.lng}` : undefined
         });
         return;
       } catch {
@@ -585,7 +582,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // Clipboard unavailable
     }
-  }, [getEmergencyMessageText, location]);
+  }, [getEmergencyMessageText, verifiedGpsLocation]);
 
   const sendSmsToTrustedContacts = useCallback(() => {
     if (isDeveloperTestMode()) { setSosError('Developer test mode: SMS is disabled.'); return; }

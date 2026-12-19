@@ -1,3 +1,4 @@
+import { useLocation } from '../../context/LocationContext';
 import React from 'react';
 import {
   X,
@@ -25,28 +26,17 @@ export const ExpoDevMenuModal: React.FC = () => {
     setDeviceType,
     isSoundEnabled,
     toggleSound,
-    triggerPushNotification,
     triggerHaptic,
   } = useExpo();
 
   const { completeUserProfile, logout } = useAuth();
   const { replaceView } = useNav();
 
-  if (!isDevMenuOpen) return null;
-
-  const handleSimulateAlertNotification = () => {
-    triggerPushNotification({
-      appTitle: 'MYJPG',
-      category: 'ALERT',
-      title: 'Waterlogging Alert • Kadamtala',
-      body: 'Heavy monsoon rainfall near railway crossing. Traffic diverted via Club Road.',
-      actionLabel: 'View Alert',
-      onAction: () => replaceView('alerts')
-    });
-    setDevMenuOpen(false);
-  };
+  const { canUseDevSimulation, isSimulating } = useLocation();
+  if (!isDevMenuOpen || !canUseDevSimulation) return null;
 
   const handleFastLoginAs = async (role: 'citizen' | 'worker' | 'donor' | 'admin') => {
+    if (!isSimulating) return;
     let mockProfile: Partial<UserProfile>;
     if (role === 'admin') {
       mockProfile = {
@@ -139,25 +129,6 @@ export const ExpoDevMenuModal: React.FC = () => {
             </div>
             <span className="text-[10px] font-mono text-gray-400">⌘R</span>
           </button>
-
-          {/* Test Push Notifications */}
-          <div className="p-3 bg-blue-50/60 rounded-2xl border border-blue-100 space-y-2">
-            <p className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5 text-blue-600" />
-              <span>Simulate Expo Push Notifications</span>
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-
-
-              <button
-                onClick={handleSimulateAlertNotification}
-                className="py-2 px-2.5 rounded-xl bg-white border border-blue-200 text-blue-800 hover:bg-blue-50 text-[11px] font-bold flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-95"
-              >
-                <Bell className="w-3 h-3 text-blue-600" />
-                <span>Civic Alert</span>
-              </button>
-            </div>
-          </div>
 
           {/* Fast Test Profiles Switcher */}
           <div className="p-3 bg-blue-50/60 rounded-2xl border border-blue-100 space-y-2">

@@ -19,10 +19,11 @@ export function resolvePostSplashView({
   isProfileComplete,
   serviceAreaStatus,
 }: PostSplashRoutingInput): ViewType {
+  if (serviceAreaStatus === 'pending') return 'location-verification';
+  if (serviceAreaStatus !== 'inside') return 'outside-area';
   if (!isAuthenticated) return 'onboarding';
   if (isOfficialAdmin) return 'admin-dashboard';
   if (!isProfileComplete) return 'profile-setup';
-  if (serviceAreaStatus === 'outside') return 'outside-area';
   return 'home';
 }
 

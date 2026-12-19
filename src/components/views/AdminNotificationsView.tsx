@@ -1,3 +1,4 @@
+import { normalizeNotification } from '../../utils/notifications';
 import React, { useState, useEffect } from 'react';
 import { 
   ArrowLeft, 
@@ -50,7 +51,7 @@ export const AdminNotificationsView: React.FC = () => {
       const unsubscribe = onSnapshot(q, (snapshot) => {
         const list: AppNotification[] = [];
         snapshot.docs.forEach((docSnap) => {
-          list.push(docSnap.data() as AppNotification);
+          list.push(normalizeNotification(docSnap.id, docSnap.data()));
         });
         setNotifications(list);
         setIsLoading(false);
@@ -68,19 +69,18 @@ export const AdminNotificationsView: React.FC = () => {
     }
   }, []);
 
-  const handleMarkRead = async (notificationId: string) => {
-    await markAdminNotificationRead(notificationId);
+  const operate = async (action: () => Promise<void>) => {
+    try { setError(null); await action(); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Notification update failed. Please retry.'); }
   };
-
-  const handleDelete = async (notificationId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    await deleteAdminNotification(notificationId);
+  const handleMarkRead = (notificationId: string) => operate(() => markAdminNotificationRead(notificationId));
+  const handleDelete = (notificationId: string, event: React.MouseEvent) => {
+    event.stopPropagation();
+    return operate(() => deleteAdminNotification(notificationId));
   };
-
-  const handleDeleteAll = async () => {
-    await deleteAllAdminNotifications();
-    setShowDeleteConfirm(false);
-  };
+  const handleDeleteAll = () => operate(async () => {
+    await deleteAllAdminNotifications(); setShowDeleteConfirm(false);
+  });
 
   const filteredNotifications = notifications.filter((n) => {
     if (activeTab === 'All') return true;

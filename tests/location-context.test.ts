@@ -137,3 +137,15 @@ test('GPS failure fails closed and unavailable session backend cannot enable sim
   assert.equal(r.value.isSimulating, false);
   assert.equal(r.value.serviceAreaStatus, 'outside');
 });
+
+test('a real GPS callback inside Jalpaiguri admits the user without waiting for reverse geocoding', async () => {
+  const r = await harness(false);
+  assert.equal(r.value.location, null);
+  r.geocode = new Promise(() => {}); // Address service is unavailable; eligibility must still resolve.
+  await r.requests.at(-1).success(position(26.5265, 88.7230));
+  await r.settle();
+  assert.equal(r.value.serviceAreaStatus, 'inside');
+  assert.equal(r.value.verifiedGpsLocation.locationSource, 'gps');
+  assert.equal(r.value.verifiedGpsLocation.accuracy, 10);
+  assert.equal(r.value.location.city, '');
+});

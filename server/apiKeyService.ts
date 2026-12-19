@@ -83,8 +83,7 @@ class ApiKeyService {
    */
   public getGoogleMapsApiKey(): string | undefined {
     return (
-      process.env.GOOGLE_MAPS_API_KEY?.trim() ||
-      process.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ||
+      process.env.GOOGLE_MAPS_API_KEY?.trim().replace(/^["']|["']$/g, '') ||
       undefined
     );
   }
@@ -100,7 +99,7 @@ class ApiKeyService {
    * Safe public accessor for Google Maps JS API loader (Web client)
    */
   public getPublicMapsKey(): string {
-    return this.getGoogleMapsApiKey() || '';
+    return (process.env.VITE_GOOGLE_MAPS_API_KEY || '').trim().replace(/^["']|["']$/g, '');
   }
 
   /**
@@ -119,7 +118,7 @@ class ApiKeyService {
       googleMaps: {
         configured: hasMaps,
         service: 'Places API (New) & Maps JavaScript API',
-        hasPublicLoaderKey: hasMaps
+        hasPublicLoaderKey: Boolean(this.getPublicMapsKey())
       },
       timestamp: new Date().toISOString()
     };
