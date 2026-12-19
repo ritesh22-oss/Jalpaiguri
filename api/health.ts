@@ -3,6 +3,8 @@ export default function handler(req: any, res: any) {
   return res.status(200).json({
     status: 'ok',
     service: 'MYJPG API',
+    nodeVersion: process.version,
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || null,
     geminiConfigured: Boolean(
       process.env.GEMINI_API_KEY ||
       process.env.GOOGLE_API_KEY ||

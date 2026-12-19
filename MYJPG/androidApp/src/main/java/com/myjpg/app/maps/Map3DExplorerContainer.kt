@@ -1,6 +1,7 @@
 package com.myjpg.app.maps
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -60,7 +61,7 @@ fun Map3DExplorerContainer(
     ) {
         if (selectedDestination != null) {
             Marker(
-                state = MarkerState(position = selectedDestination.latLng),
+                state = remember(selectedDestination.latLng) { MarkerState(position = selectedDestination.latLng) },
                 title = selectedDestination.name
             )
         }

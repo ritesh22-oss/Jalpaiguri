@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_CORE_PATH).href : 'playwright-core');
 const origin = 'https://appassets.androidplatform.net';
+const bundleRoot = path.resolve(process.env.MYJPG_WEB_DIST || 'dist');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
 try {
   const context = await browser.newContext({ geolocation: { latitude: 13.0827, longitude: 80.2707, accuracy: 12 }, permissions: ['geolocation'], serviceWorkers: 'block', viewport: { width: 430, height: 932 } });
@@ -23,8 +24,8 @@ try {
     }
     if (url.origin !== origin) return route.abort();
     const relative = url.pathname.startsWith('/assets/www/') ? url.pathname.slice('/assets/www/'.length) : url.pathname.slice(1);
-    const file = path.resolve('dist', relative);
-    assert.ok(file.startsWith(path.resolve('dist') + path.sep));
+    const file = path.resolve(bundleRoot, relative);
+    assert.ok(file.startsWith(bundleRoot + path.sep));
     try { return await route.fulfill({ path: file }); }
     catch { assetFailures.push(url.pathname); return route.fulfill({ status: 404, body: 'Missing asset' }); }
   });

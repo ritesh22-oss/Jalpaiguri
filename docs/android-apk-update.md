@@ -34,12 +34,25 @@ in `MYJPG/local.properties` is also supported.
 ## Backend packaging
 
 The Vercel entry point now loads `build/server.cjs`, created by `npm run build`,
-with explicit `includeFiles` configuration. This avoids loading extensionless
+with explicit `includeFiles` configuration and Node 24 (Firebase Admin 14 requires
+Node 22 or newer). The standalone health endpoint reports runtime/commit metadata. This avoids loading extensionless
 TypeScript source imports at function startup. `npm start` uses the same artifact.
 The compiled-backend check runs without a TypeScript loader and verifies rewritten
 sandbox/realtime/geocoding routes and simulated emergency dispatch rejection.
 The previous live deployment returned `FUNCTION_INVOCATION_FAILED`; the new
 production deployment still needs an end-to-end live check.
+
+## APK artifact
+
+`MYJPG/FINAL_APK/MYJPG-1.1.2-debug.apk` (42.5 MB, version code 112).
+
+SHA-256: `2bd9bd136be0a839bdd91a76ab49e4e7b325c30013b47745e65c27a7c7803355`.
+
+Android `assembleDebug` and `lintDebug` passed. APK Signature Scheme v2 verification
+passed. ZIP integrity and all HTML-referenced bundled assets passed. Five Android
+lint errors were fixed with version-qualified theme resources, a notification
+permission declaration, and remembered Compose marker state. Android lint retains
+non-fatal warnings; web TypeScript status is recorded below.
 
 ## Verification
 
