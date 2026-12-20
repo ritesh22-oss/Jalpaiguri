@@ -40,6 +40,108 @@ export const BloodView: React.FC = () => {
   const [reqUnits, setReqUnits] = useState(1);
   const [reqUrgency, setReqUrgency] = useState<'Immediate (Critical)' | 'Within 24 Hours' | 'Planned'>('Immediate (Critical)');
 
+  // Interactive "I Can Donate" response panel & willing donor offers
+  type DonorOffer = { id: string; name: string; bloodGroup: BloodGroup; phone: string; createdAt: string };
+  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
+  const [offerName, setOfferName] = useState(user?.name || '');
+  const [offerPhone, setOfferPhone] = useState(user?.phone || '');
+  const [offerGroup, setOfferGroup] = useState<BloodGroup>(user?.bloodGroup || 'O+');
+  const [offerError, setOfferError] = useState<string | null>(null);
+  const sanitizeTel = (raw: string) => raw.replace(/[^+\d]/g, '');
+
+  const normalizePhoneKey = (raw: string) => {
+    const digits = raw.replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  };
+
+  const isSameDonorOffer = (
+    a: Pick<DonorOffer, 'name' | 'phone' | 'bloodGroup'>,
+    b: Pick<DonorOffer, 'name' | 'phone' | 'bloodGroup'>
+  ) => {
+    const phoneA = normalizePhoneKey(a.phone);
+    const phoneB = normalizePhoneKey(b.phone);
+    if (phoneA && phoneB && phoneA === phoneB) return true;
+    const nameA = a.name.trim().toLowerCase();
+    const nameB = b.name.trim().toLowerCase();
+    return Boolean(nameA && nameB && nameA === nameB && a.bloodGroup === b.bloodGroup);
+  };
+
+  const dedupeOffers = (list: DonorOffer[]): DonorOffer[] => {
+    const unique: DonorOffer[] = [];
+    for (const item of list) {
+      if (!unique.some((existing) => isSameDonorOffer(existing, item))) {
+        unique.push(item);
+      }
+    }
+    return unique;
+  };
+
+  const [donorOffers, setDonorOffers] = useState<Record<string, DonorOffer[]>>(() => {
+    try {
+      const saved = localStorage.getItem('myjpg_blood_donor_offers_v1');
+      if (!saved) return {};
+      const parsed = JSON.parse(saved) as Record<string, DonorOffer[]>;
+      if (!parsed || typeof parsed !== 'object') return {};
+      const cleaned: Record<string, DonorOffer[]> = {};
+      let removedDuplicates = false;
+      for (const [reqId, items] of Object.entries(parsed)) {
+        if (!Array.isArray(items)) continue;
+        const deduped = dedupeOffers(items);
+        if (deduped.length !== items.length) removedDuplicates = true;
+        cleaned[reqId] = deduped;
+      }
+      if (removedDuplicates) {
+        localStorage.setItem('myjpg_blood_donor_offers_v1', JSON.stringify(cleaned));
+      }
+      return cleaned;
+    } catch {
+      return {};
+    }
+  });
+
+  const handleConfirmOffer = (requestId: string) => {
+    const trimmedName = offerName.trim();
+    const trimmedPhone = offerPhone.trim();
+    if (!trimmedName || !trimmedPhone) {
+      setOfferError('Please enter your name and phone number so the requester can contact you.');
+      return;
+    }
+    const candidate = {
+      name: trimmedName,
+      bloodGroup: offerGroup,
+      phone: trimmedPhone
+    };
+    const existingList = donorOffers[requestId] || [];
+    if (existingList.some((existing) => isSameDonorOffer(existing, candidate))) {
+      setOfferError('You are already registered as a donor for this request.');
+      return;
+    }
+    setOfferError(null);
+    const nextOffer: DonorOffer = {
+      id: `offer_${Date.now()}`,
+      name: trimmedName,
+      bloodGroup: offerGroup,
+      phone: trimmedPhone,
+      createdAt: new Date().toISOString()
+    };
+    setDonorOffers((prev) => {
+      const current = prev[requestId] || [];
+      if (current.some((existing) => isSameDonorOffer(existing, candidate))) {
+        return prev;
+      }
+      const updated = {
+        ...prev,
+        [requestId]: dedupeOffers([nextOffer, ...current])
+      };
+      try {
+        localStorage.setItem('myjpg_blood_donor_offers_v1', JSON.stringify(updated));
+      } catch {
+        // Ignore storage errors
+      }
+      return updated;
+    });
+  };
+
   const bloodGroups: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
   const handleRegisterDonor = (e: React.FormEvent) => {
@@ -143,18 +245,18 @@ export const BloodView: React.FC = () => {
             </p>
           </div>
 
-          {/* 2. I Want to Donate (Soft Mint Card) */}
+          {/* 2. I Want to Donate (Soft Light Blue Card) */}
           <div
             onClick={() => {
                 const el = document.getElementById('register-donor-form');
                 el?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="bg-[#DCEEE3] dark:bg-[#122A20] border border-[#C2E4D2] dark:border-blue-900/40 rounded-3xl p-5 text-center shadow-xs hover:border-[#007AFF] active:scale-98 transition-all cursor-pointer space-y-1.5"
+            className="bg-[#E8F2FF] dark:bg-[#0F1E3A] border border-[#C7DFFF] dark:border-blue-900/50 rounded-3xl p-5 text-center shadow-xs hover:border-[#007AFF] dark:hover:border-blue-500 active:scale-98 transition-all cursor-pointer space-y-1.5"
           >
-            <div className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-blue-900/40 text-[#007AFF] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
+            <div className="w-10 h-10 rounded-2xl bg-white/80 dark:bg-blue-900/40 text-[#007AFF] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
               <HeartHandshake className="w-6 h-6 text-[#007AFF] dark:text-[#38BDF8]" />
             </div>
-            <h3 className="font-extrabold text-base text-[#11241C] dark:text-white tracking-tight">
+            <h3 className="font-extrabold text-base text-[#0F172A] dark:text-white tracking-tight">
               I Want to Donate
             </h3>
             <p className="text-xs font-semibold text-[#007AFF] dark:text-[#38BDF8]">
@@ -162,18 +264,18 @@ export const BloodView: React.FC = () => {
             </p>
           </div>
 
-          {/* 3. Find Donors (Soft Neutral Warm Gray Card) */}
+          {/* 3. Find Donors (Soft Light Blue Card) */}
           <div
             onClick={() => navigate('emergency-blood-finder')}
-            className="bg-[#EFECE6] dark:bg-[#1C2822] border border-[#E0DCD3] dark:border-white/10 rounded-3xl p-5 text-center shadow-xs hover:border-[#11241C] active:scale-98 transition-all cursor-pointer space-y-1.5"
+            className="bg-[#E8F2FF] dark:bg-[#0F1E3A] border border-[#C7DFFF] dark:border-blue-900/50 rounded-3xl p-5 text-center shadow-xs hover:border-[#007AFF] dark:hover:border-blue-500 active:scale-98 transition-all cursor-pointer space-y-1.5"
           >
-            <div className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/10 text-[#11241C] dark:text-white flex items-center justify-center mx-auto">
+            <div className="w-10 h-10 rounded-2xl bg-white/80 dark:bg-blue-900/40 text-[#007AFF] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
               <Search className="w-6 h-6 stroke-[2.5]" />
             </div>
-            <h3 className="font-extrabold text-base text-[#11241C] dark:text-white tracking-tight">
+            <h3 className="font-extrabold text-base text-[#0F172A] dark:text-white tracking-tight">
               Find Donors
             </h3>
-            <p className="text-xs font-semibold text-[#55685F] dark:text-[#A2B3AA]">
+            <p className="text-xs font-semibold text-[#1D4ED8]/80 dark:text-[#93C5FD]">
               Search by blood group & area
             </p>
           </div>
@@ -272,29 +374,169 @@ export const BloodView: React.FC = () => {
               onAction={() => setActiveSection('request')}
             />
           ) : (
-            bloodRequests.map((req) => (
-              <div
-                key={req.id}
-                className="bg-white dark:bg-[#0F172A] border border-[#FFD2D0] dark:border-red-900/30 rounded-3xl p-4 shadow-xs space-y-2.5 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-xl bg-[#FFEBEA] dark:bg-red-950/50 text-[#D9383A] dark:text-red-400 text-xs font-extrabold border border-transparent dark:border-red-900/40">
-                    {req.bloodGroup} Needed ({req.units} Unit)
-                  </span>
-                  <span className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] font-medium">{new Date(req.createdAt).toLocaleDateString()}</span>
+            bloodRequests.map((req) => {
+              const isExpanded = expandedRequestId === req.id;
+              const offers = donorOffers[req.id] || [];
+              const safeReqTel = sanitizeTel(req.contactPhone || '');
+              const alreadyRegisteredForReq =
+                Boolean(offerName.trim() || offerPhone.trim()) &&
+                offers.some((existing) =>
+                  isSameDonorOffer(existing, {
+                    name: offerName,
+                    phone: offerPhone,
+                    bloodGroup: offerGroup
+                  })
+                );
+
+              return (
+                <div
+                  key={req.id}
+                  className="bg-white dark:bg-[#0F172A] border border-[#FFD2D0] dark:border-red-900/30 rounded-3xl p-4 shadow-xs space-y-2.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="px-2.5 py-1 rounded-xl bg-[#FFEBEA] dark:bg-red-950/50 text-[#D9383A] dark:text-red-400 text-xs font-extrabold border border-transparent dark:border-red-900/40">
+                      {req.bloodGroup} Needed ({req.units} Unit)
+                    </span>
+                    <span className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] font-medium">{new Date(req.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  <h4 className="font-bold text-sm text-[#11241C] dark:text-white">{req.hospitalName}</h4>
+                  <p className="text-xs text-[#55685F] dark:text-[#A2B3AA]">Case: {req.patientName}</p>
+
+                  {offers.length > 0 && (
+                    <div className="rounded-2xl bg-[#EBF4FF] dark:bg-[#132645] border border-[#C7DFFF] dark:border-blue-800/50 p-3 space-y-2">
+                      <p className="text-[11px] font-extrabold text-[#0052CC] dark:text-sky-300 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{offers.length === 1 ? '1 Donor Ready to Donate' : `${offers.length} Donors Ready to Donate`}</span>
+                      </p>
+                      <div className="space-y-1.5">
+                        {offers.map((offer) => (
+                          <div
+                            key={offer.id}
+                            className="flex items-center justify-between gap-2 bg-white/90 dark:bg-[#0F1E3A] rounded-xl px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#0F172A] dark:text-white truncate">
+                                {offer.name} · <span className="text-[#D9383A] dark:text-red-400">{offer.bloodGroup}</span>
+                              </p>
+                              <p className="text-[11px] text-[#475569] dark:text-slate-300 truncate">{offer.phone}</p>
+                            </div>
+                            <a
+                              href={`tel:${sanitizeTel(offer.phone)}`}
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#007AFF] hover:bg-blue-700 text-white text-[11px] font-bold"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call</span>
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-1 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOfferError(null);
+                        setExpandedRequestId(isExpanded ? null : req.id);
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-[#007AFF] dark:bg-blue-600 text-white text-xs font-bold shadow-xs cursor-pointer hover:bg-blue-700 transition-colors"
+                    >
+                      {isExpanded ? 'Hide Donation Details' : 'I Can Donate'}
+                    </button>
+                    {safeReqTel && (
+                      <a
+                        href={`tel:${safeReqTel}`}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#EBF4FF] dark:bg-[#132645] border border-[#C7DFFF] dark:border-blue-800/50 text-[#0052CC] dark:text-sky-300 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors shrink-0"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Call</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {isExpanded && (
+                    <div className="rounded-2xl bg-[#F0F7FF] dark:bg-[#122440] border border-[#CFE3FF] dark:border-blue-800/50 p-3.5 space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-extrabold text-[#0F172A] dark:text-white">
+                          Call for further information
+                        </p>
+                        <p className="text-[11px] text-[#334155] dark:text-slate-200 leading-relaxed">
+                          Coordinator: <span className="font-bold">{req.contactName || 'Requester'}</span>
+                          {req.contactPhone ? ` · ${req.contactPhone}` : ''}
+                        </p>
+                        {safeReqTel && (
+                          <a
+                            href={`tel:${safeReqTel}`}
+                            className="mt-1.5 w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-xs font-bold transition-colors"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>Call {req.contactPhone} for Blood Donation</span>
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="pt-2.5 border-t border-[#CFE3FF] dark:border-blue-800/40 space-y-2">
+                        <p className="text-[11px] font-bold text-[#0F172A] dark:text-white">
+                          Let the requester see who is willing to donate:
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={offerName}
+                            onChange={(e) => {
+                              setOfferName(e.target.value);
+                              setOfferError(null);
+                            }}
+                            placeholder="Your name"
+                            className="bg-white dark:bg-[#1A2D4F] border border-[#CFE3FF] dark:border-[#3B6299]/50 rounded-xl px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#93B4E0] focus:outline-none focus:border-[#007AFF]"
+                          />
+                          <select
+                            value={offerGroup}
+                            onChange={(e) => {
+                              setOfferGroup(e.target.value as BloodGroup);
+                              setOfferError(null);
+                            }}
+                            className="bg-white dark:bg-[#1A2D4F] border border-[#CFE3FF] dark:border-[#3B6299]/50 rounded-xl px-3 py-2 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#007AFF]"
+                          >
+                            {bloodGroups.map((bg) => (
+                              <option key={bg} value={bg} className="bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white">{bg}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="tel"
+                            value={offerPhone}
+                            onChange={(e) => {
+                              setOfferPhone(e.target.value);
+                              setOfferError(null);
+                            }}
+                            placeholder="Your phone number"
+                            className="bg-white dark:bg-[#1A2D4F] border border-[#CFE3FF] dark:border-[#3B6299]/50 rounded-xl px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#93B4E0] focus:outline-none focus:border-[#007AFF]"
+                          />
+                        </div>
+                        {(offerError || alreadyRegisteredForReq) && (
+                          <p className="text-[11px] font-semibold text-[#B42318] dark:text-rose-300">
+                            {offerError || 'You are already registered as a donor for this request.'}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={alreadyRegisteredForReq}
+                          onClick={() => handleConfirmOffer(req.id)}
+                          className={`w-full py-2.5 px-3 rounded-xl border text-xs font-extrabold transition-colors ${
+                            alreadyRegisteredForReq
+                              ? 'bg-[#E2E8F0] dark:bg-[#1E293B] border-[#CBD5E1] dark:border-slate-700 text-[#475569] dark:text-slate-300 cursor-not-allowed'
+                              : 'bg-white dark:bg-[#0F1E3A] border-[#007AFF] text-[#0052CC] dark:text-sky-300 hover:bg-[#E8F2FF] dark:hover:bg-[#162C52] cursor-pointer'
+                          }`}
+                        >
+                          {alreadyRegisteredForReq ? 'Already Registered as Donor' : 'Confirm I Can Donate Blood'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <h4 className="font-bold text-sm text-[#11241C] dark:text-white">{req.hospitalName}</h4>
-                <p className="text-xs text-[#55685F] dark:text-[#A2B3AA]">Case: {req.patientName}</p>
-                <div className="pt-1 flex gap-2">
-                  <button
-                    onClick={() => alert(`Contacting coordinator: ${req.contactPhone}`)}
-                    className="flex-1 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 text-white text-xs font-bold shadow-xs cursor-pointer hover:bg-blue-700"
-                  >
-                    I Can Donate
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -379,7 +621,7 @@ export const BloodView: React.FC = () => {
           <form onSubmit={handleRegisterDonor} className="space-y-3.5">
             {/* Full Name */}
             <div>
-              <label className="block text-[11px] font-bold text-[#11241C] dark:text-white mb-1">
+              <label className="block text-[11px] font-bold text-[#0F172A] dark:text-white mb-1">
                 Full Name
               </label>
               <input
@@ -388,26 +630,26 @@ export const BloodView: React.FC = () => {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Enter your full name"
-                className="w-full bg-[#FAF5EE] dark:bg-[#121E19] border border-[#E5E0D5] dark:border-white/10 rounded-2xl p-3.5 text-xs font-semibold text-[#11241C] dark:text-white placeholder:text-[#8C9B93] dark:placeholder:text-[#73857C] focus:outline-none focus:border-[#007AFF] dark:focus:border-blue-500"
+                className="w-full bg-[#EFF6FF] dark:bg-[#1E3A5F] border border-[#BFDBFE] dark:border-[#60A5FA]/35 rounded-2xl p-3.5 text-xs font-semibold text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#BFDBFE]/70 focus:outline-none focus:border-[#007AFF] dark:focus:border-[#60A5FA]"
               />
             </div>
 
             {/* Select Blood Group */}
             <div>
-              <label className="block text-[11px] font-bold text-[#11241C] dark:text-white mb-1">
+              <label className="block text-[11px] font-bold text-[#0F172A] dark:text-white mb-1">
                 Select Blood Group
               </label>
               <div className="relative">
                 <select
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-                  className="w-full bg-[#FAF5EE] dark:bg-[#121E19] border border-[#E5E0D5] dark:border-white/10 rounded-2xl p-3.5 text-xs font-bold text-[#11241C] dark:text-white focus:outline-none appearance-none cursor-pointer"
+                  className="w-full bg-[#EFF6FF] dark:bg-[#1E3A5F] border border-[#BFDBFE] dark:border-[#60A5FA]/35 rounded-2xl p-3.5 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-[#007AFF] dark:focus:border-[#60A5FA] appearance-none cursor-pointer"
                 >
                   {bloodGroups.map((bg) => (
-                    <option key={bg} value={bg} className="bg-white dark:bg-[#0F172A] text-[#11241C] dark:text-white">{bg}</option>
+                    <option key={bg} value={bg} className="bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-white">{bg}</option>
                   ))}
                 </select>
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[#55685F] dark:text-[#A2B3AA]">
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[#1D4ED8] dark:text-[#BFDBFE]">
                   ▼
                 </div>
               </div>
@@ -415,7 +657,7 @@ export const BloodView: React.FC = () => {
 
             {/* Phone Number */}
             <div>
-              <label className="block text-[11px] font-bold text-[#11241C] dark:text-white mb-1">
+              <label className="block text-[11px] font-bold text-[#0F172A] dark:text-white mb-1">
                 Phone Number
               </label>
               <input
@@ -424,13 +666,13 @@ export const BloodView: React.FC = () => {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98320 XXXXX"
-                className="w-full bg-[#FAF5EE] dark:bg-[#121E19] border border-[#E5E0D5] dark:border-white/10 rounded-2xl p-3.5 text-xs font-semibold text-[#11241C] dark:text-white placeholder:text-[#8C9B93] dark:placeholder:text-[#73857C] focus:outline-none focus:border-[#007AFF] dark:focus:border-blue-500"
+                className="w-full bg-[#EFF6FF] dark:bg-[#1E3A5F] border border-[#BFDBFE] dark:border-[#60A5FA]/35 rounded-2xl p-3.5 text-xs font-semibold text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#BFDBFE]/70 focus:outline-none focus:border-[#007AFF] dark:focus:border-[#60A5FA]"
               />
             </div>
 
             {/* Area / Ward */}
             <div>
-              <label className="block text-[11px] font-bold text-[#11241C] dark:text-white mb-1">
+              <label className="block text-[11px] font-bold text-[#0F172A] dark:text-white mb-1">
                 Area/Ward
               </label>
               <input
@@ -439,7 +681,7 @@ export const BloodView: React.FC = () => {
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
                 placeholder="e.g. Kadamtala, Mohitnagar, Ward 8"
-                className="w-full bg-[#FAF5EE] dark:bg-[#121E19] border border-[#E5E0D5] dark:border-white/10 rounded-2xl p-3.5 text-xs font-semibold text-[#11241C] dark:text-white placeholder:text-[#8C9B93] dark:placeholder:text-[#73857C] focus:outline-none focus:border-[#007AFF] dark:focus:border-blue-500"
+                className="w-full bg-[#EFF6FF] dark:bg-[#1E3A5F] border border-[#BFDBFE] dark:border-[#60A5FA]/35 rounded-2xl p-3.5 text-xs font-semibold text-[#0F172A] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#BFDBFE]/70 focus:outline-none focus:border-[#007AFF] dark:focus:border-[#60A5FA]"
               />
             </div>
 

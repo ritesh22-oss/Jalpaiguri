@@ -73,7 +73,10 @@ export const NotificationsView: React.FC = () => {
 
   const executeAction = (actionType?: string, actionData?: any) => {
     if (!actionType) return;
-    if (actionType === 'home') {
+    const newsDeepLinkMatch = actionType.match(/^\/?city-pulse\/news\/([^/?#]+)/);
+    if (newsDeepLinkMatch) {
+      navigate('city-pulse-detail', { newsId: decodeURIComponent(newsDeepLinkMatch[1]) });
+    } else if (actionType === 'home') {
       navigate('home');
     } else if (actionData && typeof actionData === 'object') {
       navigate(actionType as any, actionData);

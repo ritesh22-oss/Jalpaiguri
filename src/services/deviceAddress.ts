@@ -66,28 +66,80 @@ export async function browserReverseGeocode(lat: number, lng: number): Promise<D
     void pending?.catch(() => {});
   });
 }
+const ADDRESS_CACHE_TTL_MS = 5 * 60 * 1000;
+const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
+const addressCache = new Map<string, { expiresAt: number; value: DeviceAddress }>();
+const addressInFlight = new Map<string, Promise<DeviceAddress>>();
+let rateLimitedUntil = 0;
+
+function isQuotaOrBillingError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { status?: number; message?: string; data?: { code?: string; error?: string } };
+  if (err.status === 429) return true;
+  const text = `${err.message || ''} ${err.data?.code || ''} ${err.data?.error || ''}`;
+  return /BILLING|OVER_QUERY_LIMIT|OVER_DAILY_LIMIT|RESOURCE_EXHAUSTED|quota is exhausted|busy right now/i.test(text);
+}
+
+const defaultBackendReverseGeocode = (a: number, b: number) => apiClient.reverseGeocode(a, b);
 export async function resolveDeviceAddress(lat: number, lng: number,
-  backend = (a: number, b: number) => apiClient.reverseGeocode(a, b), browser = browserReverseGeocode): Promise<DeviceAddress> {
+  backend = defaultBackendReverseGeocode, browser = browserReverseGeocode): Promise<DeviceAddress> {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('Invalid location');
-  const native = await nativeReverseGeocode(lat, lng).catch(() => null);
-  if (native) return native;
-  try {
-    const data = await backend(lat, lng);
-    if (data.success && (data.name || data.locality || data.city)) {
-      const locality = data.locality || data.city || '';
-      const city = data.city || '';
-      const district = data.district || '';
-      const state = data.state || '';
-      return { name: formatAddressLabel({ locality, city, district, state }) || data.name || city,
-      locality: data.locality || data.city || '', city: data.city || '', district: data.district || '', state: data.state || '',
-      country: data.country || '', pincode: data.pincode || '', road: data.road || '', source: 'server' };
+  const useCache = backend === defaultBackendReverseGeocode && browser === browserReverseGeocode;
+  const cacheKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  if (useCache) {
+    const cached = addressCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    if (Date.now() < rateLimitedUntil) {
+      const err: Error & { status?: number } = new Error('Address lookup is busy right now. Please retry shortly.');
+      err.status = 429;
+      throw err;
     }
-  } catch { /* The existing browser key can resolve addresses when a REST key is misconfigured. */ }
-  try {
-    const browserAddress = await browser(lat, lng);
-    if (browserAddress?.locality || browserAddress?.city || browserAddress?.name) return browserAddress;
-  } catch { /* Both address providers were unavailable. */ }
-  throw new Error('No address could be resolved for this location.');
+    const inflight = addressInFlight.get(cacheKey);
+    if (inflight) return inflight;
+  }
+  const run = async (): Promise<DeviceAddress> => {
+    const native = await nativeReverseGeocode(lat, lng).catch(() => null);
+    if (native) return native;
+    let backendError: unknown = null;
+    try {
+      const data = await backend(lat, lng);
+      if (data.success && (data.name || data.locality || data.city)) {
+        const locality = data.locality || data.city || '';
+        const city = data.city || '';
+        const district = data.district || '';
+        const state = data.state || '';
+        return { name: formatAddressLabel({ locality, city, district, state }) || data.name || city,
+        locality: data.locality || data.city || '', city: data.city || '', district: data.district || '', state: data.state || '',
+        country: data.country || '', pincode: data.pincode || '', road: data.road || '', source: 'server' };
+      }
+    } catch (error) {
+      backendError = error;
+      if (isQuotaOrBillingError(error)) {
+        if (useCache && (error as { status?: number })?.status === 429) {
+          rateLimitedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+        }
+        throw error;
+      }
+      /* The existing browser key can resolve addresses when a REST key is misconfigured. */
+    }
+    try {
+      const browserAddress = await browser(lat, lng);
+      if (browserAddress?.locality || browserAddress?.city || browserAddress?.name) return browserAddress;
+    } catch { /* Both address providers were unavailable. */ }
+    if (backendError instanceof Error) throw new Error('No address could be resolved for this location.');
+    throw new Error('No address could be resolved for this location.');
+  };
+  if (!useCache) return run();
+  const promise = run()
+    .then(value => {
+      addressCache.set(cacheKey, { expiresAt: Date.now() + ADDRESS_CACHE_TTL_MS, value });
+      return value;
+    })
+    .finally(() => {
+      addressInFlight.delete(cacheKey);
+    });
+  addressInFlight.set(cacheKey, promise);
+  return promise;
 }
 
 const nativeAddressCallbacks = new Map<string, (payload: unknown) => void>();

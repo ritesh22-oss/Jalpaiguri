@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from '../../context/LocationContext';
+import { useAuth } from '../../context/AuthContext';
 import { validateServiceArea } from '../../utils/serviceArea';
 import { useNav } from '../../context/NavigationContext';
 import { sandboxRecords } from '../../lib/developerTestMode';
@@ -8,8 +9,10 @@ export function DeveloperAccess() { return <PublicSandboxControls />; }
 
 function PublicSandboxControls({ expanded = false, onSelected }: { expanded?: boolean; onSelected?: () => void }) {
   const { replaceView } = useNav();
+  const { isAuthenticated, isProfileComplete } = useAuth();
   const { isSimulating, location, locationMode, realDeviceLocation, serviceAreaStatus, testCoverageMode, setServiceAreaMode,
     setSimulatedLocation, setCustomSimulatedLocation, sandboxError } = useLocation();
+  const insidePostLocationView = isAuthenticated ? (isProfileComplete ? 'home' : 'profile-setup') : 'onboarding';
   const isInitializing = locationMode === 'TEST_INITIALIZING';
   const [open, setOpen] = useState(expanded);
   const [changing, setChanging] = useState(false);
@@ -55,7 +58,7 @@ function PublicSandboxControls({ expanded = false, onSelected }: { expanded?: bo
           {(['JALPAIGURI', 'CHENNAI', 'KOLKATA', 'SILIGURI'] as const).map(preset => <button key={preset} type="button" className={`${button} ${preset === 'JALPAIGURI' ? 'bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-300' : 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300'}`} onClick={() => void run(async () => {
             await setSimulatedLocation(preset);
             setOpen(false); onSelected?.();
-            replaceView(preset === 'JALPAIGURI' ? 'onboarding' : 'outside-area');
+            replaceView(preset === 'JALPAIGURI' ? insidePostLocationView : 'outside-area');
           })}>{preset === 'JALPAIGURI' ? '✓ ' : '× '}{preset[0] + preset.slice(1).toLowerCase()} ({preset === 'JALPAIGURI' ? 'Inside' : 'Outside'})</button>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -66,7 +69,7 @@ function PublicSandboxControls({ expanded = false, onSelected }: { expanded?: bo
           if (!lat.trim() || !lng.trim() || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng)) || Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180) throw new Error('Enter valid latitude and longitude.');
           await setCustomSimulatedLocation(Number(lat), Number(lng));
           setOpen(false); onSelected?.();
-          replaceView(validateServiceArea(Number(lat), Number(lng), testCoverageMode).isInside ? 'onboarding' : 'outside-area');
+          replaceView(validateServiceArea(Number(lat), Number(lng), testCoverageMode).isInside ? insidePostLocationView : 'outside-area');
         })}>Apply custom test location</button>
         </>}
         <button type="button" className={`${button} w-full`} onClick={() => void run(() => setSimulatedLocation('RESET'))}>Use Real GPS</button>

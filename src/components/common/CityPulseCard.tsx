@@ -1,0 +1,436 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Newspaper, RefreshCw } from 'lucide-react';
+import {
+  cacheArticleSnapshot,
+  cityPulseService,
+  CityNewsItem,
+  CityPulseSyncStatus,
+  loadCarouselIndex,
+  saveCarouselIndex,
+  saveHomeScrollPosition,
+} from '../../services/cityPulseService';
+import { useLanguage } from '../../context/LanguageContext';
+import { formatRelativeTime, getCategoryLabel } from '../../utils/cityPulseUtils';
+import { CityPulseBannerMedia } from './CityPulseBannerMedia';
+
+interface CityPulseCardProps {
+  onNavigate: (view: any, params?: Record<string, any>) => void;
+}
+
+const AUTO_SLIDE_MS = 5500;
+const RESUME_AFTER_INTERACTION_MS = 4500;
+const SLIDE_TRANSITION_MS = 600;
+const DRAG_THRESHOLD_PX = 42;
+
+export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
+  const { isBengali } = useLanguage();
+  const [items, setItems] = useState<CityNewsItem[]>([]);
+  const [syncStatus, setSyncStatus] = useState<CityPulseSyncStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportWidth, setViewportWidth] = useState(360);
+  const pointerStartXRef = useRef<number | null>(null);
+  const pointerStartYRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
+  const resumeTimerRef = useRef<number | null>(null);
+
+  const count = items.length;
+  const slideWidthRatio = viewportWidth >= 640 ? 0.84 : 0.89;
+  const slideGapPx = 12;
+  const slideWidthPx = count <= 1 ? viewportWidth : Math.floor(viewportWidth * slideWidthRatio);
+
+  // Respect prefers-reduced-motion
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPrefersReducedMotion(mql.matches);
+    update();
+    mql.addEventListener?.('change', update);
+    return () => mql.removeEventListener?.('change', update);
+  }, []);
+
+  // Measure carousel viewport cleanly
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) setViewportWidth(el.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  const loadNews = useCallback(async () => {
+    setLoading(true);
+    const data = await cityPulseService.getNews();
+    setItems(data.items);
+    setSyncStatus(data.syncStatus || null);
+    if (data.items.length > 0) {
+      const saved = loadCarouselIndex();
+      setActiveIndex(saved < data.items.length ? saved : 0);
+    } else {
+      setActiveIndex(0);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadNews();
+  }, [loadNews]);
+
+  // Persist carousel index so returning from detail page restores position
+  useEffect(() => {
+    if (count > 0) {
+      saveCarouselIndex(activeIndex);
+    }
+  }, [activeIndex, count]);
+
+  // Preload next banner image when active index changes
+  useEffect(() => {
+    if (count < 2) return;
+    const nextItem = items[(activeIndex + 1) % count];
+    if (nextItem?.hasVerifiedImage && nextItem.imageUrl) {
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.src = nextItem.imageUrl;
+    }
+  }, [activeIndex, count, items]);
+
+  // Pause auto-scroll when app/tab moves to background
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) setIsPaused(true);
+      else setIsPaused(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const scheduleResume = useCallback(() => {
+    if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      setIsPaused(false);
+    }, RESUME_AFTER_INTERACTION_MS);
+  }, []);
+
+  const goToIndex = useCallback(
+    (next: number) => {
+      if (count <= 1) return;
+      const wrapped = ((next % count) + count) % count;
+      setActiveIndex(wrapped);
+    },
+    [count]
+  );
+
+  // Auto-advance every 5.5s
+  useEffect(() => {
+    if (count <= 1 || isPaused || isDragging || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % count);
+    }, AUTO_SLIDE_MS);
+    return () => window.clearInterval(timer);
+  }, [count, isPaused, isDragging, prefersReducedMotion]);
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const result = await cityPulseService.refreshNews();
+    setItems(result.items);
+    if (result.syncStatus) setSyncStatus(result.syncStatus);
+    if (result.items.length > 0 && activeIndex >= result.items.length) {
+      setActiveIndex(0);
+    }
+    setRefreshing(false);
+  };
+
+  const handleOpenArticle = useCallback(
+    (item: CityNewsItem) => {
+      if (didSwipeRef.current) {
+        didSwipeRef.current = false;
+        return;
+      }
+      saveCarouselIndex(activeIndex);
+      saveHomeScrollPosition();
+      cacheArticleSnapshot(item);
+      onNavigate('city-pulse-detail', { newsId: item.id });
+    },
+    [activeIndex, onNavigate]
+  );
+
+  // Pointer drag / mobile swipe handlers
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (count <= 1) return;
+    pointerStartXRef.current = e.clientX;
+    pointerStartYRef.current = e.clientY;
+    didSwipeRef.current = false;
+    setIsPaused(true);
+    setIsDragging(true);
+    setDragOffsetPx(0);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || pointerStartXRef.current === null || pointerStartYRef.current === null) return;
+    const dx = e.clientX - pointerStartXRef.current;
+    const dy = e.clientY - pointerStartYRef.current;
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+      didSwipeRef.current = true;
+      setDragOffsetPx(dx);
+    }
+  };
+
+  const endDrag = () => {
+    if (!isDragging) return;
+    const dx = dragOffsetPx;
+    setIsDragging(false);
+    setDragOffsetPx(0);
+    pointerStartXRef.current = null;
+    pointerStartYRef.current = null;
+
+    if (Math.abs(dx) >= DRAG_THRESHOLD_PX) {
+      if (dx < 0) goToIndex(activeIndex + 1);
+      else goToIndex(activeIndex - 1);
+    }
+    scheduleResume();
+  };
+
+  const trackOffsetPx = useMemo(() => {
+    if (count <= 1) return 0;
+    return -activeIndex * (slideWidthPx + slideGapPx) + dragOffsetPx;
+  }, [activeIndex, count, dragOffsetPx, slideGapPx, slideWidthPx]);
+
+  const isHealthyLive = syncStatus?.status === 'healthy' && count > 0;
+
+  return (
+    <section
+      className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5 transition-colors"
+      aria-label={isBengali ? 'জলপাইগুড়ি সিটি পালস' : 'Jalpaiguri City Pulse'}
+      onMouseEnter={() => count > 1 && setIsPaused(true)}
+      onMouseLeave={() => count > 1 && scheduleResume()}
+      onFocus={() => count > 1 && setIsPaused(true)}
+      onBlur={() => count > 1 && scheduleResume()}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-2xl bg-[#0052CC]/10 dark:bg-blue-500/15 text-[#0052CC] dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Newspaper className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white tracking-tight truncate">
+                {isBengali ? 'জলপাইগুড়ি সিটি পালস' : 'Jalpaiguri City Pulse'}
+              </h2>
+              {isHealthyLive && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0"
+                  aria-label="Live updates healthy"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>{isBengali ? 'লাইভ' : 'Live'}</span>
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] truncate">
+              {isBengali ? 'আপনার শহর। প্রতিটি আপডেট। এক স্থানে।' : 'Your City. Every Update. One Place.'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-[#55685F] dark:text-[#A2B3AA] hover:bg-[#FAF8F5] dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+          aria-label={isBengali ? 'সংবাদ রিফ্রেশ করুন' : 'Refresh City Pulse news'}
+          title={isBengali ? 'সংবাদ রিফ্রেশ করুন' : 'Refresh news'}
+        >
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      {/* Carousel Body */}
+      <div ref={viewportRef} className="relative overflow-hidden rounded-2xl">
+        {loading ? (
+          <div className="w-full aspect-video rounded-2xl bg-slate-200/80 dark:bg-slate-800/70 animate-pulse" />
+        ) : count === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#D8D3C8] dark:border-white/15 bg-[#FAF8F5] dark:bg-[#1E293B]/40 px-5 py-8 text-center space-y-2">
+            <Newspaper className="w-8 h-8 text-[#64748B] dark:text-slate-400 mx-auto" />
+            <p className="text-xs sm:text-sm font-bold text-[#11241C] dark:text-white">
+              {isBengali
+                ? 'গত ২৪ ঘণ্টায় কোনো যাচাইকৃত জলপাইগুড়ি আপডেট পাওয়া যায়নি।'
+                : 'No verified Jalpaiguri updates in the last 24 hours.'}
+            </p>
+            <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] max-w-xs mx-auto leading-relaxed">
+              {syncStatus?.status === 'rate_limited'
+                ? isBengali
+                  ? 'সংবাদ রিফ্রেশের সীমা সাময়িকভাবে পূর্ণ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+                  : 'Live news refresh quota is temporarily reached. Please check back shortly.'
+                : isBengali
+                  ? 'নতুন যাচাইকৃত খবর বা পৌর বিজ্ঞপ্তি প্রকাশিত হলে আমরা আপনাকে জানাব।'
+                  : 'We will notify you when a new verified update or municipal announcement is published.'}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div
+              role="region"
+              aria-roledescription="carousel"
+              aria-label={isBengali ? 'যাচাইকৃত সংবাদের ব্যানার' : 'Verified news banners'}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              className="flex will-change-transform touch-pan-y cursor-grab active:cursor-grabbing"
+              style={{
+                gap: `${slideGapPx}px`,
+                transform: `translate3d(${trackOffsetPx}px, 0, 0)`,
+                transition:
+                  isDragging || prefersReducedMotion
+                    ? 'none'
+                    : `transform ${SLIDE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+              }}
+            >
+              {items.map((item, idx) => {
+                const isActive = idx === activeIndex;
+                const isNext = idx === (activeIndex + 1) % count;
+                const headline = isBengali ? item.titleBn || item.title : item.title;
+                const publisher = item.sources?.[0]?.publisher || '';
+                const relativeTime = formatRelativeTime(item.publishedAt, isBengali);
+                const categoryLabel = getCategoryLabel(item.category, isBengali);
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleOpenArticle(item)}
+                    className="relative shrink-0 rounded-2xl overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer group"
+                    style={{ width: `${slideWidthPx}px` }}
+                    aria-label={`${categoryLabel}: ${headline}`}
+                  >
+                    <CityPulseBannerMedia item={item} isBengali={isBengali} priority={isActive || isNext}>
+                      <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/85 truncate tabular-nums">
+                          <span className="text-sky-300 font-bold">{categoryLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{item.locality}</span>
+                          {relativeTime && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="shrink-0">{relativeTime}</span>
+                            </>
+                          )}
+                        </div>
+                        <h3 className="text-white font-extrabold text-sm sm:text-[15px] leading-snug line-clamp-2 drop-shadow-sm">
+                          {headline}
+                        </h3>
+                        <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-white/80">
+                          <span className="truncate">{publisher}</span>
+                          <span className="font-bold text-sky-300 shrink-0 group-hover:translate-x-0.5 transition-transform">
+                            {isBengali ? 'বিস্তারিত পড়ুন →' : 'Read Full Story →'}
+                          </span>
+                        </div>
+                      </div>
+                    </CityPulseBannerMedia>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Prev / Next Controls */}
+            {count > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsPaused(true);
+                    goToIndex(activeIndex - 1);
+                    scheduleResume();
+                  }}
+                  aria-label={isBengali ? 'পূর্ববর্তী সংবাদ' : 'Previous news banner'}
+                  className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#050C1A]/65 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsPaused(true);
+                    goToIndex(activeIndex + 1);
+                    scheduleResume();
+                  }}
+                  aria-label={isBengali ? 'পরবর্তী সংবাদ' : 'Next news banner'}
+                  className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#050C1A]/65 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Pagination Indicators */}
+      {!loading && count > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pt-0.5" role="tablist" aria-label="Banner slides">
+          {items.map((item, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={`${isBengali ? 'ব্যানার' : 'Slide'} ${idx + 1} ${isBengali ? 'এর মধ্যে' : 'of'} ${count}`}
+                onClick={() => {
+                  setIsPaused(true);
+                  goToIndex(idx);
+                  scheduleResume();
+                }}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  active
+                    ? 'w-6 bg-[#0052CC] dark:bg-blue-400'
+                    : 'w-1.5 bg-[#CBD5E1] dark:bg-slate-600 hover:bg-[#94A3B8]'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* View All Button */}
+      <button
+        type="button"
+        onClick={() => {
+          saveCarouselIndex(activeIndex);
+          saveHomeScrollPosition();
+          onNavigate('city-pulse');
+        }}
+        className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#F0F6FF] dark:bg-blue-950/40 border border-[#CCE4FF] dark:border-blue-900/40 text-[#0052CC] dark:text-blue-300 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
+      >
+        <span>{isBengali ? 'সব সিটি পালস আপডেট দেখুন' : 'View All City Pulse Updates'}</span>
+        <ChevronRight className="w-4 h-4" />
+      </button>
+    </section>
+  );
+};

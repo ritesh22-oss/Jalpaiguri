@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myjpg-static-cache-v11';
+const CACHE_NAME = 'myjpg-static-cache-v13';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/logo.png',
@@ -74,10 +74,15 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(
       fetch(new Request(request, { cache: 'no-store' }))
-        .then((networkResponse) => {
+        .then(async (networkResponse) => {
           if (networkResponse.ok) {
             const copy = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+            return networkResponse;
+          }
+          if (networkResponse.status === 429 || networkResponse.status >= 500) {
+            const cachedHtml = await caches.match('/index.html');
+            if (cachedHtml) return cachedHtml;
           }
           return networkResponse;
         })
@@ -86,10 +91,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First, falling back to cache if offline
+  // Network-First, falling back to cache if offline or rate-limited
   event.respondWith(
     fetch(request)
-      .then((networkResponse) => {
+      .then(async (networkResponse) => {
         // If it is a safe static asset or app asset, save a copy in the cache
         if (
           networkResponse.status === 200 &&
@@ -102,6 +107,11 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(request, responseToCache);
           });
+          return networkResponse;
+        }
+        if (networkResponse.status === 429 || networkResponse.status >= 500) {
+          const cachedAsset = await caches.match(request);
+          if (cachedAsset) return cachedAsset;
         }
         return networkResponse;
       })
@@ -114,8 +124,9 @@ self.addEventListener('fetch', (event) => {
           
           // For SPA navigation: route fallback to index.html if offline
           if (request.mode === 'navigate') {
-            return caches.match('/index.html') || caches.match('/');
+            return caches.match('/index.html').then((html) => html || caches.match('/')).then((res) => res || new Response('MYJPG is offline. Reconnect and try again.', { status: 503, headers: { 'Content-Type': 'text/plain' } }));
           }
+          return new Response('Resource temporarily unavailable.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
         });
       })
   );

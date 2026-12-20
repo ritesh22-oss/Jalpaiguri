@@ -17,9 +17,14 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     'profile': '/profile',
     'home': '/home',
     'notifications': '/notifications',
-    'admin-notifications': '/admin-notifications'
+    'admin-notifications': '/admin-notifications',
+    'city-pulse': '/city-pulse'
   };
 
+  if (view === 'city-pulse-detail') {
+    const newsId = typeof params?.newsId === 'string' ? params.newsId.trim() : '';
+    return newsId ? `/city-pulse/news/${encodeURIComponent(newsId)}` : '/city-pulse';
+  }
   if (view === 'admin-dashboard') {
     const section = typeof params?.section === 'string' ? params.section : '';
     return section ? `/admin-dashboard/${encodeURIComponent(section)}` : '/admin-dashboard';
@@ -32,7 +37,7 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
   if (!cleanPath || cleanPath === 'index.html' || cleanPath.startsWith('android_asset')) {
     return null;
   }
-  const [head, section] = cleanPath.split('/');
+  const [head, section, third] = cleanPath.split('/');
   const pathMapping: Record<string, ViewType> = {
     shops: 'shop-marketplace',
     blood: 'blood',
@@ -41,9 +46,19 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
     home: 'home',
     notifications: 'notifications',
     'admin-notifications': 'admin-notifications',
+    'city-pulse': 'city-pulse',
     auth: 'auth',
     onboarding: 'onboarding'
   };
+  if (head === 'city-pulse' && section === 'news' && third) {
+    return {
+      view: 'city-pulse-detail',
+      params: { newsId: decodeURIComponent(third) }
+    };
+  }
+  if (head === 'city-pulse') {
+    return { view: 'city-pulse' };
+  }
   if (head === 'admin-dashboard') {
     return {
       view: 'admin-dashboard',

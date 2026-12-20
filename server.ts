@@ -11,12 +11,8 @@ import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { apiKeyService } from './server/apiKeyService';
-import {
-  shopStore,
-  extractProductsWithGemini,
-  generateShopDescriptionWithGemini,
-  JALPAIGURI_VALID_PINS
-} from './server/shopStore';
+import { shopStore, extractProductsWithGemini, generateShopDescriptionWithGemini, JALPAIGURI_VALID_PINS } from './server/shopStore';
+import { cityPulseService } from './server/services/cityPulseService';
 
 dotenv.config();
 
@@ -163,6 +159,158 @@ app.get('/api/health', (req: Request, res: Response) => {
 // Centralized API Keys status endpoint (sanitized - secrets never exposed)
 app.get('/api/keys/status', (req: Request, res: Response) => {
   res.json(apiKeyService.getStatus());
+});
+
+// MYJPG City Pulse Routes
+const cityPulseRefreshByIp = new Map<string, number>();
+
+app.get('/api/news', async (_req: Request, res: Response) => {
+  try {
+    const result = await cityPulseService.getCachedNews();
+    return res.json(result);
+  } catch (err: any) {
+    console.warn('[API /api/news] Error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load Jalpaiguri city updates right now.' });
+  }
+});
+
+app.get('/api/news/latest', async (_req: Request, res: Response) => {
+  try {
+    const result = await cityPulseService.getCachedNews();
+    return res.json({
+      ...result,
+      items: result.items.slice(0, 10),
+    });
+  } catch (err: any) {
+    console.warn('[API /api/news/latest] Error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load latest city updates right now.' });
+  }
+});
+
+app.get('/api/news/events', async (_req: Request, res: Response) => {
+  try {
+    const events = await cityPulseService.getEvents();
+    return res.json({ events, syncStatus: cityPulseService.getSyncStatus() });
+  } catch (err: any) {
+    console.warn('[API /api/news/events] Error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load Jalpaiguri events right now.' });
+  }
+});
+
+app.get('/api/news/status', (_req: Request, res: Response) => {
+  return res.json(cityPulseService.getSyncStatus());
+});
+
+app.post('/api/news/refresh', async (req: Request, res: Response) => {
+  const ip = String(req.headers['x-vercel-forwarded-for'] || req.ip || req.socket.remoteAddress || 'unknown')
+    .split(',')[0]
+    .trim();
+  const last = cityPulseRefreshByIp.get(ip) || 0;
+  const minCooldownMs = 30_000;
+  if (Date.now() - last < minCooldownMs) {
+    const cached = await cityPulseService.getCachedNews();
+    return res.json({
+      success: true,
+      skipped: true,
+      retryAfterSec: Math.ceil((minCooldownMs - (Date.now() - last)) / 1000),
+      ...cached,
+    });
+  }
+  cityPulseRefreshByIp.set(ip, Date.now());
+  if (cityPulseRefreshByIp.size > 500) {
+    const firstKey = cityPulseRefreshByIp.keys().next().value;
+    if (firstKey) cityPulseRefreshByIp.delete(firstKey);
+  }
+
+  try {
+    const result = await cityPulseService.syncJalpaiguriNews();
+    if (!result.skipped && result.items.length > 0) {
+      broadcastRealtimeEvent('news_synced', { count: result.items.length, timestamp: Date.now() });
+    }
+    return res.json({ success: result.status.status !== 'degraded', ...result, syncStatus: result.status });
+  } catch (err: any) {
+    console.warn('[API /api/news/refresh] Error:', err?.message || err);
+    return res.status(500).json({ error: 'News refresh failed. Please try again later.' });
+  }
+});
+
+app.post('/api/internal/news/sync', async (req: Request, res: Response) => {
+  try {
+    const expectedSecret = process.env.NEWS_SYNC_SECRET?.trim();
+    const suppliedSecret = String(req.headers['x-news-sync-secret'] || '').trim();
+    const bearer = apiKeyService.extractBearerToken(req.headers.authorization);
+
+    let authorized = false;
+    if (expectedSecret) {
+      if (suppliedSecret && suppliedSecret.length === expectedSecret.length) {
+        authorized = crypto.timingSafeEqual(Buffer.from(suppliedSecret), Buffer.from(expectedSecret));
+      } else if (bearer && bearer.length === expectedSecret.length) {
+        authorized = crypto.timingSafeEqual(Buffer.from(bearer), Buffer.from(expectedSecret));
+      }
+      if (!authorized && bearer) {
+        try {
+          const { auth } = await import('./server/firebaseAdmin').then((m) => m.adminServices());
+          const decoded = await auth.verifyIdToken(bearer);
+          authorized =
+            decoded.admin === true ||
+            (decoded.email_verified === true &&
+              decoded.email?.toLowerCase() === 'riteshganguly0911@gmail.com');
+        } catch {
+          authorized = false;
+        }
+      }
+      if (!authorized) {
+        return res.status(401).json({ error: 'Unauthorized news sync request.' });
+      }
+    } else if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({ error: 'NEWS_SYNC_SECRET is not configured for internal sync.' });
+    }
+
+    const result = await cityPulseService.syncJalpaiguriNews({ force: Boolean(req.body?.force) });
+    if (!result.skipped && result.items.length > 0) {
+      broadcastRealtimeEvent('news_synced', { count: result.items.length, timestamp: Date.now() });
+    }
+    return res.json({ success: result.status.status !== 'degraded', ...result, syncStatus: result.status });
+  } catch (err: any) {
+    console.warn('[API /api/internal/news/sync] Error:', err?.message || err);
+    return res.status(500).json({ error: 'News synchronization failed.' });
+  }
+});
+
+app.get('/api/news/:id/detail', async (req: Request, res: Response) => {
+  try {
+    const newsId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(newsId)) {
+      return res.status(400).json({ error: 'Invalid article identifier.' });
+    }
+    const lang = req.query.lang === 'bn' ? 'bn' : 'en';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const { article, detail } = await cityPulseService.getOrGenerateArticleDetail(newsId, lang, forceRefresh);
+    if (!article || !detail) {
+      return res.status(404).json({ error: 'Verified article not found.' });
+    }
+    return res.json({ article, detail });
+  } catch (err: any) {
+    console.warn('[API /api/news/:id/detail] Error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load article details right now.' });
+  }
+});
+
+app.get('/api/news/:id', async (req: Request, res: Response) => {
+  try {
+    const newsId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(newsId)) {
+      return res.status(400).json({ error: 'Invalid article identifier.' });
+    }
+    const article = await cityPulseService.getArticleById(newsId);
+    if (!article) {
+      return res.status(404).json({ error: 'Verified article not found.' });
+    }
+    return res.json({ article });
+  } catch (err: any) {
+    console.warn('[API /api/news/:id] Error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load article right now.' });
+  }
 });
 
 function calcGeoDistMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -1339,9 +1487,40 @@ app.use('/api/notifications', notificationsRouter);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
 
-// Start Server with Vite Middleware
+function isDistFresh(distDir: string): boolean {
+  try {
+    const indexPath = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexPath)) return false;
+    const distMtime = fs.statSync(indexPath).mtimeMs;
+    const rootIndex = path.join(process.cwd(), 'index.html');
+    if (fs.existsSync(rootIndex) && fs.statSync(rootIndex).mtimeMs > distMtime) return false;
+    const hasNewerFile = (dir: string): boolean => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (hasNewerFile(fullPath)) return true;
+        } else if (fs.statSync(fullPath).mtimeMs > distMtime) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const srcDir = path.join(process.cwd(), 'src');
+    if (fs.existsSync(srcDir) && hasNewerFile(srcDir)) return false;
+    const publicDir = path.join(process.cwd(), 'public');
+    if (fs.existsSync(publicDir) && hasNewerFile(publicDir)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Start Server (serves fresh dist bundle when up-to-date to prevent unbundled dev-mode 429 storms)
 async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
+  const distPath = path.join(process.cwd(), 'dist');
+  const useBuiltDist = process.env.NODE_ENV === 'production' || (process.env.FORCE_VITE_DEV !== 'true' && isDistFresh(distPath));
+
+  if (!useBuiltDist) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1349,15 +1528,28 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use('/assets', express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true }));
+    app.use('/assets', (_req: Request, res: Response) => {
+      res.status(404).type('text/plain').send('Asset not found');
+    });
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('service-worker.js')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    }));
     app.get('*', (req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (/\.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|json)$/i.test(req.path)) {
+        return res.status(404).type('text/plain').send('Not found');
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Jalpaiguri Connect server running on port ${PORT}`);
+    console.log(`Jalpaiguri Connect server running on port ${PORT} (${useBuiltDist ? 'bundled dist' : 'vite dev'})`);
   });
 }
 

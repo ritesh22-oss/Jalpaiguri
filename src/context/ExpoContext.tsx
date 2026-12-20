@@ -101,10 +101,15 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let since = Date.now();
     let cancelled = false;
+    let backoffUntil = 0;
     const pollEvents = async () => {
-      if (cancelled || document.visibilityState === 'hidden') return;
+      if (cancelled || document.visibilityState === 'hidden' || Date.now() < backoffUntil) return;
       try {
         const res = await fetch(apiUrl(`/api/realtime/events?since=${since}`), { cache: 'no-store' });
+        if (res.status === 429) {
+          backoffUntil = Date.now() + 120_000;
+          return;
+        }
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         if (typeof data?.serverTime === 'number') since = data.serverTime;
@@ -124,7 +129,7 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (_) {}
     };
 
-    const timer = setInterval(pollEvents, 30_000);
+    const timer = setInterval(pollEvents, 60_000);
     return () => {
       cancelled = true;
       clearInterval(timer);

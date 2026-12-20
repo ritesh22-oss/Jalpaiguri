@@ -136,8 +136,11 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let alive = true;
     let generation = 0;
     let uid = auth.currentUser?.uid;
+    let isFirstAuthEvent = true;
     const unsubscribe = onIdTokenChanged(auth, async user => {
-      if (uid !== user?.uid && !sandboxRef.current && !globalThis.document?.hidden) revalidate.current();
+      const shouldRevalidate = !isFirstAuthEvent && uid !== user?.uid;
+      isFirstAuthEvent = false;
+      if (shouldRevalidate && !sandboxRef.current && !globalThis.document?.hidden) revalidate.current();
       uid = user?.uid;
       const current = ++generation;
       if (sandboxRef.current) {
@@ -178,7 +181,11 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastAddressLookup.current = { lat: point.lat, lng: point.lng, at: Date.now() };
     setAddressStatus('loading'); setAddressError(null);
     try {
-      const address = await resolveDeviceAddress(point.lat, point.lng).catch(async error => {
+      const address = await resolveDeviceAddress(point.lat, point.lng).catch(async (error: any) => {
+        const text = `${error?.message || ''} ${error?.data?.code || ''} ${error?.data?.error || ''}`;
+        if (error?.status === 429 || /BILLING|OVER_QUERY_LIMIT|OVER_DAILY_LIMIT|RESOURCE_EXHAUSTED|quota is exhausted|busy right now/i.test(text)) {
+          throw error;
+        }
         await new Promise(resolve => setTimeout(resolve, 1000));
         if (version !== addressGeneration.current || gpsVersion !== gpsGeneration.current) throw error;
         return resolveDeviceAddress(point.lat, point.lng);
@@ -191,10 +198,15 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setRealLocation(resolved);
       if (import.meta.env?.DEV) console.debug('[location] address resolved', { source: address.source });
       setAddressStatus('resolved');
-    } catch {
+    } catch (error: any) {
       if (version !== addressGeneration.current || gpsVersion !== gpsGeneration.current) return;
       setAddressStatus('failed');
-      setAddressError('We could not resolve a place name right now. Retry address lookup.');
+      const text = `${error?.message || ''} ${error?.data?.code || ''}`;
+      if (error?.status === 429 || /quota|busy right now/i.test(text)) {
+        setAddressError('Address lookup is busy right now. Please retry shortly.');
+      } else {
+        setAddressError('We could not resolve a place name right now. Retry address lookup.');
+      }
     }
   }, []);
   const applyGps = useCallback((position: Pick<GeolocationPosition, 'coords' | 'timestamp'>, version: number) => {

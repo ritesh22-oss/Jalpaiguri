@@ -53,6 +53,13 @@ class ApiKeyService {
   }
 
   /**
+   * Returns the configured Gemini model alias, defaulting to gemini-helium.
+   */
+  public getGeminiModel(): string {
+    return process.env.GEMINI_MODEL?.trim() || 'gemini-helium';
+  }
+
+  /**
    * Lazy async initialization for GoogleGenAI client.
    * Uses dynamic import() so the CommonJS Vercel backend bundle never triggers
    * ERR_REQUIRE_ESM on startup for non-Gemini routes (Maps, Routes, Sandbox, Auth).
@@ -67,7 +74,12 @@ class ApiKeyService {
       try {
         const { GoogleGenAI } = await import('@google/genai');
         this.geminiClient = new GoogleGenAI({
-          apiKey: key
+          apiKey: key,
+          httpOptions: {
+            headers: {
+              'User-Agent': 'aistudio-build',
+            },
+          },
         });
         this.isGeminiInitialized = true;
         console.log('[ApiKeyService] GoogleGenAI client initialized successfully.');
@@ -121,7 +133,7 @@ class ApiKeyService {
     return {
       gemini: {
         configured: hasGemini,
-        model: 'gemini-3.5-flash / gemini-3.1-pro-preview / gemini-3.1-flash-lite',
+        model: this.getGeminiModel(),
         initialized: this.isGeminiInitialized
       },
       googleMaps: {

@@ -40,6 +40,7 @@ import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LiveJalpaiguriMap } from '../common/LiveJalpaiguriMap';
 import { HomeMapSearchBar } from '../common/HomeMapSearchBar';
+import { CityPulseCard } from '../common/CityPulseCard';
 import { UNIFIED_NEARBY_DIRECTORY } from '../../data/nearbyServicesDirectory';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 import { NearbyCategoryType } from '../../types';
@@ -320,6 +321,9 @@ export const HomeView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* MYJPG Live City Pulse Widget */}
+        <CityPulseCard onNavigate={navigate} />
 
         {/* 12 Quick Services Icon Grid */}
         <div id="home-city-services">

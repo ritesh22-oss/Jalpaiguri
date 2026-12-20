@@ -5,7 +5,6 @@ import { JPGLogo } from '../common/JPGLogo';
 import {
   MapPin,
   RefreshCw,
-  Phone,
   ShieldAlert,
   Info,
   ChevronRight,
@@ -16,7 +15,6 @@ import {
   UserCheck
 } from 'lucide-react';
 import { useLocation } from '../../context/LocationContext';
-import { useSafety } from '../../context/SafetyContext';
 import { useAuth } from '../../context/AuthContext';
 import { ViewType } from '../../types';
 
@@ -35,7 +33,6 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
   } = useLocation();
 
   const { user, firebaseUser, isAuthenticated, isProfileComplete, logout } = useAuth();
-  const { call112 } = useSafety();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleRefresh = async () => {
@@ -120,14 +117,6 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
             >
               <RefreshCw className={`w-4 h-4 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Checking Real GPS...' : 'Check My Location Again'}</span>
-            </button>
-
-            <button
-              onClick={call112}
-              className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#FFF5F5] dark:bg-red-950/35 border border-[#FECACA] dark:border-red-800/40 text-[#B42318] dark:text-red-300 font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#FEE4E2]/80 dark:hover:bg-red-900/40 active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
-            >
-              <Phone className="w-4 h-4 shrink-0 text-[#D92D20] dark:text-red-400" />
-              <span>National Emergency 112 (Available Nationwide)</span>
             </button>
           </div>
 

@@ -161,11 +161,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return isWrapper || isAndroidWebView || isIOSWebView || isStandalone;
   };
 
+  const hasDismissedProfileSetup = (): boolean => {
+    try {
+      return localStorage.getItem('jpg_has_dismissed_profile_setup') === 'true';
+    } catch {
+      return false;
+    }
+  };
+
   // Synchronize user to local storage
   useEffect(() => {
     if (user) {
       localStorage.setItem('jpg_user_profile', JSON.stringify(user));
-      setIsProfileComplete(Boolean(user.name && user.location));
+      setIsProfileComplete(Boolean((user.name && user.location) || hasDismissedProfileSetup()));
     } else {
       localStorage.removeItem('jpg_user_profile');
       setIsProfileComplete(false);
@@ -194,7 +202,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           if (userSnap.exists()) {
             const data = userSnap.data() as UserProfile;
-            const isComp = Boolean((data.name || fbUser.displayName) && (data.location || isOfficialAdmin));
+            const dismissedSetup = hasDismissedProfileSetup();
+            const isComp = Boolean(((data.name || fbUser.displayName) && (data.location || isOfficialAdmin)) || dismissedSetup || data.tourCompleted === true);
             authLog('profile loaded', { uid: fbUser.uid, complete: isComp, adminResolved: isOfficialAdmin, adminSource: isOfficialAdmin ? 'configured-email-policy' : 'none' });
 
             const role = isOfficialAdmin ? 'admin' : 'citizen';
@@ -203,6 +212,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (isComp) {
               tourCompleted = true;
               try {
+                localStorage.setItem('jpg_has_onboarded', 'true');
                 localStorage.setItem('jpg_has_seen_tour', 'true');
                 if (data.tourCompleted !== true) {
                   updateDoc(userDocRef, { tourCompleted: true }).catch(() => {});
@@ -212,7 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             const restoredUser: UserProfile = {
               id: fbUser.uid,
-              name: data.name || fbUser.displayName || '',
+              name: data.name || fbUser.displayName || (isComp ? 'Citizen' : ''),
               phone: fbUser.phoneNumber || data.phone || '',
               email: fbUser.email || data.email || '',
               avatarUrl: data.avatarUrl || fbUser.photoURL || undefined,
@@ -240,7 +250,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               phone: fbUser.phoneNumber || '',
               email: fbUser.email || '',
               bloodGroup: 'O+',
-              location: '',
+              location: isOfficialAdmin ? 'Jalpaiguri' : '',
               role: isOfficialAdmin ? 'admin' : 'citizen',
               language: 'English',
               isBloodDonor: true,
@@ -256,26 +266,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             if (!isMounted || !canApply()) return;
             setUser(partialProfile);
-            setIsProfileComplete(false);
+            setIsProfileComplete(isOfficialAdmin || hasDismissedProfileSetup());
           }
         } catch (profileErr: any) {
           if (!isMounted || !canApply()) return;
           authLog('profile load failed; retaining Firebase session', { uid: fbUser.uid, code: profileErr?.code || 'unknown', message: profileErr?.message || String(profileErr) });
           // CRITICAL REQUIREMENT 6: Do NOT sign out if Firestore profile loading fails.
-          // Fallback to partial profile using fbUser details so authentication remains active.
+          // Restore matching cached profile from localStorage if available so returning users go straight to home offline.
+          let cachedProfile: Partial<UserProfile> | null = null;
+          try {
+            const raw = localStorage.getItem('jpg_user_profile');
+            if (raw) {
+              const parsed = JSON.parse(raw) as Partial<UserProfile>;
+              if (parsed?.id === fbUser.uid) cachedProfile = parsed;
+            }
+          } catch (_) {}
+
+          const isOfficialAdmin = isAuthorizedAdminEmail(getFirebaseUserEmail(fbUser));
+          const hadPriorSession = Boolean(
+            cachedProfile?.location ||
+            isOfficialAdmin ||
+            hasDismissedProfileSetup() ||
+            localStorage.getItem('jpg_has_onboarded') === 'true'
+          );
           const fallbackProfile: UserProfile = {
+            ...(cachedProfile || {}),
             id: fbUser.uid,
-            name: fbUser.displayName || 'Citizen',
-            email: fbUser.email || '',
-            phone: fbUser.phoneNumber || '',
-            bloodGroup: 'O+',
-            location: '',
-            role: isAuthorizedAdminEmail(fbUser.email) ? 'admin' : 'citizen',
-            language: 'English',
-            createdAt: new Date().toISOString()
+            name: cachedProfile?.name || fbUser.displayName || 'Citizen',
+            email: fbUser.email || cachedProfile?.email || '',
+            phone: fbUser.phoneNumber || cachedProfile?.phone || '',
+            bloodGroup: cachedProfile?.bloodGroup || 'O+',
+            location: cachedProfile?.location || (hadPriorSession ? 'Kadamtala, Jalpaiguri' : ''),
+            role: isOfficialAdmin ? 'admin' : 'citizen',
+            language: cachedProfile?.language || 'English',
+            createdAt: cachedProfile?.createdAt || new Date().toISOString()
           };
           setUser(fallbackProfile);
-          setIsProfileComplete(Boolean(fallbackProfile.name && fallbackProfile.location));
+          setIsProfileComplete(Boolean((fallbackProfile.name && fallbackProfile.location) || hadPriorSession));
         }
       };
 
@@ -425,8 +452,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (userSnap && userSnap.exists()) {
           const profileData = userSnap.data() as UserProfile;
-          const isExistingUser = Boolean((profileData.name || fbUser.displayName) && (profileData.location || isOfficialAdmin));
+          const isExistingUser = Boolean(((profileData.name || fbUser.displayName) && (profileData.location || isOfficialAdmin)) || profileData.tourCompleted === true || hasDismissedProfileSetup());
           console.log(`[AUTH] profile loaded: Google user ${fbUser.uid}, complete=${isExistingUser}, admin=${isOfficialAdmin}`);
+          localStorage.setItem('jpg_has_onboarded', 'true');
           if (isExistingUser) {
             try {
               localStorage.setItem('jpg_has_seen_tour', 'true');
@@ -441,7 +469,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             id: fbUser.uid,
             name: profileData.name || fbUser.displayName || '',
             avatarUrl: profileData.avatarUrl || fbUser.photoURL || undefined,
-            location: profileData.location || (isOfficialAdmin ? 'Jalpaiguri' : ''),
+            location: profileData.location || (isOfficialAdmin || isExistingUser ? 'Jalpaiguri' : ''),
             role: assignedRole,
             email: fbUser.email || profileData.email || '',
             tourCompleted: isExistingUser ? true : profileData.tourCompleted
@@ -907,6 +935,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setFirebaseUser(null);
     localStorage.removeItem('jpg_user_profile');
+    localStorage.removeItem('jpg_has_dismissed_profile_setup');
     setIsProfileComplete(false);
   };
 

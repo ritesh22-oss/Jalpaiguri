@@ -338,14 +338,21 @@ class ApiClient {
           });
         }
 
-        if (
-          typeof window !== 'undefined' &&
-          (response.status === 429 || errData?.error?.status === 'RESOURCE_EXHAUSTED' || errData?.status === 'RESOURCE_EXHAUSTED')
-        ) {
+        const isMapsEndpoint = /places|reverse-geocode|routes|streetview|maps-key/i.test(endpoint);
+        const hasUpstreamQuotaSignal = Boolean(
+          errData?.googleStatus === 'RESOURCE_EXHAUSTED' ||
+          errData?.error?.status === 'RESOURCE_EXHAUSTED' ||
+          errData?.code === 'RESOURCE_EXHAUSTED' ||
+          errData?.code === 'OVER_QUERY_LIMIT' ||
+          errData?.code === 'OVER_DAILY_LIMIT' ||
+          errData?.status === 'RESOURCE_EXHAUSTED'
+        );
+        if (typeof window !== 'undefined' && isMapsEndpoint && hasUpstreamQuotaSignal) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
 
-        console.error('MYJPG API ERROR', {
+        const logError = response.status === 429 ? console.warn : console.error;
+        logError('MYJPG API ERROR', {
           endpoint,
           status: response.status,
           statusText: response.statusText,

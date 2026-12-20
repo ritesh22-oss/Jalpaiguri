@@ -52,88 +52,117 @@ import { ExpoProvider } from './context/ExpoContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ExpoDeviceShell } from './components/common/ExpoDeviceShell';
 
-// Views
+const lazyNamed = <T extends React.ComponentType<any>>(
+  loader: () => Promise<Record<string, any>>,
+  exportName: string
+) =>
+  React.lazy(async () => {
+    let mod: Record<string, any> | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        mod = await loader();
+        if (mod && typeof mod[exportName] === 'function') {
+          return { default: mod[exportName] as T };
+        }
+        // Some React exports (memo/forwardRef) are objects with $$typeof
+        if (mod && mod[exportName]) {
+          return { default: mod[exportName] as T };
+        }
+        lastError = new Error(`Module export "${exportName}" was unavailable.`);
+      } catch (err) {
+        lastError = err;
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    }
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(`Failed to load "${exportName}". Please retry.`);
+  });
+
+// Critical startup shell (static for instant paint & zero suspense flash)
 import { SplashScreen, resolvePostSplashView } from './components/views/SplashScreen';
-import { OnboardingView } from './components/views/OnboardingView';
-import { AuthView } from './components/views/AuthView';
-import { PhoneAuthView } from './components/views/PhoneAuthView';
-import { OTPView } from './components/views/OTPView';
-import { ProfileSetupView } from './components/views/ProfileSetupView';
-import { ProfileOnboardingView } from './components/views/ProfileOnboardingView';
 import { HomeView } from './components/views/HomeView';
-import { NearbyView } from './components/views/NearbyView';
-import { DiscoverView } from './components/views/DiscoverView';
-import { WorkersView } from './components/views/WorkersView';
-import { WorkerDetailView } from './components/views/WorkerDetailView';
-import { WorkerRequestModalView } from './components/views/WorkerRequestModalView';
-import { ReportProblemView } from './components/views/ReportProblemView';
-import { ReportTrackingView } from './components/views/ReportTrackingView';
-import { AlertsMapView } from './components/views/AlertsMapView';
-import { EmergencyView } from './components/views/EmergencyView';
-import { MedicalView } from './components/views/MedicalView';
-import { BloodView } from './components/views/BloodView';
-import { JobsView } from './components/views/JobsView';
-import { VehicleView } from './components/views/VehicleView';
-import { RentalsView } from './components/views/RentalsView';
-import { BusinessesView } from './components/views/BusinessesView';
-import { GovernmentServicesView } from './components/views/GovernmentServicesView';
-import { BanksAtmsView } from './components/views/BanksAtmsView';
-import { TransportView } from './components/transport/TransportView';
-import { CourierSectionView } from './components/courier/CourierView';
-import { EducationView } from './components/education/EducationView';
-import { LostFoundView } from './components/views/LostFoundView';
-import { ChatView } from './components/views/ChatView';
-import { MapsExplorerView } from './components/views/MapsExplorerView';
-import { ProfileView } from './components/views/ProfileView';
-import { OfferServicesView } from './components/views/OfferServicesView';
-import { AdminDashboardView } from './components/views/AdminDashboardView';
-import { NotificationsView } from './components/views/NotificationsView';
-import { AdminNotificationsView } from './components/views/AdminNotificationsView';
-import { WelcomeNotificationPopup } from './components/common/WelcomeNotificationPopup';
-import { initializeUserNotifications } from './services/notificationService';
-import { FAQView } from './components/views/FAQView';
 import { OutsideAreaView } from './components/views/OutsideAreaView';
 import { LocationPermissionRequiredView } from './components/views/LocationPermissionRequiredView';
-import { SafetySosView } from './components/views/SafetySosView';
-import { SexualViolenceSupportView } from './components/views/SexualViolenceSupportView';
-import { EmergencyBloodFinder } from './components/views/EmergencyBloodFinder';
-import { CreateBloodRequestView } from './components/views/CreateBloodRequestView';
-import { DonorSettingsView } from './components/views/DonorSettingsView';
-import { DonorDetailsView } from './components/views/DonorDetailsView';
+import { consumeHomeScrollPosition } from './services/cityPulseService';
 import { ThemeProvider } from './context/ThemeContext';
-
-// Shop Marketplace & Merchant Platform
-
-// Dining Marketplace & Restaurant Owner Platform
-import { DiningMarketplaceView } from './components/dining/DiningMarketplaceView';
-import { RestaurantDetailView } from './components/dining/RestaurantDetailView';
-import { AddRestaurantWizardView } from './components/dining/AddRestaurantWizardView';
-import { RestaurantDashboardView } from './components/dining/RestaurantDashboardView';
-
-import { ShopMarketplaceView } from './components/shops/ShopMarketplaceView';
-import { ShopDetailView } from './components/shops/ShopDetailView';
-import { AddShopWizardView } from './components/shops/AddShopWizardView';
-import { MerchantDashboardView } from './components/shops/MerchantDashboardView';
-import { SmartShoppingSearchView } from './components/shops/SmartShoppingSearchView';
-
-// Common Components & Modals
+import { initializeUserNotifications } from './services/notificationService';
 import { BottomNav } from './components/common/BottomNav';
-import { FiltersBottomSheet } from './components/common/FiltersBottomSheet';
-import { LocationSelectorModal } from './components/common/LocationSelectorModal';
 import { Toast } from './components/common/Toast';
-import { Loader2 } from 'lucide-react';
 import { JPGLogo } from './components/common/JPGLogo';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { OfflineView } from './components/common/OfflineView';
 import { BeautifulLoader } from './components/common/BeautifulLoader';
-import { AppTour } from './components/common/AppTour';
+
+// Lazy-loaded views (prevents 180+ eager HTTP requests on startup in dev mode)
+const OnboardingView = lazyNamed(() => import('./components/views/OnboardingView'), 'OnboardingView');
+const AuthView = lazyNamed(() => import('./components/views/AuthView'), 'AuthView');
+const PhoneAuthView = lazyNamed(() => import('./components/views/PhoneAuthView'), 'PhoneAuthView');
+const OTPView = lazyNamed(() => import('./components/views/OTPView'), 'OTPView');
+const ProfileSetupView = lazyNamed(() => import('./components/views/ProfileSetupView'), 'ProfileSetupView');
+const NearbyView = lazyNamed(() => import('./components/views/NearbyView'), 'NearbyView');
+const DiscoverView = lazyNamed(() => import('./components/views/DiscoverView'), 'DiscoverView');
+const WorkersView = lazyNamed(() => import('./components/views/WorkersView'), 'WorkersView');
+const WorkerDetailView = lazyNamed(() => import('./components/views/WorkerDetailView'), 'WorkerDetailView');
+const WorkerRequestModalView = lazyNamed(() => import('./components/views/WorkerRequestModalView'), 'WorkerRequestModalView');
+const ReportProblemView = lazyNamed(() => import('./components/views/ReportProblemView'), 'ReportProblemView');
+const ReportTrackingView = lazyNamed(() => import('./components/views/ReportTrackingView'), 'ReportTrackingView');
+const AlertsMapView = lazyNamed(() => import('./components/views/AlertsMapView'), 'AlertsMapView');
+const EmergencyView = lazyNamed(() => import('./components/views/EmergencyView'), 'EmergencyView');
+const MedicalView = lazyNamed(() => import('./components/views/MedicalView'), 'MedicalView');
+const BloodView = lazyNamed(() => import('./components/views/BloodView'), 'BloodView');
+const JobsView = lazyNamed(() => import('./components/views/JobsView'), 'JobsView');
+const VehicleView = lazyNamed(() => import('./components/views/VehicleView'), 'VehicleView');
+const RentalsView = lazyNamed(() => import('./components/views/RentalsView'), 'RentalsView');
+const GovernmentServicesView = lazyNamed(() => import('./components/views/GovernmentServicesView'), 'GovernmentServicesView');
+const BanksAtmsView = lazyNamed(() => import('./components/views/BanksAtmsView'), 'BanksAtmsView');
+const TransportView = lazyNamed(() => import('./components/transport/TransportView'), 'TransportView');
+const CourierSectionView = lazyNamed(() => import('./components/courier/CourierView'), 'CourierSectionView');
+const EducationView = lazyNamed(() => import('./components/education/EducationView'), 'EducationView');
+const LostFoundView = lazyNamed(() => import('./components/views/LostFoundView'), 'LostFoundView');
+const ChatView = lazyNamed(() => import('./components/views/ChatView'), 'ChatView');
+const MapsExplorerView = lazyNamed(() => import('./components/views/MapsExplorerView'), 'MapsExplorerView');
+const ProfileView = lazyNamed(() => import('./components/views/ProfileView'), 'ProfileView');
+const OfferServicesView = lazyNamed(() => import('./components/views/OfferServicesView'), 'OfferServicesView');
+const AdminDashboardView = lazyNamed(() => import('./components/views/AdminDashboardView'), 'AdminDashboardView');
+const NotificationsView = lazyNamed(() => import('./components/views/NotificationsView'), 'NotificationsView');
+const AdminNotificationsView = lazyNamed(() => import('./components/views/AdminNotificationsView'), 'AdminNotificationsView');
+const FAQView = lazyNamed(() => import('./components/views/FAQView'), 'FAQView');
+const CityPulseFeedView = lazyNamed(() => import('./components/views/CityPulseFeedView'), 'CityPulseFeedView');
+const CityPulseDetailView = lazyNamed(() => import('./components/views/CityPulseDetailView'), 'CityPulseDetailView');
+const SafetySosView = lazyNamed(() => import('./components/views/SafetySosView'), 'SafetySosView');
+const SexualViolenceSupportView = lazyNamed(() => import('./components/views/SexualViolenceSupportView'), 'SexualViolenceSupportView');
+const EmergencyBloodFinder = lazyNamed(() => import('./components/views/EmergencyBloodFinder'), 'EmergencyBloodFinder');
+const CreateBloodRequestView = lazyNamed(() => import('./components/views/CreateBloodRequestView'), 'CreateBloodRequestView');
+const DonorSettingsView = lazyNamed(() => import('./components/views/DonorSettingsView'), 'DonorSettingsView');
+const DonorDetailsView = lazyNamed(() => import('./components/views/DonorDetailsView'), 'DonorDetailsView');
+
+// Lazy-loaded Dining & Shop Marketplaces
+const DiningMarketplaceView = lazyNamed(() => import('./components/dining/DiningMarketplaceView'), 'DiningMarketplaceView');
+const RestaurantDetailView = lazyNamed(() => import('./components/dining/RestaurantDetailView'), 'RestaurantDetailView');
+const AddRestaurantWizardView = lazyNamed(() => import('./components/dining/AddRestaurantWizardView'), 'AddRestaurantWizardView');
+const RestaurantDashboardView = lazyNamed(() => import('./components/dining/RestaurantDashboardView'), 'RestaurantDashboardView');
+const ShopMarketplaceView = lazyNamed(() => import('./components/shops/ShopMarketplaceView'), 'ShopMarketplaceView');
+const ShopDetailView = lazyNamed(() => import('./components/shops/ShopDetailView'), 'ShopDetailView');
+const AddShopWizardView = lazyNamed(() => import('./components/shops/AddShopWizardView'), 'AddShopWizardView');
+const MerchantDashboardView = lazyNamed(() => import('./components/shops/MerchantDashboardView'), 'MerchantDashboardView');
+const SmartShoppingSearchView = lazyNamed(() => import('./components/shops/SmartShoppingSearchView'), 'SmartShoppingSearchView');
+
+// Lazy-loaded overlays & modals
+const FiltersBottomSheet = lazyNamed(() => import('./components/common/FiltersBottomSheet'), 'FiltersBottomSheet');
+const LocationSelectorModal = lazyNamed(() => import('./components/common/LocationSelectorModal'), 'LocationSelectorModal');
+const WelcomeNotificationPopup = lazyNamed(() => import('./components/common/WelcomeNotificationPopup'), 'WelcomeNotificationPopup');
+const AppTour = lazyNamed(() => import('./components/common/AppTour'), 'AppTour');
 import { isAuthorizedAdminEmail, ViewType } from './types';
 
 const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
-  const { currentView, replaceView, navigate, goBack, params } = useNav();
+  const { currentView, replaceView, navigate, goBack, params, isFilterOpen } = useNav();
   const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
-  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked } = useLocation();
+  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked, isLocationSelectorOpen } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
   const { isOnline } = useOnlineStatus();
@@ -164,12 +193,23 @@ const AppContent: React.FC = () => {
 
   // The application has one scroll owner. Reset it when changing routes so content from a
   // previously scrolled route can never appear behind the next route's sticky header.
+  // When returning to Home from City Pulse, restore the saved scroll position.
   React.useLayoutEffect(() => {
     const scrollContainer = contentScrollRef.current;
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0;
-      scrollContainer.scrollLeft = 0;
+    if (!scrollContainer) return;
+    if (currentView === 'home') {
+      const savedTop = consumeHomeScrollPosition();
+      if (savedTop !== null) {
+        requestAnimationFrame(() => {
+          if (contentScrollRef.current) {
+            contentScrollRef.current.scrollTop = savedTop;
+          }
+        });
+        return;
+      }
     }
+    scrollContainer.scrollTop = 0;
+    scrollContainer.scrollLeft = 0;
   }, [currentView]);
 
   React.useEffect(() => {
@@ -226,8 +266,6 @@ const AppContent: React.FC = () => {
     // Approved developers can inspect existing authentication screens without signing out.
     if (canUseDevSimulation && params.developerInspect === true && isPublicAuthView) return;
 
-    if (isSimulating && isPublicAuthView) return;
-
     // C. Authenticated Citizens with Incomplete Profile
     if (!isProfileComplete) {
       if (currentView !== 'profile-setup' && currentView !== 'profile-onboarding') {
@@ -249,9 +287,18 @@ const AppContent: React.FC = () => {
     isProfileComplete,
     serviceAreaStatus
   });
+  const shouldBypassAuthView =
+    !isLoading &&
+    isAuthenticated &&
+    serviceAreaStatus === 'inside' &&
+    ['onboarding', 'auth', 'phone-auth', 'otp'].includes(currentView) &&
+    !(canUseDevSimulation && params.developerInspect === true);
+
   const activeMainView: ViewType = isSplashActive
     ? (isLoading ? 'splash' : postSplashView)
-    : currentView;
+    : shouldBypassAuthView
+      ? (isProfileComplete ? 'home' : 'profile-setup')
+      : currentView;
 
   const hideBottomNavViews = [
     'splash',
@@ -300,32 +347,38 @@ const AppContent: React.FC = () => {
     </div>;
   }
 
-  // Loading / Redirect states
-  if (isLoading && !emergencyResourceView) {
-    if (isRedirectPending) {
-      return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF8F5] dark:bg-[#020617] transition-colors">
-          <div className="flex flex-col items-center gap-6">
-            <div className="relative flex flex-col items-center">
-              <div className="relative mb-8">
-                <BeautifulLoader size={120} className="scale-110" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <JPGLogo size="md" showText={false} outline={false} />
-                </div>
+  // Loading / Redirect states (avoid flashing Get Started / Sign In while a persisted account restores)
+  const hasPersistedProfile = (() => {
+    try {
+      return Boolean(localStorage.getItem('jpg_user_profile'));
+    } catch {
+      return false;
+    }
+  })();
+  const isAuthScreenLoading = isLoading && ['onboarding', 'auth', 'phone-auth', 'otp'].includes(currentView) && hasPersistedProfile && params.developerInspect !== true;
+  if ((isLoading && !emergencyResourceView && isRedirectPending) || isAuthScreenLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF8F5] dark:bg-[#020617] transition-colors">
+        <div className="flex flex-col items-center gap-6">
+          <div className="relative flex flex-col items-center">
+            <div className="relative mb-8">
+              <BeautifulLoader size={120} className="scale-110" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <JPGLogo size="md" showText={false} outline={false} />
               </div>
             </div>
-            <div className="text-center space-y-3">
-              <p className="text-sm font-black text-blue-600 dark:text-blue-400 animate-pulse tracking-[0.2em] uppercase">
-                {isRedirectPending ? 'Authenticating' : 'Loading'}
-              </p>
-              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-                {isRedirectPending ? 'Completing Sign-in' : 'Loading App'}
-              </h2>
-            </div>
+          </div>
+          <div className="text-center space-y-3">
+            <p className="text-sm font-black text-blue-600 dark:text-blue-400 animate-pulse tracking-[0.2em] uppercase">
+              {isRedirectPending ? 'Authenticating' : 'Loading'}
+            </p>
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200">
+              {isRedirectPending ? 'Completing Sign-in' : 'Restoring Your Session'}
+            </h2>
           </div>
         </div>
-      );
-    }
+      </div>
+    );
   }
 
   const renderView = (viewToRender: ViewType) => {
@@ -461,6 +514,10 @@ const AppContent: React.FC = () => {
         return <AdminNotificationsView />;
       case 'faq':
         return <FAQView />;
+      case 'city-pulse':
+        return <CityPulseFeedView onBack={goBack} onNavigate={navigate} />;
+      case 'city-pulse-detail':
+        return <CityPulseDetailView />;
       default:
         return <HomeView />;
     }
@@ -476,7 +533,9 @@ const AppContent: React.FC = () => {
           {!isOnline && <OfflineView />}
         </AnimatePresence>
         <div className={`flex-1 min-h-0 w-full overflow-hidden ${!isOnline ? 'hidden' : ''}`}>
-          <AdminDashboardView />
+          <React.Suspense fallback={<div className="w-full h-full flex items-center justify-center"><BeautifulLoader size={64} /></div>}>
+            <AdminDashboardView />
+          </React.Suspense>
         </div>
 
         <Toast />
@@ -492,7 +551,7 @@ const AppContent: React.FC = () => {
           className="sticky top-0 z-50 flex items-center justify-between gap-4 bg-amber-100 border-b border-amber-300 px-4 py-2.5 text-sm text-amber-950 shrink-0"
         >
           <span>
-            <strong>Demo Quota Reached:</strong> This session&apos;s demo Google Maps key has reached its usage limit. If you plan to deploy or continue developing this app, ask the agent to switch to a Google Cloud project with billing enabled or configure your own Maps API key.
+            <strong>Maps Limit Reached:</strong> Google Maps temporarily reached a rate or billing limit. Other MYJPG features continue to work normally.
           </span>
           <button
             type="button"
@@ -522,7 +581,9 @@ const AppContent: React.FC = () => {
             transition={{ duration: 0.16, ease: 'easeOut' }}
             className="app-route w-full min-h-full flex flex-col"
           >
-            {renderView(activeMainView)}
+            <React.Suspense fallback={<div className="w-full flex-1 flex items-center justify-center py-20"><BeautifulLoader size={56} /></div>}>
+              {renderView(activeMainView)}
+            </React.Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -540,9 +601,9 @@ const AppContent: React.FC = () => {
 
       {/* Global Modals & Sheets */}
       {isOnline && (
-        <>
-          <LocationSelectorModal />
-          <FiltersBottomSheet />
+        <React.Suspense fallback={null}>
+          {isLocationSelectorOpen && <LocationSelectorModal />}
+          {isFilterOpen && <FiltersBottomSheet />}
           {!isSplashActive && <AppTour />}
           {!isSplashActive && showWelcomePopup && user && (
             <WelcomeNotificationPopup
@@ -551,7 +612,7 @@ const AppContent: React.FC = () => {
               isBengali={isBengali}
             />
           )}
-        </>
+        </React.Suspense>
       )}
 
       <Toast />
@@ -561,22 +622,24 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <ExpoProvider>
-      <ThemeProvider>
-        <LanguageProvider>
-          <AuthProvider>
-            <LocationProvider>
-              <SafetyProvider>
-                <NavigationProvider>
-                  <AppProvider>
-                    <ErrorBoundary><AppContent /></ErrorBoundary>
-                  </AppProvider>
-                </NavigationProvider>
-              </SafetyProvider>
-            </LocationProvider>
-          </AuthProvider>
-        </LanguageProvider>
-      </ThemeProvider>
-    </ExpoProvider>
+    <ErrorBoundary>
+      <ExpoProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <LocationProvider>
+                <SafetyProvider>
+                  <NavigationProvider>
+                    <AppProvider>
+                      <AppContent />
+                    </AppProvider>
+                  </NavigationProvider>
+                </SafetyProvider>
+              </LocationProvider>
+            </AuthProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      </ExpoProvider>
+    </ErrorBoundary>
   );
 }

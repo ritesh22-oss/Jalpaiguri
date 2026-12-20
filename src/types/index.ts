@@ -70,6 +70,8 @@ export type ViewType =
   | 'location-verification'
   | 'location-permission-required'
   | 'faq'
+  | 'city-pulse'
+  | 'city-pulse-detail'
 
   | 'dining'
   | 'dining-marketplace'

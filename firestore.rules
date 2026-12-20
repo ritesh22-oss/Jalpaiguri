@@ -384,5 +384,26 @@ service cloud.firestore {
       allow read: if true;
       allow create, update, delete: if productionWritesAllowed() && (isSignedIn() || isAdmin());
     }
+
+    // MYJPG City Pulse: verified news, upcoming events, and sync status are server-written only.
+    match /city_news/{newsId} {
+      allow read: if true;
+      allow write: if false;
+
+      match /details/{detailId} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+
+    match /city_events/{eventId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /news_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

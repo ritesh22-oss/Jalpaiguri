@@ -95,18 +95,60 @@ if (typeof window !== 'undefined') {
   };
   const origConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
-    if (args.some((a) => typeof a === 'string' && (a.includes('OverQuotaMapError') || a.includes('QuotaExceededError') || a.includes('RefererNotAllowedMapError') || a.includes('InvalidKeyMapError') || a.includes('BillingNotEnabledMapError')))) {
+    if (args.some((a) => typeof a === 'string' && (a.includes('OverQuotaMapError') || a.includes('RefererNotAllowedMapError') || a.includes('InvalidKeyMapError') || a.includes('BillingNotEnabledMapError')))) {
       window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
     }
     origConsoleError(...args);
   };
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const rootEl = document.getElementById('root');
+const showStartupRecovery = (title: string, message: string) => {
+  if (!rootEl) return;
+  const safeMsg = message.replace(/[<>&]/g, '');
+  rootEl.innerHTML =
+    '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:sans-serif;background:#FAF8F5;color:#0F172A;text-align:center;">' +
+    '<div style="max-width:360px;">' +
+    `<h1 style="font-size:18px;font-weight:800;margin:0 0 8px;">${title}</h1>` +
+    `<p style="font-size:14px;color:#475569;margin:0 0 16px;">${safeMsg}</p>` +
+    '<button onclick="location.reload()" style="background:#007AFF;color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;">Retry</button>' +
+    '</div></div>';
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    if (rootEl && rootEl.childElementCount === 0) {
+      showStartupRecovery(
+        'MYJPG could not finish loading',
+        event.message || 'A startup error occurred. Please tap Retry.'
+      );
+    }
+  });
+  window.addEventListener('vite:preloadError', () => {
+    if (rootEl && rootEl.childElementCount === 0) {
+      showStartupRecovery(
+        'Temporarily busy',
+        'A screen file could not load right now. Please tap Retry in a moment.'
+      );
+    }
+  });
+}
+
+if (rootEl) {
+  try {
+    createRoot(rootEl).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  } catch (err) {
+    console.error('[MYJPG] Fatal startup error:', err);
+    showStartupRecovery(
+      'MYJPG is reloading',
+      'The app hit a startup interruption. Tap retry to load again.'
+    );
+  }
+}
 
 // The Android launch screen is released only after React has painted. This prevents the
 // WebView's white document frame from ever being shown as the application startup screen.
@@ -115,10 +157,13 @@ requestAnimationFrame(() => {
 });
 
 // Register service worker for Progressive Web App (PWA) support
-// APK assets are already offline-capable. Do not install a PWA service worker in WebView: it
-// can retain a stale app shell across APK upgrades and mask the newly bundled UI.
+// APK assets are already offline-capable. Also disable SW on AI Studio Cloud Run preview hosts
+// so stale caches cannot pin mismatched chunks or trigger 10 parallel pre-cache requests that
+// amplify preview-proxy 429 rate limits.
 if ('serviceWorker' in navigator) {
-  if ((window as any).AndroidGoogleAuth) {
+  const isPreviewHost = /^ais-(dev|pre)-.*\.run\.app$/i.test(window.location.hostname || '');
+  const isNativeWebView = Boolean((window as any).AndroidGoogleAuth);
+  if (isNativeWebView || !import.meta.env.PROD || isPreviewHost) {
     try {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const reg of registrations) {
@@ -126,7 +171,7 @@ if ('serviceWorker' in navigator) {
         }
       }).catch(() => {});
     } catch (_) {}
-    if ('caches' in window) {
+    if ('caches' in window && (isNativeWebView || isPreviewHost)) {
       try {
         caches.keys().then((keys) => {
           for (const key of keys) {
@@ -137,13 +182,6 @@ if ('serviceWorker' in navigator) {
     }
   } else {
     window.addEventListener('load', () => {
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-
       navigator.serviceWorker.register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
         .then((reg) => {
           console.log('[Service Worker] Registered successfully with scope:', reg.scope);

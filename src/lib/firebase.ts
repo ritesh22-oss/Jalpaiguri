@@ -3,7 +3,7 @@ import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore, doc, getDoc } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, doc, getDoc, type Firestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -20,7 +20,15 @@ const config = {
   storageBucket: cleanEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) || firebaseConfig.storageBucket,
 };
 const app = initializeApp(config);
-export const db = getFirestore(app, cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) || firebaseConfig.firestoreDatabaseId);
+const databaseId = cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) || firebaseConfig.firestoreDatabaseId;
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, databaseId);
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+export const db = createFirestoreInstance();
 /** Shared Firebase Storage instance for administrator-managed place media. */
 export const storage = getStorage(app);
 export const auth = getAuth(app);
@@ -51,6 +59,11 @@ export async function validateFirestoreConnection(): Promise<boolean> {
     // If it's a permission-denied error, we successfully connected to Firestore
     // but the rules (correctly) blocked us. This means the connection is working.
     if (err?.code === 'permission-denied' || (err?.message && err.message.includes('Missing or insufficient permissions'))) {
+      return true;
+    }
+    // If offline or unavailable, treat as gracefully operating in offline mode
+    if (err?.code === 'unavailable' || (err?.message && err.message.includes('offline'))) {
+      console.warn('Firestore operating in offline mode:', err.message);
       return true;
     }
     console.error('Firestore connection validation failed:', err);

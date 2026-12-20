@@ -79,10 +79,8 @@ export const MyJpgMapsProvider: React.FC<{
   useEffect(() => {
     const handleAuthFailure = () => setHasAuthFailed(true);
     window.addEventListener('google-maps-auth-failure', handleAuthFailure);
-    window.addEventListener('gmp-quota-exceeded', handleAuthFailure);
     return () => {
       window.removeEventListener('google-maps-auth-failure', handleAuthFailure);
-      window.removeEventListener('gmp-quota-exceeded', handleAuthFailure);
     };
   }, []);
 

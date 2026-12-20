@@ -787,11 +787,19 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [safetySettings.shakeToSosEnabled, shakePermissionGranted, handleDeviceMotion]);
 
+  const nearbyAlertsBackoffUntilRef = useRef(0);
+
   const fetchNearbySafetyAlerts = useCallback(async () => {
     if (!safetySettings.nearbyAlertsEnabled) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (Date.now() < nearbyAlertsBackoffUntilRef.current) return;
 
     try {
       const res = await fetch(apiUrl('/api/emergency/nearby-alerts'));
+      if (res.status === 429) {
+        nearbyAlertsBackoffUntilRef.current = Date.now() + 120_000;
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         if (data?.alerts) {
@@ -806,7 +814,7 @@ export const SafetyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (safetySettings.nearbyAlertsEnabled) {
       void fetchNearbySafetyAlerts();
-      const timer = window.setInterval(() => void fetchNearbySafetyAlerts(), 15000);
+      const timer = window.setInterval(() => void fetchNearbySafetyAlerts(), 60_000);
       return () => window.clearInterval(timer);
     }
   }, [safetySettings.nearbyAlertsEnabled, fetchNearbySafetyAlerts]);
