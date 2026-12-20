@@ -215,8 +215,6 @@ const AppContent: React.FC = () => {
       return;
     }
 
-    if (isSimulating && isPublicAuthView) return;
-
     // Approved developers can inspect existing authentication screens without signing out.
     if (canUseDevSimulation && params.developerInspect === true && isPublicAuthView) return;
 
@@ -232,6 +230,8 @@ const AppContent: React.FC = () => {
       }
       return;
     }
+
+    if (isSimulating && isPublicAuthView) return;
 
     // C. Authenticated Citizens with Incomplete Profile
     if (!isProfileComplete) {

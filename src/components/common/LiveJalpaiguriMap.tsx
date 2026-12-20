@@ -310,7 +310,16 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const safeLat = activeLocation?.lat ?? 0;
   const safeLng = activeLocation?.lng ?? 0;
   const safeName = activeLocation?.name || 'Your location';
-  const safeLocality = activeLocation?.locality || activeLocation?.city || 'Current GPS';
+  const safeLocalityParts = [activeLocation?.road, activeLocation?.locality, activeLocation?.city]
+    .map((p) => (p || '').trim())
+    .filter((p, idx, arr) => Boolean(p) && arr.findIndex((q) => q.toLowerCase() === p.toLowerCase()) === idx);
+  const safeLocality = safeLocalityParts.length > 0 ? safeLocalityParts.slice(0, 2).join(', ') : 'Current location';
+  const [sheetState, setSheetState] = useState<'collapsed' | 'half' | 'expanded'>('half');
+  const cycleSheet = useCallback(() => {
+    setSheetState((prev) => (prev === 'collapsed' ? 'half' : prev === 'half' ? 'expanded' : 'half'));
+  }, []);
+  const sheetMaxHeight =
+    sheetState === 'collapsed' ? 'max-h-[104px]' : sheetState === 'expanded' ? 'max-h-[72dvh]' : 'max-h-[46dvh]';
 
   const [activeView, setActiveView] = useState<'user' | 'jalpaiguri' | 'both'>('user');
   const [mapViewMode, setMapViewMode] = useState<MapViewMode>('standard');
@@ -1173,8 +1182,8 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-white flex flex-col w-full h-full'
-          : `bg-white border border-[#E8E4DA] rounded-3xl overflow-hidden shadow-xs flex flex-col ${className}`
+          ? 'fixed inset-0 z-50 bg-white dark:bg-[#0F172A] flex flex-col w-full h-[100dvh] pb-[env(safe-area-inset-bottom)] overflow-hidden'
+          : `bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl overflow-hidden shadow-xs flex flex-col ${className}`
       }
     >
       {/* Header Bar */}
@@ -1442,7 +1451,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 
       {/* Map Container Viewport */}
       <div
-        className={`relative w-full overflow-hidden bg-slate-100 ${isFullscreen ? 'flex-1' : ''}`}
+        className={`relative w-full min-h-0 overflow-hidden bg-slate-100 ${isFullscreen ? 'flex-1' : ''}`}
         style={mapContainerStyle}
       >
         {isKeyLoading ? (
@@ -1467,7 +1476,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               defaultCenter={{ lat: safeLat, lng: safeLng }}
               defaultZoom={17}
               mapTypeId={mapViewMode === 'standard' ? 'roadmap' : 'hybrid'}
-              gestureHandling="greedy"
+              gestureHandling={isFullscreen ? 'greedy' : 'cooperative'}
               disableDefaultUI={true}
               clickableIcons={true}
               internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
@@ -1488,14 +1497,27 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               )}
 
               <GpsAccuracyOverlay lat={safeLat} lng={safeLng} accuracy={isSimulating ? undefined : activeLocation?.accuracy} />
-              {/* Live User GPS Marker */}
+              {/* Live User GPS Marker (blue circular dot with white border) */}
               <AdvancedMarker
                 position={{ lat: safeLat, lng: safeLng }}
-                title={safeName}
+                title={`Current location: ${safeLocality}`}
                 onClick={() => setOpenInfoTarget('user')}
               >
-                <Pin background="#007AFF" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                <div className="relative flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-full bg-[#007AFF] border-[3px] border-white shadow-md block" />
+                </div>
               </AdvancedMarker>
+
+              {/* Manual Starting Point Marker (distinct green 'A' pin) */}
+              {originPoint && (
+                <AdvancedMarker
+                  position={{ lat: originPoint.lat, lng: originPoint.lng }}
+                  title={`Starting point: ${originPoint.name}`}
+                  onClick={() => setOpenInfoTarget('user')}
+                >
+                  <Pin background="#16A34A" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="A" scale={1.1} />
+                </AdvancedMarker>
+              )}
 
               {/* Jalpaiguri Civic Hub Marker */}
               <AdvancedMarker
@@ -1506,14 +1528,14 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                 <Pin background="#1E3A8A" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
               </AdvancedMarker>
 
-              {/* Destination Marker */}
+              {/* Destination Marker (distinct red 'B' pin) */}
               {destination && (
                 <AdvancedMarker
                   position={{ lat: destination.lat, lng: destination.lng }}
-                  title={destination.name}
+                  title={`Destination: ${destination.name}`}
                   onClick={() => setOpenInfoTarget('dest')}
                 >
-                  <Pin background="#2563EB" borderColor="#FFFFFF" glyphColor="#FFFFFF" scale={1.15} />
+                  <Pin background="#DC2626" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="B" scale={1.15} />
                 </AdvancedMarker>
               )}
 
@@ -1717,7 +1739,18 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 
       {/* Inspected Location Card (Places, Roads, Localities & Nearby POIs) */}
       {inspectedPoint && (
-        <div className="p-3.5 bg-white border-t border-[#E8E4DA] space-y-2.5 shrink-0 max-h-[42vh] overflow-y-auto">
+        <div
+          className={`bg-white dark:bg-[#0F172A] border-t border-[#E8E4DA] dark:border-white/10 shrink-0 ${isFullscreen ? sheetMaxHeight : 'max-h-[42vh]'} overflow-y-auto overscroll-contain transition-all duration-200 rounded-t-3xl shadow-[0_-8px_24px_rgba(15,23,42,0.08)]`}
+        >
+          <button
+            type="button"
+            onClick={cycleSheet}
+            aria-label="Resize place details panel"
+            className="w-full py-2 flex items-center justify-center sticky top-0 bg-white/95 dark:bg-[#0F172A]/95 z-10 cursor-pointer"
+          >
+            <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600" />
+          </button>
+          <div className="px-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1945,12 +1978,24 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 
       {/* Active Route, Alternatives, Journey Preview, Steps & Places Along Route Panel */}
       {destination && (
-        <div className="p-3 bg-white border-t border-[#E8E4DA] space-y-2.5 shrink-0 max-h-[46vh] overflow-y-auto">
+        <div
+          className={`bg-white dark:bg-[#0F172A] border-t border-[#E8E4DA] dark:border-white/10 shrink-0 ${isFullscreen ? sheetMaxHeight : 'max-h-[48vh]'} overflow-y-auto overscroll-contain transition-all duration-200 rounded-t-3xl shadow-[0_-8px_24px_rgba(15,23,42,0.08)]`}
+        >
+          <button
+            type="button"
+            onClick={cycleSheet}
+            aria-label="Resize route details panel"
+            className="w-full py-2 flex items-center justify-center sticky top-0 bg-white/95 dark:bg-[#0F172A]/95 z-10 cursor-pointer"
+          >
+            <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600" />
+          </button>
+          <div className="px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#007AFF] flex items-center gap-1">
@@ -2204,6 +2249,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               </div>
             )
           )}
+          </div>
         </div>
       )}
 

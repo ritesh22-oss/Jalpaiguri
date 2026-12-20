@@ -46,7 +46,8 @@ import { NearbyCategoryType } from '../../types';
 
 export const HomeView: React.FC = () => {
   const { navigate } = useNav();
-  const { user, firebaseUser } = useAuth();
+  const { user, firebaseUser, isAuthenticated, isLoading: authLoading } = useAuth();
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const { workers, doctors, localAlerts, civicReports, isRealtimeConnected, refreshData } = useApp();
   const { location, status, setIsLocationSelectorOpen, returnToRealGps } = useLocation();
   const { isBengali, t, tLocality, tCategory } = useLanguage();
@@ -92,7 +93,10 @@ export const HomeView: React.FC = () => {
     return 'Good evening';
   }, [isBengali]);
 
-  const userName = user?.name ? user.name.split(' ')[0] : (isBengali ? 'নাগরিক' : 'Citizen');
+  const resolvedDisplayName = (user?.name || firebaseUser?.displayName || '').trim();
+  const userName = resolvedDisplayName ? resolvedDisplayName.split(' ')[0] : (isBengali ? 'নাগরিক' : 'Citizen');
+  const avatarUrl = !avatarLoadError ? (user?.avatarUrl || firebaseUser?.photoURL || '') : '';
+  const hasSession = Boolean(isAuthenticated || firebaseUser || user);
 
   // Calculate dynamic nearby items for horizontal scroll
   const nearbyFeatured = useMemo(() => {
@@ -158,22 +162,28 @@ export const HomeView: React.FC = () => {
           <div className="flex shrink-0 items-center gap-2">
             <DeveloperModePanel />
             <NotificationBell userId={user?.id} />
-            {user ? (
+            {authLoading ? (
+              <div
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse"
+                aria-label="Loading profile"
+              />
+            ) : hasSession ? (
               <button
                 id="home-profile-btn"
                 onClick={() => navigate('profile')}
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#007AFF] dark:bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs cursor-pointer hover:ring-4 hover:ring-blue-300/50 hover:scale-105 active:scale-95 overflow-hidden transition-all duration-300 ease-out"
                 title="View Profile"
               >
-                {firebaseUser?.photoURL ? (
+                {avatarUrl ? (
                   <img
-                    src={firebaseUser.photoURL}
-                    alt={user.name || 'User'}
+                    src={avatarUrl}
+                    alt={resolvedDisplayName || 'User'}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
+                    onError={() => setAvatarLoadError(true)}
                   />
                 ) : (
-                  <span>{user.name ? user.name.charAt(0) : 'J'}</span>
+                  <span>{(resolvedDisplayName ? resolvedDisplayName.charAt(0) : 'C').toUpperCase()}</span>
                 )}
               </button>
             ) : (

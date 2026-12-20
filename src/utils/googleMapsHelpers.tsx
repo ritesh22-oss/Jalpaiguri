@@ -228,6 +228,7 @@ export const RoutePolylineOverlay: React.FC<{
   const map = useMap();
   const mapsLib = useMapsLibrary('maps');
   const polylineRef = useRef<google.maps.Polyline | null>(null);
+  const outlineRef = useRef<google.maps.Polyline | null>(null);
 
   useEffect(() => {
     if (!map || !mapsLib) return;
@@ -236,16 +237,34 @@ export const RoutePolylineOverlay: React.FC<{
       polylineRef.current.setMap(null);
       polylineRef.current = null;
     }
+    if (outlineRef.current) {
+      outlineRef.current.setMap(null);
+      outlineRef.current = null;
+    }
 
     if (!path || path.length < 2) return;
+
+    const outline = dashed
+      ? null
+      : new mapsLib.Polyline({
+          path,
+          map,
+          strokeColor: '#1E3A8A',
+          strokeOpacity: 0.45,
+          strokeWeight: strokeWeight + 3,
+          geodesic: true,
+          zIndex: 1
+        });
+    outlineRef.current = outline;
 
     const options: google.maps.PolylineOptions = {
       path,
       map,
       strokeColor,
-      strokeOpacity: dashed ? 0 : 0.92,
+      strokeOpacity: dashed ? 0 : 0.96,
       strokeWeight,
       geodesic: true,
+      zIndex: 2,
       ...(dashed
         ? {
             icons: [
@@ -265,12 +284,14 @@ export const RoutePolylineOverlay: React.FC<{
     if (fitBounds && typeof google !== 'undefined' && google.maps?.LatLngBounds) {
       const bounds = new google.maps.LatLngBounds();
       path.forEach((pt) => bounds.extend(pt));
-      map.fitBounds(bounds, { top: 64, right: 48, bottom: 96, left: 48 });
+      map.fitBounds(bounds, { top: 72, right: 48, bottom: 160, left: 48 });
     }
 
     return () => {
       poly.setMap(null);
+      outline?.setMap(null);
       polylineRef.current = null;
+      outlineRef.current = null;
     };
   }, [map, mapsLib, path, strokeColor, strokeWeight, dashed, fitBounds]);
 

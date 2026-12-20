@@ -654,15 +654,29 @@ fun JalpaiguriMapScreen(
                 inspectTappedCoordinates(clickedLatLng)
             }
         ) {
-            userGpsLocation?.let { Marker(state = MarkerState(position = it), title = "My location") }
+            userGpsLocation?.let {
+                Marker(
+                    state = remember(it) { MarkerState(position = it) },
+                    title = "My location",
+                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                )
+            }
 
             val activeRoute = routeResult
             if (activeRoute != null && activeRoute.polylinePoints.size >= 2) {
                 Polyline(
                     points = activeRoute.polylinePoints,
+                    color = Color(0xFF1E3A8A),
+                    width = 20f,
+                    geodesic = true,
+                    zIndex = 1f
+                )
+                Polyline(
+                    points = activeRoute.polylinePoints,
                     color = BrandBlue,
-                    width = 14f,
-                    geodesic = true
+                    width = 13f,
+                    geodesic = true,
+                    zIndex = 2f
                 )
             }
 
@@ -674,7 +688,7 @@ fun JalpaiguriMapScreen(
                         state = mState,
                         title = alongPlace.name,
                         snippet = "${alongPlace.category} (Along route)",
-                        icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE),
+                        icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_CYAN),
                         onClick = {
                             inspectPlaceById(alongPlace.id, alongPlace.name, fallbackLatLng = alongPlace.latLng)
                             false
@@ -690,6 +704,9 @@ fun JalpaiguriMapScreen(
                         state = markerState,
                         title = place.name,
                         snippet = place.category,
+                        icon = BitmapDescriptorFactory.defaultMarker(
+                            if (selectedPlace?.id == place.id) BitmapDescriptorFactory.HUE_RED else BitmapDescriptorFactory.HUE_ORANGE
+                        ),
                         onClick = {
                             selectedPlace = place
                             routeResult = null
@@ -707,7 +724,8 @@ fun JalpaiguriMapScreen(
                         Marker(
                             state = destState,
                             title = dest.name,
-                            snippet = dest.address
+                            snippet = dest.address,
+                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
                         )
                     }
                 }

@@ -111,6 +111,15 @@ const toPublicProfile = (profile: UserProfile): Omit<UserProfile, 'email' | 'rol
   return Object.fromEntries(Object.entries(publicProfile).filter(([, value]) => value !== undefined)) as typeof publicProfile;
 };
 
+const getFirebaseUserEmail = (fbUser: FirebaseUser | null | undefined): string => {
+  if (!fbUser) return '';
+  return (
+    fbUser.email ||
+    fbUser.providerData?.find((p) => Boolean(p?.email))?.email ||
+    ''
+  ).trim();
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -175,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.log(`[AUTH] user UID: ${fbUser.uid}`);
         console.log(`[AUTH] profile loading: ${fbUser.uid}`);
         try {
-          const isOfficialAdmin = isAuthorizedAdminEmail(fbUser.email);
+          const isOfficialAdmin = isAuthorizedAdminEmail(getFirebaseUserEmail(fbUser));
           const userDocRef = doc(db, 'users', fbUser.uid);
           const userSnap = await getDoc(userDocRef);
 
@@ -183,16 +192,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           if (userSnap.exists()) {
             const data = userSnap.data() as UserProfile;
-            const isComp = Boolean(data.name && data.location);
-            console.log(`[AUTH] profile loaded: name="${data.name}", complete=${isComp}`);
+            const isComp = Boolean((data.name || fbUser.displayName) && (data.location || isOfficialAdmin));
+            console.log(`[AUTH] profile loaded: uid=${fbUser.uid}, complete=${isComp}, admin=${isOfficialAdmin}`);
 
-            const role = isOfficialAdmin ? 'admin' : (data.role === 'admin' ? 'citizen' : (data.role || 'citizen'));
-            if (isOfficialAdmin && data.role !== 'admin') {
-              updateDoc(userDocRef, { role: 'admin' }).catch(() => {});
-            }
+            const role = isOfficialAdmin ? 'admin' : 'citizen';
 
             let tourCompleted = data.tourCompleted;
-            if (data.name && data.location) {
+            if (isComp) {
               tourCompleted = true;
               try {
                 localStorage.setItem('jpg_has_seen_tour', 'true');
@@ -206,11 +212,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               id: fbUser.uid,
               name: data.name || fbUser.displayName || '',
               phone: fbUser.phoneNumber || data.phone || '',
-              email: data.email || fbUser.email || '',
+              email: fbUser.email || data.email || '',
+              avatarUrl: data.avatarUrl || fbUser.photoURL || undefined,
               age: data.age,
               gender: data.gender,
               bloodGroup: data.bloodGroup || 'O+',
-              location: data.location || 'Kadamtala, Jalpaiguri',
+              location: data.location || (isOfficialAdmin ? 'Jalpaiguri' : 'Kadamtala, Jalpaiguri'),
               role,
               language: data.language || 'English',
               isBloodDonor: data.isBloodDonor ?? true,
@@ -397,13 +404,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         const userDocRef = doc(db, 'users', fbUser.uid);
-        const userSnap = await getDoc(userDocRef);
         const assignedRole: 'admin' | 'citizen' = isOfficialAdmin ? 'admin' : 'citizen';
 
-        if (userSnap.exists()) {
+        let userSnap: any = null;
+        try {
+          userSnap = await getDoc(userDocRef);
+        } catch (profileReadErr: any) {
+          console.warn(`[PROFILE ERROR] Google profile read fallback for uid=${fbUser.uid}:`, profileReadErr?.code || profileReadErr?.message);
+        }
+
+        if (userSnap && userSnap.exists()) {
           const profileData = userSnap.data() as UserProfile;
-          const isExistingUser = Boolean(profileData.name && profileData.location);
-          console.log(`[AUTH] profile loaded: Google user ${fbUser.uid}, complete=${isExistingUser}`);
+          const isExistingUser = Boolean((profileData.name || fbUser.displayName) && (profileData.location || isOfficialAdmin));
+          console.log(`[AUTH] profile loaded: Google user ${fbUser.uid}, complete=${isExistingUser}, admin=${isOfficialAdmin}`);
           if (isExistingUser) {
             try {
               localStorage.setItem('jpg_has_seen_tour', 'true');
@@ -415,6 +428,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           const updatedProfile: UserProfile = {
             ...profileData,
+            id: fbUser.uid,
+            name: profileData.name || fbUser.displayName || '',
+            avatarUrl: profileData.avatarUrl || fbUser.photoURL || undefined,
+            location: profileData.location || (isOfficialAdmin ? 'Jalpaiguri' : ''),
             role: assignedRole,
             email: fbUser.email || profileData.email || '',
             tourCompleted: isExistingUser ? true : profileData.tourCompleted
@@ -425,17 +442,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return {
             success: true,
             isAdmin: isOfficialAdmin,
-            isNewUser: !profileData.name || !profileData.location
+            isNewUser: !isExistingUser
           };
         } else {
-          console.log(`[AUTH] profile created for new Google user ${fbUser.uid}`);
+          console.log(`[AUTH] profile initialized for Google user ${fbUser.uid} (admin=${isOfficialAdmin})`);
           const newProfile: UserProfile = {
             id: fbUser.uid,
-            name: fbUser.displayName || '',
+            name: fbUser.displayName || (isOfficialAdmin ? 'Admin' : ''),
             email: fbUser.email || '',
             phone: fbUser.phoneNumber || '',
+            avatarUrl: fbUser.photoURL || undefined,
             bloodGroup: 'O+',
-            location: '',
+            location: isOfficialAdmin ? 'Jalpaiguri' : '',
             role: assignedRole,
             language: 'English',
             isBloodDonor: true,
@@ -443,19 +461,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             createdAt: new Date().toISOString()
           };
 
-          try {
-            await setDoc(userDocRef, toPublicProfile(newProfile));
-          } catch (e) {
-            console.warn('[PROFILE ERROR] Initial profile doc creation note:', e);
+          if (userSnap !== null) {
+            try {
+              await setDoc(userDocRef, toPublicProfile(newProfile));
+            } catch (e) {
+              console.warn('[PROFILE ERROR] Initial profile doc creation note:', e);
+            }
           }
 
           setUser(newProfile);
-          setIsProfileComplete(false);
+          setIsProfileComplete(isOfficialAdmin);
           setIsLoading(false);
           return {
             success: true,
             isAdmin: isOfficialAdmin,
-            isNewUser: true
+            isNewUser: !isOfficialAdmin
           };
         }
       }
