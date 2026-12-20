@@ -1,4 +1,4 @@
-import { ConfirmationResult, RecaptchaVerifier, signInWithPhoneNumber, signInWithCustomToken, signOut, UserCredential } from 'firebase/auth';
+import { ConfirmationResult, RecaptchaVerifier, signInWithPhoneNumber, signInWithCustomToken, UserCredential } from 'firebase/auth';
 import { auth } from './firebase';
 
 export const RESEND_MS = 60_000;
@@ -72,7 +72,8 @@ export async function authRequest(path: string, body?: unknown) {
     throw error;
   } finally { clearTimeout(timer); }
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && auth.currentUser) await signOut(auth);
+  // Phone service authorization failures must not revoke a valid Google/Firebase
+  // identity. Explicit logout remains owned by AuthContext.
   if (!response.ok) throw new Error(data.error || 'Authentication service unavailable.');
   return data;
 }

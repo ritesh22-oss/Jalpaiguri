@@ -2,7 +2,7 @@ import { apiUrl } from './apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -85,6 +85,8 @@ export async function authenticatedFetch(endpoint: string, options: RequestInit 
   headers.set('Authorization', `Bearer ${token}`);
   if (isDeveloperTestMode()) headers.set('X-MYJPG-Test-Mode', 'true');
   const response = await fetch(apiUrl(endpoint), { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
-  if (response.status === 401) await signOut(auth);
+  // An API endpoint's 401 can mean an endpoint-specific authorization failure or
+  // a rejected request. It is not proof that the Firebase identity is invalid.
+  // Only the explicit logout action may end the Firebase session.
   return response;
 }

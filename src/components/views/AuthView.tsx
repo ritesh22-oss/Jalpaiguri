@@ -44,18 +44,9 @@ export const AuthView: React.FC = () => {
       setLoading(false);
 
       if (res.success) {
-        if (res.isAdmin) {
-          localStorage.setItem('jpg_admin_login_detected', 'true');
-          setSuccessMsg(isBengali ? 'অ্যাডমিন ড্যাশবোর্ডে স্বাগতম!' : 'Welcome to Municipal Admin Console!');
-          setTimeout(() => {
-            replaceView('admin-dashboard');
-          }, 300);
-          return;
-        }
-
         setSuccessMsg(res.isNewUser ? (isBengali ? 'MYJPG-এ স্বাগতম!' : 'Welcome to MYJPG!') : (isBengali ? 'আবার স্বাগতম!' : 'Welcome back!'));
         setTimeout(() => {
-          if (res.isNewUser) {
+          if (res.isNewUser && !res.isAdmin) {
             replaceView('profile-setup');
           } else {
             replaceView('home');

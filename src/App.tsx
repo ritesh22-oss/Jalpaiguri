@@ -198,6 +198,14 @@ const AppContent: React.FC = () => {
 
     const publicAuthViews = ['onboarding', 'auth', 'phone-auth', 'otp'];
     const isPublicAuthView = publicAuthViews.includes(currentView);
+    console.info(`[AUTH ${new Date().toISOString()}] route guard`, {
+      currentView,
+      uid: firebaseUser?.uid || null,
+      authenticated: isAuthenticated,
+      profileComplete: isProfileComplete,
+      locationStatus: serviceAreaStatus,
+      developerTestMode: isSimulating,
+    });
 
     if (['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView)) return;
     if (serviceAreaStatus !== 'inside') return;
@@ -218,19 +226,6 @@ const AppContent: React.FC = () => {
     // Approved developers can inspect existing authentication screens without signing out.
     if (canUseDevSimulation && params.developerInspect === true && isPublicAuthView) return;
 
-    // Check if authenticated user is the designated municipal administrator
-    const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
-
-    // D. Designated Municipal Administrator: Always route directly to Admin Dashboard from auth screens,
-    // and exempt from citizen profile setup & service area geofence.
-    if (isOfficialAdmin) {
-      if (isPublicAuthView) {
-        console.log(`[AUTH] routing decision: ${currentView} (municipal admin) -> admin-dashboard`);
-        replaceView('admin-dashboard');
-      }
-      return;
-    }
-
     if (isSimulating && isPublicAuthView) return;
 
     // C. Authenticated Citizens with Incomplete Profile
@@ -244,7 +239,7 @@ const AppContent: React.FC = () => {
 
     if (isPublicAuthView) replaceView('home');
 
-  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
+  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, serviceAreaStatus, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
 
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
   const isSplashActive = currentView === 'splash';

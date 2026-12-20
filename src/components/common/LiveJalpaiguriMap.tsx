@@ -938,8 +938,11 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
           return;
         }
         setSearchResults(list);
-        const first = list[0];
-        if (first.location) {
+        // A text query may match several nearby places. Keep the choices visible
+        // so the user can choose the correct destination instead of routing to
+        // an arbitrary first result. A single result can be selected directly.
+        const first = list.length === 1 ? list[0] : null;
+        if (first?.location) {
           await selectDestination({
             placeId: first.id,
             name: first.displayName?.text || q,

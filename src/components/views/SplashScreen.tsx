@@ -22,7 +22,6 @@ export function resolvePostSplashView({
   if (serviceAreaStatus === 'pending') return 'location-verification';
   if (serviceAreaStatus !== 'inside') return 'outside-area';
   if (!isAuthenticated) return 'onboarding';
-  if (isOfficialAdmin) return 'admin-dashboard';
   if (!isProfileComplete) return 'profile-setup';
   return 'home';
 }

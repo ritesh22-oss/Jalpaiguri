@@ -1,6 +1,6 @@
 import { sendPhoneCode, verifyPhoneCode, phoneAuthError, cancelPhoneAuth } from '../lib/phoneAuth';
 import { authenticateWithTruecaller, TruecallerAuthResult, TruecallerPhase } from '../lib/truecallerAuth';
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { UserProfile, BloodGroup, isAuthorizedAdminEmail } from '../types';
 import { auth, db, googleProvider, isFirebaseConfigured, validateFirestoreConnection } from '../lib/firebase';
 import {
@@ -130,6 +130,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isProfileComplete, setIsProfileComplete] = useState(false);
 
   const [pendingPhone, setPendingPhone] = useState<string>('');
+  const authEventGeneration = useRef(0);
+  const authLog = (event: string, details: Record<string, unknown> = {}) => {
+    console.info(`[AUTH ${new Date().toISOString()}] ${event}`, details);
+  };
 
   // Helper to detect mobile browser or WebView / APK environment
   const isMobileOrWebView = (): boolean => {
@@ -172,28 +176,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     validateFirestoreConnection();
 
-    console.log('[AUTH] Firebase initialization started');
-    console.log(`[AUTH] ORIGIN: ${window.location.origin}`);
+    authLog('Firebase initialization started', { origin: window.location.origin, nativeAndroidBridge: Boolean((window as any).AndroidGoogleAuth) });
 
     let isMounted = true;
     let unsubscribe = () => {};
 
     if (isFirebaseConfigured && auth) {
       // Synchronize/Fetch Firestore Profile for Firebase User
-      const syncUserProfile = async (fbUser: FirebaseUser) => {
-        console.log(`[AUTH] user UID: ${fbUser.uid}`);
-        console.log(`[AUTH] profile loading: ${fbUser.uid}`);
+      const syncUserProfile = async (fbUser: FirebaseUser, canApply: () => boolean = () => true) => {
+        authLog('profile loading', { uid: fbUser.uid });
         try {
           const isOfficialAdmin = isAuthorizedAdminEmail(getFirebaseUserEmail(fbUser));
           const userDocRef = doc(db, 'users', fbUser.uid);
           const userSnap = await getDoc(userDocRef);
 
-          if (!isMounted) return;
+          if (!isMounted || !canApply()) return;
 
           if (userSnap.exists()) {
             const data = userSnap.data() as UserProfile;
             const isComp = Boolean((data.name || fbUser.displayName) && (data.location || isOfficialAdmin));
-            console.log(`[AUTH] profile loaded: uid=${fbUser.uid}, complete=${isComp}, admin=${isOfficialAdmin}`);
+            authLog('profile loaded', { uid: fbUser.uid, complete: isComp, adminResolved: isOfficialAdmin, adminSource: isOfficialAdmin ? 'configured-email-policy' : 'none' });
 
             const role = isOfficialAdmin ? 'admin' : 'citizen';
 
@@ -231,7 +233,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(restoredUser);
             setIsProfileComplete(isComp);
           } else {
-            console.log(`[AUTH] profile missing for UID=${fbUser.uid}, initializing new profile`);
+            authLog('profile missing', { uid: fbUser.uid, adminResolved: isOfficialAdmin });
             const partialProfile: UserProfile = {
               id: fbUser.uid,
               name: fbUser.displayName || '',
@@ -252,11 +254,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               console.warn('[PROFILE ERROR] Initial profile doc note:', e);
             }
 
+            if (!isMounted || !canApply()) return;
             setUser(partialProfile);
             setIsProfileComplete(false);
           }
         } catch (profileErr: any) {
-          console.error(`[PROFILE ERROR] code: ${profileErr?.code || 'unknown'}, message: ${profileErr?.message || profileErr}`);
+          if (!isMounted || !canApply()) return;
+          authLog('profile load failed; retaining Firebase session', { uid: fbUser.uid, code: profileErr?.code || 'unknown', message: profileErr?.message || String(profileErr) });
           // CRITICAL REQUIREMENT 6: Do NOT sign out if Firestore profile loading fails.
           // Fallback to partial profile using fbUser details so authentication remains active.
           const fallbackProfile: UserProfile = {
@@ -304,13 +308,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Attach onAuthStateChanged after persistence hydration
           unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
             if (!isMounted) return;
-            console.log(`[AUTH] auth state changed: ${fbUser ? `uid=${fbUser.uid}` : 'null'}`);
+            const eventGeneration = ++authEventGeneration.current;
+            authLog('Firebase auth state changed', { uid: fbUser?.uid || null, authenticated: Boolean(fbUser) });
             setFirebaseUser(fbUser);
 
             if (fbUser) {
-              await syncUserProfile(fbUser);
+              const isCurrentAuthEvent = () => eventGeneration === authEventGeneration.current && auth.currentUser?.uid === fbUser.uid;
+              await syncUserProfile(fbUser, isCurrentAuthEvent);
+              if (!isCurrentAuthEvent()) {
+                authLog('discarded stale profile result', { uid: fbUser.uid, currentUid: auth.currentUser?.uid || null });
+                return;
+              }
             } else {
-              console.log('[AUTH] auth state changed: signed out');
+              authLog('Firebase confirmed signed out');
               setUser(null);
               setIsProfileComplete(false);
             }
@@ -339,7 +349,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     options?: { asAdmin?: boolean }
   ): Promise<{ success: boolean; isNewUser?: boolean; isAdmin?: boolean; message?: string }> => {
     setIsLoading(true);
-    console.log('[AUTH] Google sign-in started');
+    authLog('Google sign-in started', { nativeAndroidBridge: Boolean((window as any).AndroidGoogleAuth) });
 
     try {
       if (!isFirebaseConfigured || !auth) {
@@ -390,7 +400,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const fbUser = result?.user;
 
       if (fbUser) {
-        console.log('[AUTH] Google sign-in completed.');
+        authLog('Google and Firebase sign-in succeeded', { uid: fbUser.uid, providerIds: fbUser.providerData.map((provider) => provider.providerId) });
         setFirebaseUser(fbUser);
         const isOfficialAdmin = isAuthorizedAdminEmail(fbUser.email);
 
@@ -410,7 +420,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           userSnap = await getDoc(userDocRef);
         } catch (profileReadErr: any) {
-          console.warn(`[PROFILE ERROR] Google profile read fallback for uid=${fbUser.uid}:`, profileReadErr?.code || profileReadErr?.message);
+          authLog('Google profile read failed; retaining identity', { uid: fbUser.uid, code: profileReadErr?.code || 'unknown', message: profileReadErr?.message || String(profileReadErr) });
         }
 
         if (userSnap && userSnap.exists()) {
@@ -885,6 +895,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 
   const logout = async () => {
+    authLog('explicit logout requested', { uid: auth.currentUser?.uid || null, source: 'AuthContext.logout' });
     cancelPhoneAuth();
     try {
       if (isFirebaseConfigured && auth) {
