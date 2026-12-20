@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myjpg-static-cache-v7';
+const CACHE_NAME = 'myjpg-static-cache-v8';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/logo.png',

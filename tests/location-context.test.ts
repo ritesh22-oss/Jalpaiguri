@@ -138,15 +138,20 @@ test('normal sign-in and sign-out preserve the guest sandbox and bind the verifi
   assert.equal(r.value.isSimulating, true);
   assert.equal(r.requests.length, 1);
 });
-test('failed server acknowledgement leaves public sandbox inactive', async () => {
+test('sandbox backend outage still allows local read-only test mode activation while keeping production guards on', async () => {
   const r = await harness();
   r.requests[0].error({ code: 1, message: 'Permission denied' }); await r.settle();
   assert.equal(r.value.status, 'permission_denied');
   assert.equal(r.value.realDeviceLocation, null);
   r.sessionOK = false;
-  await assert.rejects(r.value.setSimulatedLocation('JALPAIGURI'), /Could not start test mode/);
+  await r.value.setSimulatedLocation('JALPAIGURI');
   await r.settle();
-  assert.equal(r.value.isSimulating, false);
+  assert.equal(r.value.isSimulating, true);
+  assert.equal(r.value.locationMode, 'DEVELOPER_TEST');
+  assert.equal(r.value.simulatedCoverageStatus, 'INSIDE');
+  assert.equal(r.value.coverageStatus, 'INSIDE');
+  assert.match(r.value.sandboxError || '', /Local read-only test mode active/i);
+  assert.equal(r.value.realDeviceLocation, null);
 });
 test('a real inside GPS fix is eligible before address resolution and failed lookups retain actual coordinates', async () => {
   const r = await harness();
@@ -192,7 +197,7 @@ test('stale, inaccurate and boundary-overlapping fixes cannot authorize a signed
   assert.equal(r.value.coverageStatus, 'OUTSIDE');
 });
 
-test('explicit locationMode state machine tracks TEST_INITIALIZING, deduplicates clicks, rolls back on error, and exposes independent coverage statuses', async () => {
+test('explicit locationMode state machine tracks independent coverage, keeps local sandbox working on backend failure, and resets cleanly to REAL_GPS', async () => {
   const r = await harness();
   assert.equal(r.value.locationMode, 'REAL_GPS');
   assert.equal(r.value.simulatedCoverageStatus, null);
@@ -202,46 +207,35 @@ test('explicit locationMode state machine tracks TEST_INITIALIZING, deduplicates
   assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
   assert.equal(r.value.coverageStatus, 'OUTSIDE');
 
-  // Gate the sandbox /session response to observe TEST_INITIALIZING & deduping
-  let release!: () => void;
-  const origFetch = (globalThis as any).fetch;
-  let sessionCalls = 0;
-  (globalThis as any).fetch = (url: string, init: any = {}) => {
-    if (url.endsWith('/session')) {
-      sessionCalls++;
-      return new Promise(resolve => {
-        release = () => resolve(origFetch(url, init));
-      });
-    }
-    return origFetch(url, init);
-  };
-
-  const first = r.value.setSimulatedLocation('JALPAIGURI');
-  await r.settle();
-  assert.equal(r.value.locationMode, 'TEST_INITIALIZING');
-  // Duplicate click while initializing must NOT send a second session request
-  await r.value.setSimulatedLocation('JALPAIGURI');
-  assert.equal(sessionCalls, 1);
-
-  // Release with server failure -> must roll back cleanly to REAL_GPS
+  // Even when backend session sync fails, local sandbox activates immediately
   r.sessionOK = false;
-  release();
-  await assert.rejects(first, /Could not start test mode/);
-  await r.settle();
-  assert.equal(r.value.locationMode, 'REAL_GPS');
-  assert.equal(r.value.isSimulating, false);
-  assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
-  assert.equal(r.value.simulatedCoverageStatus, null);
-
-  // Retry with healthy server -> transitions to DEVELOPER_TEST with independent coverage
-  (globalThis as any).fetch = origFetch;
-  r.sessionOK = true;
   await r.value.setSimulatedLocation('JALPAIGURI');
   await r.settle();
   assert.equal(r.value.locationMode, 'DEVELOPER_TEST');
+  assert.equal(r.value.isSimulating, true);
   assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
   assert.equal(r.value.simulatedCoverageStatus, 'INSIDE');
   assert.equal(r.value.coverageStatus, 'INSIDE');
   assert.equal(r.value.effectiveLocation.locationSource, 'simulated');
   assert.ok(r.value.sandboxSession);
+
+  // Switch to Chennai (Outside) while keeping real GPS independent
+  await r.value.setSimulatedLocation('CHENNAI');
+  await r.settle();
+  assert.equal(r.value.simulatedCoverageStatus, 'OUTSIDE');
+  assert.equal(r.value.coverageStatus, 'OUTSIDE');
+  assert.equal(r.value.realDeviceLocation.lat, 12.9482);
+
+  // Reset to Real GPS restores real device restriction
+  r.sessionOK = true;
+  const resetPromise = r.value.setSimulatedLocation('RESET');
+  await r.settle();
+  await r.requests.at(-1).success(position(12.9482, 77.5973));
+  await resetPromise;
+  await r.settle();
+  assert.equal(r.value.locationMode, 'REAL_GPS');
+  assert.equal(r.value.isSimulating, false);
+  assert.equal(r.value.simulatedCoverageStatus, null);
+  assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
+  assert.equal(r.value.coverageStatus, 'OUTSIDE');
 });

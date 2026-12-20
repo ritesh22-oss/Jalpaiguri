@@ -329,29 +329,38 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTransitionState('TEST_INITIALIZING');
     setSandboxError(null);
     console.info('[LOCATION SIM] state transition -> TEST_INITIALIZING', { source, mode: modeRef.current });
-    try {
-      await syncSession(true);
-    } catch (error: any) {
-      console.warn('[LOCATION SIM] sandbox initialization failed; rolling back to REAL_GPS', {
-        source,
-        httpStatus: error?.httpStatus ?? null,
-        backendCode: error?.backendCode ?? error?.message ?? 'UNKNOWN',
-      });
-      if (selection.current === current) setTransitionState('IDLE');
-      throw new Error('Could not start test mode. Please try again.');
-    } finally { if (selection.current === current) activating.current = false; }
-    if (current !== selection.current) {
-      setTransitionState('IDLE');
-      return;
-    }
+
+    // Local read-only sandbox activation is strictly decoupled from remote network
+    // requests so testing works even if the Vercel backend, Firebase, or geocoding
+    // endpoints are temporarily unavailable. Production writes stay blocked locally.
     const validation = validateServiceArea(target.lat, target.lng, modeRef.current);
-    updateSandbox({ mode: modeRef.current, location: { ...target, locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() } });
+    const session: SandboxSession = {
+      mode: modeRef.current,
+      location: { ...target, locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() },
+    };
+    updateSandbox(session);
     setTransitionState('IDLE');
-    setServerSandboxLocked(Boolean(auth.currentUser));
+    activating.current = false;
     console.info('[LOCATION SIM] state transition -> DEVELOPER_TEST', {
       source,
       mode: modeRef.current,
       simulatedCoverage: validation.serviceAreaStatus.toUpperCase(),
+    });
+
+    // Best-effort background sync of the server-side write lock. Never blocks or
+    // reverts local read-only sandbox exploration if the backend is unavailable.
+    void syncSession(true).then(() => {
+      if (current !== selection.current) return;
+      setServerSandboxLocked(Boolean(auth.currentUser));
+      setSandboxError(null);
+    }).catch((error: any) => {
+      if (current !== selection.current) return;
+      console.warn('[LOCATION SIM] background sandbox write-lock sync unavailable; staying in local read-only test mode', {
+        source,
+        httpStatus: error?.httpStatus ?? null,
+        backendCode: error?.backendCode ?? error?.message ?? 'UNAVAILABLE',
+      });
+      setSandboxError('Local read-only test mode active. Production operations remain disabled.');
     });
   }, [updateSandbox, syncSession]);
   const setSimulatedLocation = useCallback(async (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
