@@ -1,3 +1,4 @@
+import municipalPolygon from '../../public/municipal-polygon.json';
 /**
  * MYJPG - Official Service Area & Geographic Coverage Configuration
  * 
@@ -54,18 +55,7 @@ export const JALPAIGURI_CITY_BOUNDARY: ServiceBoundaryConfig = {
     minLng: 88.6850,
     maxLng: 88.7650
   },
-  polygon: [
-    [26.5480, 88.7050], // NW: Paharpur / NH31 bypass
-    [26.5560, 88.7280], // North: Mohitnagar North
-    [26.5520, 88.7520], // NE: Mohitnagar East / Karala upper reach
-    [26.5380, 88.7620], // East: Teesta Embankment / Raikatpara East
-    [26.5180, 88.7550], // SE: Dinbazar East / Teesta bank
-    [26.5020, 88.7420], // SE: Maskalaibari South
-    [26.4950, 88.7280], // South: Town Railway Station / Pandapara South
-    [26.5050, 88.7020], // SW: Silpasamiti Para West
-    [26.5220, 88.6880], // West: Hakimpara West / Racecourse
-    [26.5400, 88.6920]  // NW: Desun / NH31 Highway link
-  ]
+  polygon: municipalPolygon as [number, number][]
 };
 
 /**
@@ -198,8 +188,21 @@ export function validateServiceArea(
     configuredMode: mode,
     boundaryName: boundary.name,
     centerDistanceKm: Math.round(centerDist * 10) / 10,
-    reason: `Coordinates (${lat.toFixed(4)}, ${lng.toFixed(4)}) are outside ${boundary.name}. MYJPG is strictly available only within Jalpaiguri.`
+    reason: `Location is outside ${boundary.name}. MYJPG is strictly available only within Jalpaiguri.`
   };
+}
+
+// Local tangent-plane distances in metres at the fix latitude.
+export function overlapsCityBoundary(lat: number, lng: number, accuracy: number) {
+  const eastScale = 111320 * Math.cos(lat * Math.PI / 180);
+  const polygon = JALPAIGURI_CITY_BOUNDARY.polygon;
+  return polygon.some(([aLat, aLng], i) => {
+    const [bLat, bLng] = polygon[(i + 1) % polygon.length];
+    const x = (aLng - lng) * eastScale, y = (aLat - lat) * 111320;
+    const dx = (bLng - aLng) * eastScale, dy = (bLat - aLat) * 111320;
+    const fraction = Math.max(0, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x + fraction * dx, y + fraction * dy) <= accuracy;
+  });
 }
 
 export function formatDistanceString(distanceKm: number): string {

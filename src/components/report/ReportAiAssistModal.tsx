@@ -45,14 +45,16 @@ export const ReportAiAssistModal: React.FC<ReportAiAssistModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const data = await apiClient.enhanceCivicReport({
-        description: originalDescription,
-        category,
-        location
-      });
+      throw new Error('Report writing assistance is unavailable.');
 
-      setResult(data);
-      setEditedText(data.enhancedDescription || originalDescription);
+
+      setResult({
+        enhancedDescription: originalDescription.trim().replace(/\s+/g, ' '),
+        suggestedCategory: category,
+        missingInfo: [],
+        isAiAssisted: false
+      });
+      setEditedText(originalDescription.trim().replace(/\s+/g, ' '));
     } catch (err: any) {
       console.warn('AI enhancement error:', err);
       // Fallback

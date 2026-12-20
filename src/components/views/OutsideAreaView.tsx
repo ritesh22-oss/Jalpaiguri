@@ -1,5 +1,5 @@
 import { RealLocationCard } from '../common/RealLocationCard';
-import { DeveloperAccess } from '../common/DeveloperAccess';
+import { DeveloperAccess, DeveloperModePanel } from '../common/DeveloperAccess';
 import React, { useState } from 'react';
 import { JPGLogo } from '../common/JPGLogo';
 import {
@@ -50,7 +50,7 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
       <div className="pt-4 sm:pt-6 space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <JPGLogo size="sm" showText={true} />
+            <JPGLogo size="sm" showText={true} /><DeveloperModePanel />
           </div>
 
           <button
@@ -161,7 +161,7 @@ export const OutsideAreaView: React.FC<OutsideAreaViewProps> = ({ onNavigate }) 
       </div>
 
       <div className="py-6 text-center space-y-3">
-        <DeveloperAccess />
+        {!isSimulating && <DeveloperAccess />}
 
         <p className="text-[11px] font-semibold text-[#8C9B93] dark:text-[#A2B3AA]">
           MYJPG • Official Municipal Service Area Protection

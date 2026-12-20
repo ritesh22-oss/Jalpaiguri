@@ -11,7 +11,7 @@ export function RealLocationCard() {
       <span className={validation?.isInside ? 'text-emerald-600' : 'text-rose-600'}>{validation ? `${validation.isInside ? 'Inside' : 'Outside'} coverage` : 'GPS pending'}</span>
     </div>
     {point ? <>
-      <p className="text-base font-extrabold text-slate-900 dark:text-white">{point.locality || point.city || point.name || 'Current device location'}</p>
+      <p className="text-base font-extrabold text-slate-900 dark:text-white">{[...new Set([point.locality, point.city].filter(Boolean))].join(', ') || point.name || 'Current device location'}</p>
       <p className="text-xs text-slate-500">{[point.district && point.district !== point.city ? point.district : '', point.state, point.country].filter(Boolean).join(', ')}</p>
       {typeof point.accuracy === 'number' && <p className="text-xs text-slate-500">GPS accuracy ±{Math.round(point.accuracy)} m</p>}
       {validation && <p className="text-xs text-slate-500">{validation.centerDistanceKm.toLocaleString()} km from Jalpaiguri</p>}

@@ -32,15 +32,15 @@ after(async () => {
 });
 test('reverse geocoding resolves the actual returned road and address in one request', async () => {
   calls = [];
-  upstream = { body: { status: 'OK', results: [{ place_id: 'road-id', formatted_address: 'Fixture Road, Test City', address_components: [
-    { long_name: 'Fixture Road', types: ['route'] }, { long_name: 'Test City', types: ['locality'] }, { long_name: 'Test Country', types: ['country'] }
+  upstream = { body: { status: 'OK', results: [{ placeId: 'road-id', formattedAddress: 'Fixture Road, Test City', addressComponents: [
+    { longText: 'Fixture Road', types: ['route'] }, { longText: 'Test City', types: ['locality'] }, { longText: 'Test Country', types: ['country'] }
   ] }] } };
   const response = await fetch(`${base}/location/reverse-geocode?lat=13.0827&lng=80.2707`);
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.title, 'Fixture Road'); assert.equal(data.city, 'Test City'); assert.equal(data.kind, 'road');
   assert.equal(calls.length, 1);
-  assert.ok(calls[0].url.includes('maps.googleapis.com/maps/api/geocode/json'));
+  assert.ok(calls[0].url.includes('geocode.googleapis.com/v4/geocode/location/13.0827,80.2707'));
   assert.ok(!JSON.stringify(data).includes('server-test-only'));
 });
 test('named clicks resolve the exact place ID, provider name and coordinates through Places API', async () => {

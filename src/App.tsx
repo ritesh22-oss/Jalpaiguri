@@ -1,8 +1,7 @@
-import { canExploreSandboxAsGuest } from './utils/guestAccess';
+import { canExploreAsGuest } from './utils/guestAccess';
 import { startupLocationGate } from './utils/startupLocation';
 import { LocationVerificationView } from './components/views/LocationVerificationView';
 import { isDeveloperTestMode, isActiveDeveloperTestSession, recordSandboxOperation } from './lib/developerTestMode';
-import { DeveloperModePanel } from './components/common/DeveloperAccess';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -134,7 +133,7 @@ const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
   const { currentView, replaceView, navigate, goBack, params } = useNav();
   const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
-  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked } = useLocation();
+  const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
   const { isOnline } = useOnlineStatus();
@@ -180,18 +179,18 @@ const AppContent: React.FC = () => {
   }, [currentView, user?.role]);
 
   React.useEffect(() => {
-    if (!isAuthenticated || !firebaseUser || developerAuthPending || isDeveloperTestMode()) return;
+    if (serviceAreaStatus !== 'inside' || !isAuthenticated || !firebaseUser || developerAuthPending || isDeveloperTestMode()) return;
     let active = true;
     initializeUserNotifications().then(created => {
       if (active && created) setShowWelcomePopup(true);
     }).catch(() => { /* The durable server event can be retried at the next login. */ });
     return () => { active = false; };
-  }, [isAuthenticated, firebaseUser?.uid, developerAuthPending, isSimulating, serverSandboxLocked]);
+  }, [serviceAreaStatus, isAuthenticated, firebaseUser?.uid, developerAuthPending, isSimulating, serverSandboxLocked]);
 
   // Unified Router & Protection State Machine
   React.useEffect(() => {
-    // 1. Wait for Firebase Auth & Profile restore to finish
-    if (isLoading || developerAuthPending) return;
+    // 1. Wait for Firebase Auth & Profile restore and active test-mode transitions to finish
+    if (isLoading || developerAuthPending || locationMode === 'TEST_INITIALIZING' || locationMode === 'TEST_EXITING') return;
 
     // SplashScreen owns its timed transition so its branded three-dot animation is always
     // visible. Do not replace it immediately when Firebase restores its initial state.
@@ -209,7 +208,7 @@ const AppContent: React.FC = () => {
 
     // B. Unauthenticated Users trying to access protected views
     if (!isAuthenticated) {
-      if (!isPublicAuthView && currentView !== 'outside-area' && !canExploreSandboxAsGuest(currentView, isSimulating)) {
+      if (!isPublicAuthView && currentView !== 'outside-area' && !canExploreAsGuest(currentView, isSimulating || sessionStorage.getItem('myjpg_guest_browsing') === 'true')) {
         console.log(`[AUTH] routing decision: ${currentView} (unauthenticated) -> onboarding`);
         replaceView('onboarding');
       }
@@ -245,8 +244,8 @@ const AppContent: React.FC = () => {
 
     if (isPublicAuthView) replaceView('home');
 
-  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
-  
+  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, user?.role, user?.email, firebaseUser?.email, serviceAreaStatus, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
+
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
   const isSplashActive = currentView === 'splash';
   const postSplashView = resolvePostSplashView({
@@ -290,8 +289,11 @@ const AppContent: React.FC = () => {
     currentView === 'admin-notifications';
 
   // 3. CONDITIONAL EARLY RETURNS (Must be AFTER all hooks)
-  
+
   const locationGate = startupLocationGate(serviceAreaStatus, locationStatus);
+  React.useEffect(() => {
+    if (import.meta.env.DEV) console.debug('[location] route decision', { currentView, locationGate, locationStatus, isSimulating });
+  }, [currentView, locationGate, locationStatus, isSimulating]);
   const emergencyResourceView = ['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView);
   if (!emergencyResourceView && locationGate) {
     return <div className="w-full min-h-screen flex flex-col">
@@ -299,7 +301,7 @@ const AppContent: React.FC = () => {
         {locationGate === 'verifying' ? <LocationVerificationView /> : locationGate === 'permission'
           ? <LocationPermissionRequiredView onNavigate={navigate} /> : <OutsideAreaView onNavigate={navigate} />}
       </main>
-      <DeveloperModePanel /><Toast />
+      <Toast />
     </div>;
   }
 
@@ -481,7 +483,7 @@ const AppContent: React.FC = () => {
         <div className={`flex-1 min-h-0 w-full overflow-hidden ${!isOnline ? 'hidden' : ''}`}>
           <AdminDashboardView />
         </div>
-        <DeveloperModePanel />
+
         <Toast />
       </div>
     );
@@ -556,7 +558,7 @@ const AppContent: React.FC = () => {
           )}
         </>
       )}
-      <DeveloperModePanel />
+
       <Toast />
     </div>
   );

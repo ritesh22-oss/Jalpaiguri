@@ -38,7 +38,7 @@ try {
   await page.waitForURL('**/assets/www/index.html#/home');
   await page.locator('nav.app-bottom-nav').waitFor();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('nav.app-bottom-nav').waitFor();
+  await page.getByText('Service Area Restricted', {exact: true}).waitFor();
   assert.equal(new URL(page.url()).pathname, '/assets/www/index.html');
   assert.ok(apis.some(url => url.pathname === '/api/sandbox/session'));
   assert.deepEqual(errors, []);

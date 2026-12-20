@@ -1,3 +1,4 @@
+import { DeveloperModePanel } from '../common/DeveloperAccess';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Bus, Package, GraduationCap,
@@ -155,6 +156,7 @@ export const HomeView: React.FC = () => {
 
           {/* Notifications & Profile Avatar */}
           <div className="flex shrink-0 items-center gap-2">
+            <DeveloperModePanel />
             <NotificationBell userId={user?.id} />
             {user ? (
               <button

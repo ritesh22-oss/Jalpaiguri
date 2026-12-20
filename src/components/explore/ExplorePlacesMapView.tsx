@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ExplorePlaceItem } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
+import { useLocation } from '../../context/LocationContext';
 import apiClient from '../../services/apiClient';
 import {
   DEFAULT_GOOGLE_MAP_ID,
@@ -73,6 +74,7 @@ export const ExplorePlacesMapView: React.FC<ExplorePlacesMapViewProps> = ({
   userLng = 88.7245,
   onSelectPlace
 }) => {
+  const { isSimulating, simulatedLocation } = useLocation();
   const { isDarkMode } = useTheme();
   const { apiKey, isLoading: isKeyLoading } = useGoogleMapsApiKey();
 
@@ -157,8 +159,9 @@ export const ExplorePlacesMapView: React.FC<ExplorePlacesMapViewProps> = ({
       const payload = JSON.stringify({
         centerLat: selectedPlace?.lat ?? userLat,
         centerLng: selectedPlace?.lng ?? userLng,
-        userLat,
-        userLng,
+        isSimulating,
+        userLat: simulatedLocation?.lat ?? userLat,
+        userLng: simulatedLocation?.lng ?? userLng,
         destinationLat: selectedPlace?.lat ?? null,
         destinationLng: selectedPlace?.lng ?? null,
         destinationName: selectedPlace?.name ?? null

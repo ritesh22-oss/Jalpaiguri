@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
@@ -28,6 +28,8 @@ export function useContext() { return r.value; }
 export default { createElement(type, props) { if(type==='location-provider') r.value=props.value; return null; } };
 `;
 let serial = 0;
+const mounted: any[] = [];
+afterEach(() => { for (const r of mounted.splice(0)) for (const slot of r.slots) slot?.cleanup?.(); });
 async function harness(options: { signedIn?: boolean; storage?: Map<string, string> } = {}) {
   const r: any = { slots: [], index: 0, effects: [], requests: [], watchers: [], cleared: [], sessionOK: true, sessionActive: false, addressCalls: 0,
     signedIn: options.signedIn || false, calls: [], storage: options.storage || new Map() };
@@ -61,10 +63,11 @@ async function harness(options: { signedIn?: boolean; storage?: Map<string, stri
   const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text + `\n// ${serial++}`).toString('base64')}`);
   r.render = () => { r.index = 0; mod.LocationProvider({ children: null }); };
   r.settle = async () => { for (let i = 0; i < 16; i++) { r.render(); while (r.effects.length) r.effects.shift()(); await Promise.resolve(); } r.render(); };
+  mounted.push(r);
   await r.settle();
   return r;
 }
-const position = (lat: number, lng: number) => ({ coords: { latitude: lat, longitude: lng, accuracy: 10, altitude: null, speed: null, heading: null } });
+const position = (lat: number, lng: number) => ({ timestamp: Date.now(), coords: { latitude: lat, longitude: lng, accuracy: 10, altitude: null, speed: null, heading: null } });
 
 test('ordinary outside GPS remains restricted and a manual information view does not authorize access', async () => {
   const r = await harness();
@@ -96,22 +99,18 @@ test('every guest can enter public sandbox, switch presets/custom locations and 
   assert.equal(r.calls.some((call: any) => call.url.includes('dev-test')), false);
   assert.equal(r.requests.length, 1); // No repeated permission requests during switches.
 });
-test('public sandbox survives refresh, retains a separate real fix, and reset verifies real outside GPS', async () => {
+test('fresh app startup clears persisted sandbox and verifies real outside GPS', async () => {
   const first = await harness();
   await first.value.setSimulatedLocation('JALPAIGURI'); await first.settle();
   const refreshed = await harness({ storage: first.storage });
-  assert.equal(refreshed.value.isSimulating, true);
-  assert.equal(refreshed.value.serviceAreaStatus, 'inside');
+  assert.equal(refreshed.value.isSimulating, false);
+  assert.equal(refreshed.value.serviceAreaStatus, 'pending');
+  assert.equal(refreshed.storage.has('myjpg_public_sandbox_v1'), false);
   assert.equal(refreshed.value.realDeviceLocation, null);
   await refreshed.requests[0].success(position(13.0827, 80.2707)); await refreshed.settle();
-  assert.equal(refreshed.value.serviceAreaStatus, 'inside');
-  assert.equal(refreshed.value.realDeviceLocation.lat, 13.0827);
-  await refreshed.value.setSimulatedLocation('RESET'); await refreshed.settle();
-  assert.equal(refreshed.value.isSimulating, false);
-  await refreshed.requests.at(-1).success(position(13.0827, 80.2707)); await refreshed.settle();
   assert.equal(refreshed.value.serviceAreaStatus, 'outside');
+  assert.equal(refreshed.value.realDeviceLocation.lat, 13.0827);
   assert.equal(refreshed.sessionActive, false);
-  assert.equal(refreshed.storage.has('myjpg_public_sandbox_v1'), false);
 });
 test('late real GPS, watcher and geocoder responses update only the real record, never active simulation', async () => {
   const r = await harness();
@@ -139,15 +138,15 @@ test('normal sign-in and sign-out preserve the guest sandbox and bind the verifi
   assert.equal(r.value.isSimulating, true);
   assert.equal(r.requests.length, 1);
 });
-test('denied GPS and unavailable address/backend never invent a city or prevent guest sandbox exploration', async () => {
+test('failed server acknowledgement leaves public sandbox inactive', async () => {
   const r = await harness();
   r.requests[0].error({ code: 1, message: 'Permission denied' }); await r.settle();
   assert.equal(r.value.status, 'permission_denied');
   assert.equal(r.value.realDeviceLocation, null);
   r.sessionOK = false;
-  await r.value.setSimulatedLocation('JALPAIGURI'); await r.settle();
-  assert.equal(r.value.serviceAreaStatus, 'inside');
-  assert.ok(r.value.sandboxError);
+  await assert.rejects(r.value.setSimulatedLocation('JALPAIGURI'), /Could not start test mode/);
+  await r.settle();
+  assert.equal(r.value.isSimulating, false);
 });
 test('a real inside GPS fix is eligible before address resolution and failed lookups retain actual coordinates', async () => {
   const r = await harness();
@@ -155,8 +154,9 @@ test('a real inside GPS fix is eligible before address resolution and failed loo
   await r.requests[0].success(position(26.5265, 88.7230)); await r.settle();
   assert.equal(r.value.serviceAreaStatus, 'inside');
   assert.equal(r.value.verifiedGpsLocation.accuracy, 10);
-  assert.equal(r.value.realDeviceLocation.name, '26.52650, 88.72300');
+  assert.equal(r.value.realDeviceLocation.name, 'Current device location');
   assert.equal(r.value.realDeviceLocation.city, '');
+  await new Promise(resolve => setTimeout(resolve, 1100)); await r.settle();
   assert.equal(r.value.addressStatus, 'failed');
   r.addressFailure = false; await r.value.retryRealAddress(); await r.settle();
   assert.equal(r.value.realDeviceLocation.city, 'Provider city');
@@ -171,4 +171,77 @@ test('stationary GPS watchers preserve current coordinates without repeated bill
   assert.equal(r.addressCalls, 1);
   assert.equal(r.value.realDeviceLocation.lat, 13.0828);
   assert.equal(r.value.realDeviceLocation.city, 'Provider city');
+});
+
+test('stale, inaccurate and boundary-overlapping fixes cannot authorize a signed-in account', async () => {
+  const r = await harness({signedIn: true});
+  const old = position(26.5265, 88.723);
+  old.timestamp -= 61000;
+  for (const fix of [old, {...position(26.5265, 88.723), coords: {...old.coords, accuracy: 900}}, position(26.548, 88.705)]) {
+    r.watchers[0](fix); await r.settle();
+    assert.equal(r.value.coverageStatus, 'UNKNOWN');
+  }
+  r.watchers[0](position(26.5265, 88.723)); await r.settle();
+  assert.equal(r.value.coverageStatus, 'INSIDE');
+  const retry = r.value.requestCurrentLocation();
+  r.watchers[0](position(26.5265, 88.723)); await r.settle();
+  assert.equal(r.value.coverageStatus, 'CHECKING');
+  r.requests.at(-1).error({code: 3, message: 'timeout'}); await retry; await r.settle();
+  assert.equal(r.value.coverageStatus, 'UNKNOWN');
+  r.watchers.at(-1)(position(51.5074, -0.1278)); await r.settle();
+  assert.equal(r.value.coverageStatus, 'OUTSIDE');
+});
+
+test('explicit locationMode state machine tracks TEST_INITIALIZING, deduplicates clicks, rolls back on error, and exposes independent coverage statuses', async () => {
+  const r = await harness();
+  assert.equal(r.value.locationMode, 'REAL_GPS');
+  assert.equal(r.value.simulatedCoverageStatus, null);
+  assert.equal(r.value.sandboxSession, null);
+
+  await r.requests[0].success(position(12.9482, 77.5973)); await r.settle();
+  assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
+  assert.equal(r.value.coverageStatus, 'OUTSIDE');
+
+  // Gate the sandbox /session response to observe TEST_INITIALIZING & deduping
+  let release!: () => void;
+  const origFetch = (globalThis as any).fetch;
+  let sessionCalls = 0;
+  (globalThis as any).fetch = (url: string, init: any = {}) => {
+    if (url.endsWith('/session')) {
+      sessionCalls++;
+      return new Promise(resolve => {
+        release = () => resolve(origFetch(url, init));
+      });
+    }
+    return origFetch(url, init);
+  };
+
+  const first = r.value.setSimulatedLocation('JALPAIGURI');
+  await r.settle();
+  assert.equal(r.value.locationMode, 'TEST_INITIALIZING');
+  // Duplicate click while initializing must NOT send a second session request
+  await r.value.setSimulatedLocation('JALPAIGURI');
+  assert.equal(sessionCalls, 1);
+
+  // Release with server failure -> must roll back cleanly to REAL_GPS
+  r.sessionOK = false;
+  release();
+  await assert.rejects(first, /Could not start test mode/);
+  await r.settle();
+  assert.equal(r.value.locationMode, 'REAL_GPS');
+  assert.equal(r.value.isSimulating, false);
+  assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
+  assert.equal(r.value.simulatedCoverageStatus, null);
+
+  // Retry with healthy server -> transitions to DEVELOPER_TEST with independent coverage
+  (globalThis as any).fetch = origFetch;
+  r.sessionOK = true;
+  await r.value.setSimulatedLocation('JALPAIGURI');
+  await r.settle();
+  assert.equal(r.value.locationMode, 'DEVELOPER_TEST');
+  assert.equal(r.value.realCoverageStatus, 'OUTSIDE');
+  assert.equal(r.value.simulatedCoverageStatus, 'INSIDE');
+  assert.equal(r.value.coverageStatus, 'INSIDE');
+  assert.equal(r.value.effectiveLocation.locationSource, 'simulated');
+  assert.ok(r.value.sandboxSession);
 });

@@ -31,8 +31,6 @@ export const LocationSelectorModal: React.FC = () => {
     isLocationSelectorOpen,
     setIsLocationSelectorOpen,
     isLiveTracking,
-    startLiveTracking,
-    stopLiveTracking,
     requestCurrentLocation,
     setManualLocation,
     localities,
@@ -50,14 +48,6 @@ export const LocationSelectorModal: React.FC = () => {
     setIsDetecting(true);
     await requestCurrentLocation();
     setIsDetecting(false);
-  };
-
-  const toggleLiveTracking = () => {
-    if (isLiveTracking) {
-      stopLiveTracking();
-    } else {
-      startLiveTracking();
-    }
   };
 
   const filteredLocalities = localities.filter(
@@ -201,17 +191,7 @@ export const LocationSelectorModal: React.FC = () => {
                 )}
               </button>
 
-              <button
-                onClick={toggleLiveTracking}
-                className={`w-full py-3 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all cursor-pointer ${
-                  isLiveTracking
-                    ? 'bg-blue-700 text-white border-blue-800 shadow-xs'
-                    : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                <Activity className={`w-4 h-4 ${isLiveTracking ? 'animate-pulse text-white' : 'text-gray-500'}`} />
-                <span>{isLiveTracking ? 'Live Tracking ON' : 'Start Live GPS'}</span>
-              </button>
+              <span className="text-xs">{isLiveTracking ? 'Live GPS active' : 'Checking GPS'}</span>
             </div>
 
             {/* Permission Denied State */}

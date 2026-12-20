@@ -230,28 +230,10 @@ export const JPGAssistantModal: React.FC = () => {
           text: m.text
         }));
 
-      const res = await apiClient.geminiChat({
-        message: query,
-        history: historyPayload,
-        role: 'general',
-        modelType: 'general',
-        useMaps: true,
-        language: lang,
-        userLocation: {
-          latitude: location.lat || 26.5414,
-          longitude: location.lng || 88.7196
-        }
-      });
+      throw new Error('The assistant chat service is not connected.');
 
-      setChatHistory((prev) => [
-        ...prev.filter((m) => !m.isError),
-        {
-          role: 'model',
-          text: res?.reply || (lang === 'bn' ? 'নমস্কার! আমি আপনাকে কীভাবে সাহায্য করতে পারি?' : 'Nomoshkar! How can I help you?'),
-          groundingPlaces: res?.groundingPlaces,
-          modelUsed: res?.modelUsed
-        }
-      ]);
+
+
     } catch (e: any) {
       const statusCode = e?.status ?? 0;
       const rawMsg = e?.message || e?.error || '';

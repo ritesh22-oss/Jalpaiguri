@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from '../../context/LocationContext';
+import { validateServiceArea } from '../../utils/serviceArea';
 import { useNav } from '../../context/NavigationContext';
 import { sandboxRecords } from '../../lib/developerTestMode';
 
 export function DeveloperAccess() { return <PublicSandboxControls />; }
 
-function PublicSandboxControls() {
+function PublicSandboxControls({ expanded = false, onSelected }: { expanded?: boolean; onSelected?: () => void }) {
   const { replaceView } = useNav();
-  const { isSimulating, location, realDeviceLocation, serviceAreaStatus, testCoverageMode, setServiceAreaMode,
+  const { isSimulating, location, locationMode, realDeviceLocation, serviceAreaStatus, testCoverageMode, setServiceAreaMode,
     setSimulatedLocation, setCustomSimulatedLocation, sandboxError } = useLocation();
-  const [open, setOpen] = useState(false);
+  const isInitializing = locationMode === 'TEST_INITIALIZING';
+  const [open, setOpen] = useState(expanded);
+  const [changing, setChanging] = useState(false);
   const [lat, setLat] = useState('26.5265');
   const [lng, setLng] = useState('88.7230');
   const [busy, setBusy] = useState(false);
@@ -28,10 +31,18 @@ function PublicSandboxControls() {
     <button type="button" aria-expanded={open} className="w-full text-left font-bold text-base flex items-center justify-between" onClick={() => setOpen(value => !value)}>
       <span><span className="text-[#007AFF] mr-2">‹/›</span>Developer Test Mode</span><span>{open ? '▴' : '▾'}</span>
     </button>
-    <p className="text-slate-500">Explore and test MYJPG from any location. No developer account required.</p>
-    {isSimulating && <p role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 font-bold text-blue-600 dark:text-blue-300">Test mode · {location?.locality || location?.city || 'Selected area'} · {serviceAreaStatus} coverage</p>}
+    {open && !isSimulating && <p className="text-slate-500">Explore and test MYJPG from any location. No developer account required.</p>}
+    {open && isSimulating && <p role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 font-bold text-blue-600 dark:text-blue-300">Test mode · {location?.locality || location?.city || 'Selected area'} · {serviceAreaStatus} coverage</p>}
     {open && <div className="space-y-3">
-      <fieldset disabled={busy} className="space-y-3">
+      <fieldset disabled={busy || isInitializing} className="space-y-3">
+        {(busy || isInitializing) && (
+          <p role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950/60 p-2 font-semibold text-[#007AFF] dark:text-blue-300 flex items-center gap-2">
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-[#007AFF] border-t-transparent animate-spin" aria-hidden="true" />
+            <span>{isInitializing ? 'Starting sandbox test mode...' : 'Updating test location...'}</span>
+          </p>
+        )}
+        {isSimulating && !changing && <button type="button" className={button} onClick={() => setChanging(true)}>Change Test Location</button>}
+        {(!isSimulating || changing) && <>
         <div className="flex items-center justify-between gap-2 border-t dark:border-white/10 pt-3">
           <span className="font-bold">Coverage mode</span>
           <div className="flex gap-2">
@@ -43,6 +54,7 @@ function PublicSandboxControls() {
         <div className="grid grid-cols-2 gap-2">
           {(['JALPAIGURI', 'CHENNAI', 'KOLKATA', 'SILIGURI'] as const).map(preset => <button key={preset} type="button" className={`${button} ${preset === 'JALPAIGURI' ? 'bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-300' : 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300'}`} onClick={() => void run(async () => {
             await setSimulatedLocation(preset);
+            setOpen(false); onSelected?.();
             replaceView(preset === 'JALPAIGURI' ? 'onboarding' : 'outside-area');
           })}>{preset === 'JALPAIGURI' ? '✓ ' : '× '}{preset[0] + preset.slice(1).toLowerCase()} ({preset === 'JALPAIGURI' ? 'Inside' : 'Outside'})</button>)}
         </div>
@@ -53,20 +65,29 @@ function PublicSandboxControls() {
         <button type="button" className={button} onClick={() => void run(async () => {
           if (!lat.trim() || !lng.trim() || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng)) || Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180) throw new Error('Enter valid latitude and longitude.');
           await setCustomSimulatedLocation(Number(lat), Number(lng));
-          replaceView('onboarding');
+          setOpen(false); onSelected?.();
+          replaceView(validateServiceArea(Number(lat), Number(lng), testCoverageMode).isInside ? 'onboarding' : 'outside-area');
         })}>Apply custom test location</button>
-        <button type="button" disabled={!isSimulating || serviceAreaStatus !== 'inside'} className="w-full rounded-xl bg-[#007AFF] py-3 text-white font-bold disabled:opacity-40" onClick={() => replaceView('onboarding')}>Continue to Onboarding</button>
-        <button type="button" className={`${button} w-full`} onClick={() => void run(() => setSimulatedLocation('RESET'))}>Reset to Real Device GPS</button>
+        </>}
+        <button type="button" className={`${button} w-full`} onClick={() => void run(() => setSimulatedLocation('RESET'))}>Use Real GPS</button>
+        {isSimulating && <button type="button" className={button} onClick={() => void run(() => setSimulatedLocation('RESET'))}>Exit Test Mode</button>}
       </fieldset>
-      <p className="text-slate-500">Test actions stay isolated. Emergency dispatch, blood requests, civic complaints, bookings and resident notifications never go to production from this sandbox. Normal sign-in and administrator permissions still apply.</p>
-      {realDeviceLocation && <p className="text-slate-500">Real GPS: {realDeviceLocation.city || realDeviceLocation.locality || 'Current device location'}. Simulation does not change this reading.</p>}
+      {!isSimulating && <p className="text-slate-500">Test actions stay isolated. Emergency dispatch, blood requests, civic complaints, bookings and resident notifications never go to production from this sandbox. Normal sign-in and administrator permissions still apply.</p>}
+      {!isSimulating && realDeviceLocation && <p className="text-slate-500">Real GPS: {realDeviceLocation.city || realDeviceLocation.locality || 'Current device location'}. Simulation does not change this reading.</p>}
     </div>}
     {(message || sandboxError) && <p role="status" className="text-amber-700 dark:text-amber-300">{message || sandboxError}</p>}
   </section>;
 }
 
 export function DeveloperModePanel() {
-  // Controls are available from the location gate and Profile settings. A
-  // persistent floating panel obscured navigation and map controls.
-  return null;
+  const { isSimulating } = useLocation();
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  if (!isSimulating) return null;
+  return <>
+    <button aria-label="Developer Test Mode" className="min-h-11 min-w-11 text-blue-600 font-bold" onClick={() => dialog.current?.showModal()}>&lt;/&gt;</button>
+    <dialog ref={dialog} aria-label="Developer Test Mode" className="mx-auto mt-auto mb-0 w-[min(92vw,25rem)] max-h-[80dvh] overflow-auto rounded-2xl bg-white dark:bg-slate-900 backdrop:bg-black/40">
+      <form method="dialog"><button className="float-right px-4 py-3 dark:text-white">Close</button></form>
+      <PublicSandboxControls expanded onSelected={() => dialog.current?.close()} />
+    </dialog>
+  </>;
 }

@@ -58,9 +58,10 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
     if (!key) throw new MapsError(503, 'NOT_CONFIGURED', 'Address lookup is unavailable: GOOGLE_MAPS_API_KEY is not configured on the server.');
     const language = req.query.language === 'bn' ? 'bn' : 'en';
     const selected = typeof req.query.placeId === 'string' && req.query.placeId ? await details(req.query.placeId, language) : null;
-    // Named map clicks use their exact place ID. Ordinary map clicks make ONE
-    // classic Geocoding request; no speculative Nearby/Destinations requests.
-    const result = selected || (await googleJson(`https://maps.googleapis.com/maps/api/geocode/json?${new URLSearchParams({ latlng: `${lat},${lng}`, language, key })}`, {}, fetcher)).results?.[0];
+    const result = selected || (await googleJson(
+      `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=${language}`,
+      { 'X-Goog-Api-Key': key }, fetcher
+    )).results?.[0];
     if (!result) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
     const comps = result.addressComponents || result.address_components || [];
     const road = component(comps, 'route');
@@ -76,7 +77,7 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
       category: selected?.primaryTypeDisplayName?.text || (road ? 'Road / Street' : 'Locality / Area'),
       name: address, locality, city, district: component(comps, 'administrative_area_level_2'),
       state, country: component(comps, 'country'), pincode: component(comps, 'postal_code'), road,
-      placeId: result.id || result.place_id,
+      placeId: result.id || result.placeId || result.place_id,
       primaryPlace: selected ? { placeId: selected.id, name: title, category: selected.primaryTypeDisplayName?.text || 'Place', address,
         rating: selected.rating, userRatingCount: selected.userRatingCount, googleMapsUri: selected.googleMapsUri, openNow: selected.currentOpeningHours?.openNow } : null,
       nearbyPlaces: [], landmarks: [], source: selected ? 'google-places' : 'google-geocoding' };

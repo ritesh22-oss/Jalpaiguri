@@ -98,6 +98,8 @@ interface NavigationContextType {
   setIsFilterOpen: (open: boolean) => void;
   isEmergencyModalOpen: boolean;
   setIsEmergencyModalOpen: (open: boolean) => void;
+  isAssistantOpen: boolean;
+  setIsAssistantOpen: (open: boolean) => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 }
@@ -105,6 +107,7 @@ interface NavigationContextType {
 const NavigationContext = createContext<NavigationContextType | undefined>(undefined);
 
 export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [history, setHistory] = useState<NavigationStackItem[]>(() => {
     try {
       const fromLoc = itemFromLocation();
@@ -211,6 +214,8 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setIsFilterOpen,
         isEmergencyModalOpen,
         setIsEmergencyModalOpen,
+        isAssistantOpen,
+        setIsAssistantOpen,
         searchQuery,
         setSearchQuery
       }}

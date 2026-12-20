@@ -1,4 +1,4 @@
-import { DeveloperAccess } from '../common/DeveloperAccess';
+import { DeveloperModePanel } from '../common/DeveloperAccess';
 import React from 'react';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -25,7 +25,7 @@ export const OnboardingView: React.FC = () => {
       <div className="w-full max-w-lg mx-auto min-h-[calc(100dvh-2.5rem)] sm:min-h-[calc(100dvh-3.5rem)] grid grid-rows-[auto_minmax(0,1fr)_auto] gap-y-5 sm:gap-y-7">
       {/* Top bar with Language Switcher */}
       <div className="w-full flex items-center justify-between">
-        <JPGLogo size="sm" showText={true} />
+        <JPGLogo size="sm" showText={true} /><DeveloperModePanel />
         <button
           onClick={toggleLanguage}
           className="h-8 px-3 rounded-full bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-white/10 text-xs font-bold text-[#007AFF] dark:text-blue-400 flex items-center gap-1.5 shadow-2xs hover:bg-gray-50 active:scale-95 transition-all cursor-pointer"
@@ -63,7 +63,7 @@ export const OnboardingView: React.FC = () => {
 
       {/* Bottom Action Button & Login Link */}
       <div className="space-y-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-        <DeveloperAccess />
+
         <button
           id="get-started-btn"
           onClick={handleGetStarted}
@@ -76,6 +76,7 @@ export const OnboardingView: React.FC = () => {
           id="explore-guest-btn"
           onClick={() => {
             localStorage.setItem('jpg_has_onboarded', 'true');
+            sessionStorage.setItem('myjpg_guest_browsing', 'true');
             replaceView('home');
           }}
           className="w-full py-2.5 rounded-2xl bg-white dark:bg-[#1E293B] hover:bg-gray-50 dark:hover:bg-[#2A3B52] text-[#007AFF] dark:text-blue-400 border border-gray-200 dark:border-white/10 font-bold text-xs tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"

@@ -30,6 +30,9 @@ export const LocationPermissionRequiredView: React.FC<LocationPermissionRequired
   const [isRetrying, setIsRetrying] = useState(false);
 
   const handleAllowAndRetry = async () => {
+    if (errorMessage?.includes('Enable device location')) {
+      (window as any).MYJPGGps?.postMessage(JSON.stringify({action: 'settings'}));
+    }
     setIsRetrying(true);
     await requestRealDeviceLocation();
     setIsRetrying(false);

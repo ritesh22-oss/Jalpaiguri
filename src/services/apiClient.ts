@@ -1,3 +1,4 @@
+import { nativePlaces } from './nativePlaces';
 import { apiBaseUrl } from '../lib/apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from '../lib/developerTestMode';
@@ -327,11 +328,14 @@ class ApiClient {
       if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
 
       if (!response.ok) {
+        const body = await response.text();
         let errData: any = null;
-        try {
-          errData = await response.json();
-        } catch {
-          // ignore non-json error responses
+        try { errData = JSON.parse(body); } catch { /* Vercel also returns plain text. */ }
+        if (/^A server error has occurred\s+FUNCTION_INVOCATION_FAILED/.test(body)) {
+          console.warn('MYJPG function invocation failed', {
+            method: fetchOptions.method || 'GET', path: endpoint.split('?')[0],
+            origin: globalThis.location?.origin, requestId: response.headers.get('x-vercel-id')
+          });
         }
 
         if (
@@ -381,6 +385,10 @@ class ApiClient {
       if (err instanceof ApiClientError) {
         throw err;
       }
+      console.warn('MYJPG transport failed', {
+        method: fetchOptions.method || 'GET', path: endpoint.split('?')[0],
+        origin: globalThis.location?.origin, exception: err?.name, message: err?.message
+      });
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
       throw new ApiClientError(
         userFacingApiError(0, endpoint, isOffline ? 'No internet connection detected.' : err?.message || 'Network failure'),
@@ -457,6 +465,8 @@ class ApiClient {
     placeId: string,
     options?: { sessionToken?: string; language?: 'en' | 'bn'; signal?: AbortSignal }
   ): Promise<any> {
+    const native = nativePlaces<any>('details', {placeId, sessionToken: options?.sessionToken, languageCode: options?.language}, options?.signal);
+    if (native) return native;
     const sp = new URLSearchParams();
     if (options?.sessionToken) sp.set('sessionToken', options.sessionToken);
     if (options?.language) sp.set('language', options.language);
@@ -480,6 +490,8 @@ class ApiClient {
     },
     options?: { signal?: AbortSignal }
   ): Promise<{ suggestions?: AutocompletePredictionItem[] }> {
+    const native = nativePlaces<{suggestions?: AutocompletePredictionItem[]}>('autocomplete', params, options?.signal);
+    if (native) return native;
     return this.post<{ suggestions?: AutocompletePredictionItem[] }>('/api/places/autocomplete', params, {
       skipAuth: true,
       signal: options?.signal
@@ -494,6 +506,8 @@ class ApiClient {
     lng: number,
     options?: { placeId?: string; language?: 'en' | 'bn'; signal?: AbortSignal }
   ): Promise<ReverseGeocodeResponse> {
+    const native = !options?.placeId && nativePlaces<ReverseGeocodeResponse>('reverse', {lat, lng, languageCode: options?.language}, options?.signal);
+    if (native) return native;
     const sp = new URLSearchParams({ lat: String(lat), lng: String(lng) });
     if (options?.placeId) sp.set('placeId', options.placeId);
     if (options?.language) sp.set('language', options.language);
@@ -519,6 +533,8 @@ class ApiClient {
     },
     options?: { signal?: AbortSignal }
   ): Promise<{ places?: GooglePlaceNewResult[] }> {
+    const native = nativePlaces<{places?: GooglePlaceNewResult[]}>('search', params, options?.signal);
+    if (native) return native;
     return this.post<{ places?: GooglePlaceNewResult[] }>('/api/places/search-text', params, {
       skipAuth: true,
       signal: options?.signal
@@ -568,6 +584,20 @@ class ApiClient {
   /**
    * Compute turn-by-turn route using official Google Routes API v2 proxy
    */
+  public autocomplete = this.autocompletePlaces;
+  public searchPlaces = this.searchPlacesText;
+  public searchNearby = this.searchPlacesNearby;
+  public calculateRoute = this.computeRoute;
+
+  public async geocodeAddress(address: string, options?: { signal?: AbortSignal }) {
+    const textQuery = address.trim();
+    if (!textQuery) throw new Error('Enter an address.');
+    const result = await this.searchPlacesText({ textQuery, maxResultCount: 1, restrictToJalpaiguri: false }, options);
+    const place = result.places?.[0];
+    if (!place?.location) throw new Error('No matching address found.');
+    return { lat: place.location.latitude, lng: place.location.longitude, address: place.formattedAddress, placeId: place.id };
+  }
+
   public computeRoute(params: RoutesComputeRequest, options?: { signal?: AbortSignal }): Promise<RoutesComputeResponse> {
     return this.post<RoutesComputeResponse>('/api/routes/compute', params, {
       skipAuth: true,

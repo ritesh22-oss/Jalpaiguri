@@ -368,6 +368,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const tapCacheRef = useRef<Map<string, ReverseGeocodeResponse>>(new Map());
   const tapAbortRef = useRef<AbortController | null>(null);
   const autocompleteAbortRef = useRef<AbortController | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const routeAbortRef = useRef<AbortController | null>(null);
   const sessionTokenRef = useRef<string>(createSessionToken());
   const suppressNextAutocompleteRef = useRef(false);
@@ -379,6 +380,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     return () => {
       tapAbortRef.current?.abort();
       autocompleteAbortRef.current?.abort();
+      searchAbortRef.current?.abort();
       routeAbortRef.current?.abort();
     };
   }, []);
@@ -462,7 +464,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       const cacheKey = `${startPt.lat.toFixed(4)},${startPt.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}:${mode}`;
 
       try {
-        const res = await apiClient.computeRoute(
+        const res = await apiClient.calculateRoute(
           {
             origin: { lat: startPt.lat, lng: startPt.lng },
             destination: { lat: dest.lat, lng: dest.lng },
@@ -787,7 +789,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       suppressNextAutocompleteRef.current = false;
       return;
     }
-    if (!isFullscreen || trimmed.length < 2) {
+    if (trimmed.length < 2) {
       setAutocompleteSuggestions([]);
       setIsAutocompleting(false);
       return;
@@ -801,16 +803,17 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       setSearchError(null);
 
       try {
-        const res = await apiClient.autocompletePlaces(
+        const res = await apiClient.autocomplete(
           {
             input: trimmed,
             sessionToken: sessionTokenRef.current,
             languageCode,
-            restrictToJalpaiguri: true,
+            restrictToJalpaiguri: false,
             origin: { lat: safeLat, lng: safeLng }
           },
           { signal: controller.signal }
         );
+        if (controller.signal.aborted) return;
         setAutocompleteSuggestions(res.suggestions || []);
       } catch (err: any) {
         if (controller.signal.aborted || (err instanceof ApiClientError && err.status === 499)) return;
@@ -821,7 +824,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); autocompleteAbortRef.current?.abort(); };
   }, [fullscreenSearch, isFullscreen, languageCode, safeLat, safeLng]);
 
   const handleSelectPrediction = async (prediction: AutocompletePredictionItem) => {
@@ -835,10 +838,14 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     setSearchResults([]);
     setSearchError(null);
 
+    tapAbortRef.current?.abort();
+    const controller = new AbortController();
+    tapAbortRef.current = controller;
     try {
       const detail = await apiClient.getPlaceDetails(pred.placeId, {
-        sessionToken: sessionTokenRef.current
+        sessionToken: sessionTokenRef.current, language: languageCode, signal: controller.signal
       });
+      if (controller.signal.aborted) return;
       sessionTokenRef.current = createSessionToken();
 
       if (detail?.location) {
@@ -886,6 +893,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         });
       }
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       setSearchError(friendlyMapError(err, 'Unable to load details for selected place.'));
     }
   };
@@ -896,21 +904,25 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       if (!q) return;
       autocompleteAbortRef.current?.abort();
       setAutocompleteSuggestions([]);
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
       setIsSearching(true);
       setSearchError(null);
       try {
-        const res = await apiClient.searchPlacesText({
+        const res = await apiClient.searchPlaces({
           textQuery: q,
-          lat: JALPAIGURI_SERVICE_REGION.lat,
-          lng: JALPAIGURI_SERVICE_REGION.lng,
+          lat: safeLat,
+          lng: safeLng,
           radiusMeters: 8000,
           maxResultCount: 8,
           languageCode,
-          restrictToJalpaiguri: true
-        });
+          restrictToJalpaiguri: false
+        }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         const list = res.places || [];
         if (list.length === 0) {
-          setSearchError(`No Jalpaiguri places found for "${q}". Try adding a nearby road or area name.`);
+          setSearchError(`No places found for "${q}". Try adding a nearby road or area name.`);
           setSearchResults([]);
           return;
         }
@@ -927,13 +939,14 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
           });
         }
       } catch (err: any) {
+        if (controller.signal.aborted) return;
         console.error('Places Text Search failed:', err);
         setSearchError(friendlyMapError(err, 'Place search is temporarily unavailable.'));
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
     },
-    [languageCode, selectDestination]
+    [languageCode, selectDestination, safeLat, safeLng]
   );
 
   useEffect(() => {
@@ -985,8 +998,13 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     const clickedPlaceId = ev?.detail?.placeId || undefined;
     if (!latLng) return;
 
+    if (clickedPlaceId) {
+      await inspectPlaceById(clickedPlaceId);
+      return;
+    }
     const { lat, lng } = latLng;
     const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}:${clickedPlaceId || ''}:${languageCode}`;
+    tapAbortRef.current?.abort();
     const cached = tapCacheRef.current.get(cacheKey);
     if (cached) {
       applyReverseGeocodeToState(cached, lat, lng);
@@ -1047,8 +1065,8 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         prev
           ? {
               ...prev,
-              title: 'Place lookup unavailable',
-              category: 'Retry available',
+              title: 'Selected point',
+              category: '',
               isLoading: false,
               error: friendlyMapError(err, 'Unable to identify this location right now.')
             }
@@ -1097,6 +1115,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       const payload = JSON.stringify({
         centerLat: inspectedPoint?.lat ?? destination?.lat ?? safeLat,
         centerLng: inspectedPoint?.lng ?? destination?.lng ?? safeLng,
+        isSimulating,
         userLat: safeLat,
         userLng: safeLng,
         destinationLat: destination?.lat ?? inspectedPoint?.lat ?? null,
@@ -1157,21 +1176,22 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       }
     >
       {/* Header Bar */}
-      {isFullscreen ? (
         <div className="px-4 py-3 border-b border-[#F0ECE1] bg-white space-y-2.5 shrink-0 shadow-sm z-20 relative">
           <div className="flex items-center gap-2.5">
-            <button
+            {isFullscreen && <button
               onClick={() => setIsFullscreen(false)}
               className="p-1.5 rounded-full hover:bg-gray-100 transition-colors cursor-pointer shrink-0"
               aria-label="Exit Fullscreen Map"
             >
               <ArrowLeft className="w-5 h-5 text-gray-700" />
-            </button>
+            </button>}
             <div className="flex-1 relative flex items-center bg-gray-100/80 rounded-full border border-gray-200/70 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all shadow-inner">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search Kadamtala, hospitals, schools, shops..."
+                aria-label="Search places"
+                enterKeyHint="search"
+                placeholder={languageCode === 'bn' ? 'স্থান, রাস্তা বা দোকান খুঁজুন…' : 'Search Kadamtala, hospitals, schools, shops...'}
                 className="w-full bg-transparent py-2.5 pl-10 pr-20 text-sm font-medium text-gray-900 focus:outline-none"
                 value={fullscreenSearch}
                 onChange={(e) => {
@@ -1362,7 +1382,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             </p>
           )}
         </div>
-      ) : (
+      {!isFullscreen && (
         <div className="px-4 py-3 border-b border-[#F0ECE1] flex items-center justify-between bg-white shrink-0 gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#007AFF] flex items-center justify-center shrink-0">

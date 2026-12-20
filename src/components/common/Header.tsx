@@ -1,3 +1,4 @@
+import { DeveloperModePanel } from './DeveloperAccess';
 import React from 'react';
 import { ArrowLeft, Search, Shield, Sun, Moon, Globe, Home } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
@@ -69,6 +70,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2">
+        <DeveloperModePanel />
         {/* PWA Install Button */}
         <PWAInstallButton />
 

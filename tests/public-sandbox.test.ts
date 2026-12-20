@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createPublicSandboxRouter } from '../server/publicSandbox';
 import { testSessionGuard } from '../server/testSessionGuard';
-import { canExploreSandboxAsGuest } from '../src/utils/guestAccess';
-import { readSandboxSession, persistSandboxSession, SANDBOX_STORAGE_KEY } from '../src/lib/publicSandbox';
+import { canExploreAsGuest } from '../src/utils/guestAccess';
+import { clearLegacySandbox, SANDBOX_STORAGE_KEY } from '../src/lib/publicSandbox';
 
 test('public entry requires no Firebase approval; signed-in accounts get a verified server write lock', async () => {
   const sessions = new Map<string, any>();
@@ -65,20 +65,17 @@ test('public entry requires no Firebase approval; signed-in accounts get a verif
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 test('guest exploration never grants profile, merchant or administrator privileges', () => {
-  assert.equal(canExploreSandboxAsGuest('home', true), true);
-  assert.equal(canExploreSandboxAsGuest('shop-marketplace', true), true);
-  assert.equal(canExploreSandboxAsGuest('home', false), false);
-  for (const view of ['admin-dashboard', 'admin-notifications', 'merchant-dashboard', 'profile', 'create-blood-request'] as const) assert.equal(canExploreSandboxAsGuest(view, true), false);
+  assert.equal(canExploreAsGuest('home', true), true);
+  assert.equal(canExploreAsGuest('shop-marketplace', true), true);
+  assert.equal(canExploreAsGuest('home', false), false);
+  for (const view of ['admin-dashboard', 'admin-notifications', 'merchant-dashboard', 'profile', 'create-blood-request'] as const) assert.equal(canExploreAsGuest(view, true), false);
 });
-test('persisted public simulation is explicit, bounded to valid coordinates, and reset removes it', () => {
-  const storage = new Map<string, string>();
-  const previous = (globalThis as any).localStorage;
-  (globalThis as any).localStorage = { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) };
+test('migration removes legacy sandbox and preserves unrelated preferences', () => {
+  const storage = new Map([[SANDBOX_STORAGE_KEY, 'legacy'], ['language', 'bn']]);
+  const previous = globalThis.localStorage;
+  (globalThis as any).localStorage = {removeItem: (key: string) => storage.delete(key)};
   try {
-    const session = { mode: 'JALPAIGURI_CITY', location: { lat: 26.5265, lng: 88.723, name: 'Jalpaiguri test', locality: 'Jalpaiguri', locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() } } as const;
-    persistSandboxSession(session); assert.deepEqual(readSandboxSession(), session);
-    storage.set(SANDBOX_STORAGE_KEY, JSON.stringify({ ...session, location: { ...session.location, lat: 999 } }));
-    assert.equal(readSandboxSession(), null);
-    persistSandboxSession(null); assert.equal(readSandboxSession(), null);
+    clearLegacySandbox();
+    assert.deepEqual([...storage], [['language', 'bn']]);
   } finally { (globalThis as any).localStorage = previous; }
 });

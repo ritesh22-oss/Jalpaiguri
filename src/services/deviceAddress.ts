@@ -72,10 +72,6 @@ export async function resolveDeviceAddress(lat: number, lng: number,
   const native = await nativeReverseGeocode(lat, lng).catch(() => null);
   if (native) return native;
   try {
-    const browserAddress = await browser(lat, lng);
-    if (browserAddress?.locality || browserAddress?.city || browserAddress?.name) return browserAddress;
-  } catch { /* The deployed backend is the next legitimate source. */ }
-  try {
     const data = await backend(lat, lng);
     if (data.success && (data.name || data.locality || data.city)) {
       const locality = data.locality || data.city || '';
@@ -87,23 +83,29 @@ export async function resolveDeviceAddress(lat: number, lng: number,
       country: data.country || '', pincode: data.pincode || '', road: data.road || '', source: 'server' };
     }
   } catch { /* The existing browser key can resolve addresses when a REST key is misconfigured. */ }
+  try {
+    const browserAddress = await browser(lat, lng);
+    if (browserAddress?.locality || browserAddress?.city || browserAddress?.name) return browserAddress;
+  } catch { /* Both address providers were unavailable. */ }
   throw new Error('No address could be resolved for this location.');
 }
 
+const nativeAddressCallbacks = new Map<string, (payload: unknown) => void>();
 async function nativeReverseGeocode(lat: number, lng: number): Promise<DeviceAddress | null> {
   if (typeof window === 'undefined') return null;
   const bridge = (window as any).AndroidLocation;
   if (!bridge || typeof bridge.reverseGeocode !== 'function') return null;
   const requestId = `address-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const callbacks = nativeAddressCallbacks;
+  (window as any).__myjpgNativeAddress = (id: string, payload: unknown) => callbacks.get(id)?.(payload);
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
-      delete (window as any).__myjpgNativeAddress;
+      callbacks.delete(requestId);
       reject(new Error('Native address lookup timed out.'));
     }, 7000);
-    (window as any).__myjpgNativeAddress = (id: string, payload: any) => {
-      if (id !== requestId) return;
+    callbacks.set(requestId, (payload: any) => {
       window.clearTimeout(timer);
-      delete (window as any).__myjpgNativeAddress;
+      callbacks.delete(requestId);
       if (!payload?.success) return reject(new Error(payload?.error || 'Native address lookup failed.'));
       const locality = String(payload.locality || '');
       const city = String(payload.city || '');
@@ -111,7 +113,7 @@ async function nativeReverseGeocode(lat: number, lng: number): Promise<DeviceAdd
       const state = String(payload.state || '');
       resolve({ name: formatAddressLabel({ locality, city, district, state }), locality, city, district, state,
         country: String(payload.country || ''), pincode: String(payload.postalCode || ''), road: String(payload.road || ''), source: 'native' });
-    };
-    try { bridge.reverseGeocode(lat, lng, requestId); } catch (error) { window.clearTimeout(timer); reject(error); }
+    });
+    try { bridge.reverseGeocode(lat, lng, requestId); } catch (error) { callbacks.delete(requestId); window.clearTimeout(timer); reject(error); }
   });
 }

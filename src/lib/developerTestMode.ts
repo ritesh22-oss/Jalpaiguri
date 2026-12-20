@@ -1,6 +1,5 @@
-import { readSandboxSession } from './publicSandbox';
 // Public sandbox state restricts operations; it never confers production permissions.
-let testMode = Boolean(readSandboxSession());
+let testMode = false;
 let confirmedTestSession = testMode;
 export const isDeveloperTestMode = () => testMode;
 export const isActiveDeveloperTestSession = () => testMode && confirmedTestSession;

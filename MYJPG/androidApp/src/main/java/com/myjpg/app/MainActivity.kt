@@ -66,14 +66,49 @@ class MainActivity : ComponentActivity() {
         filePathCallback = null
     }
 
-    private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
-        val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        if (fineGranted || coarseGranted) {
-            Log.d(TAG, "Location permissions granted for WebView Geolocation")
+    private val gps by lazy { ForegroundGps(this) }
+    private var gpsId: String? = null
+    private var gpsReply: androidx.webkit.JavaScriptReplyProxy? = null
+    private var webPermissionResult: (() -> Unit)? = null
+    private var permissionPending = false
+    private var settingsPending = false
+    private fun granted() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionPending = false
+        webPermissionResult?.invoke()
+        webPermissionResult = null
+        if (granted()) startGps() else gpsError(1, "Location permission denied. Allow location in app settings.")
+    }
+    private val locationSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        settingsPending = false
+        if (locationEnabled()) startGps() else gpsError(2, "Enable device location and retry.")
+    }
+    private fun locationEnabled() = androidx.core.location.LocationManagerCompat.isLocationEnabled(
+        getSystemService(LOCATION_SERVICE) as android.location.LocationManager)
+    private fun gpsError(code: Int, message: String) {
+        gpsReply?.postMessage(JSONObject().put("id", gpsId).put("error", JSONObject().put("code", code).put("message", message)).toString())
+    }
+    private fun startGps() {
+        val id = gpsId ?: return
+        if (!granted()) {
+            if (!permissionPending) {
+                permissionPending = true
+                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+            return
         }
+        if (!locationEnabled()) {
+            gpsError(2, "Enable device location and retry.")
+            return
+        }
+        gps.start({ fix ->
+            if (gpsId == id) {
+                val coords = JSONObject().put("latitude", fix.latitude).put("longitude", fix.longitude).put("accuracy", fix.accuracy.toDouble())
+                gpsReply?.postMessage(JSONObject().put("id", id).put("coords", coords).put("timestamp", fix.time).toString())
+            }
+        }, { gpsError(2, "Unable to obtain a fresh precise location.") })
     }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
@@ -105,7 +140,6 @@ class MainActivity : ComponentActivity() {
             .build()
 
         // Request Location Permissions at Startup
-        requestLocationPermissions()
 
         webView = WebView(this).apply {
             setBackgroundColor(appSurfaceColor)
@@ -184,7 +218,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
-                    callback?.invoke(origin, true, false)
+                    val trusted = origin?.trimEnd('/') == "https://appassets.androidplatform.net"
+                    if (!trusted || granted()) {
+                        callback?.invoke(origin, trusted && granted(), false)
+                    } else {
+                        webPermissionResult = { callback?.invoke(origin, granted(), false) }
+                        if (!permissionPending) {
+                            permissionPending = true
+                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }
+                    }
                 }
 
                 override fun onShowFileChooser(
@@ -206,6 +249,26 @@ class MainActivity : ComponentActivity() {
         }
         // Origin-scoped bridge: third-party frames and external pages cannot invoke phone auth.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "MYJPGGps", setOf("https://appassets.androidplatform.net")) { _, message, _, mainFrame, reply ->
+                if (!mainFrame) return@addWebMessageListener
+                val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+                val id = data.optString("id")
+                when (data.optString("action")) {
+                    "settings" -> if (!settingsPending && !locationEnabled()) {
+                        settingsPending = true
+                        locationSettings.launch(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    }
+                    "start" -> { gps.stop(); gpsId = id; gpsReply = reply; startGps() }
+                    "stop" -> if (id == gpsId) { gps.stop(); gpsId = null; gpsReply = null }
+                }
+            }
+            val mapBridge = com.myjpg.app.maps.PlacesWebBridge(applicationContext)
+            WebViewCompat.addWebMessageListener(webView, "MYJPGPlaces", setOf("https://appassets.androidplatform.net")) { _, message, _, mainFrame, reply ->
+                if (mainFrame) lifecycleScope.launch {
+                    val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@launch
+                    reply.postMessage(mapBridge.lookup(data).toString())
+                }
+            }
             WebViewCompat.addWebMessageListener(
                 webView, "MYJPGPhoneAuth", setOf("https://appassets.androidplatform.net")
             ) { _, message, _, isMainFrame, _ ->
@@ -316,15 +379,18 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun requestLocationPermissions() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
+    override fun onStop() {
+        gps.stop()
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (gpsId != null && granted()) startGps()
+    }
+
+    private val nativeMap = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) webView.evaluateJavascript("window.dispatchEvent(new Event('myjpg-real-gps'))", null)
     }
 
     // Native JavaScript Interface Bridge
@@ -373,6 +439,14 @@ class MainActivity : ComponentActivity() {
                 if (!paramsJson.isNullOrBlank()) {
                     try {
                         val json = JSONObject(paramsJson)
+                        if (json.optBoolean("isSimulating")) {
+                            val lat = json.optDouble("userLat")
+                            val lng = json.optDouble("userLng")
+                            if (lat in -90.0..90.0 && lng in -180.0..180.0) {
+                                intent.putExtra("simulatedLat", lat)
+                                intent.putExtra("simulatedLng", lng)
+                            }
+                        }
                         if (json.has("centerLat") && !json.isNull("centerLat")) {
                             intent.putExtra(NativeMapActivity.EXTRA_CENTER_LAT, json.getDouble("centerLat"))
                         }
@@ -397,7 +471,7 @@ class MainActivity : ComponentActivity() {
                         Log.w(TAG, "Unable to parse openNativeMap JSON: ${e.message}")
                     }
                 }
-                startActivity(intent)
+                nativeMap.launch(intent)
             }
         }
 

@@ -32,21 +32,35 @@ class NativeMapActivity : ComponentActivity() {
         private const val GMP_SOLUTION_CHANNEL = "gmp_mcp_codeassist_v1_aistudio"
     }
 
-    private lateinit var fusedLocationClient: FusedLocationProviderClient
-
-    private var userGpsLocation by mutableStateOf<LatLng?>(null)
-    private var hasLocationPermission by mutableStateOf(false)
-
-    private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val granted = (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
-            (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true)
-        hasLocationPermission = granted
-        if (granted) {
-            fetchDeviceGps()
-        }
+    private val gps by lazy { com.myjpg.app.ForegroundGps(this) }
+    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+    private val expired = Runnable { finish() }
+    private val polygon by lazy {
+        val data = org.json.JSONArray(assets.open("www/municipal-polygon.json").bufferedReader().use { it.readText() })
+        List(data.length()) { i -> data.getJSONArray(i).let { LatLng(it.getDouble(0), it.getDouble(1)) } }
     }
+    private fun inside(point: LatLng, accuracy: Double = 0.0): Boolean {
+        val east = 111320 * kotlin.math.cos(Math.toRadians(point.latitude))
+        var result = false
+        var previous = polygon.last()
+        for (vertex in polygon) {
+            val x = (previous.longitude - point.longitude) * east
+            val y = (previous.latitude - point.latitude) * 111320
+            val dx = (vertex.longitude - previous.longitude) * east
+            val dy = (vertex.latitude - previous.latitude) * 111320
+            val fraction = (-(x * dx + y * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
+            if (kotlin.math.hypot(x + fraction * dx, y + fraction * dy) <= accuracy) return false
+            if ((vertex.longitude > point.longitude) != (previous.longitude > point.longitude) &&
+                point.latitude < (previous.latitude - vertex.latitude) * (point.longitude - vertex.longitude) /
+                    (previous.longitude - vertex.longitude) + vertex.latitude) result = !result
+            previous = vertex
+        }
+        return result
+    }
+    private var userGpsLocation by mutableStateOf<LatLng?>(null)
+    private var centerRequest by mutableStateOf(0)
+    private var recenterNext = false
+    private val simulated get() = intent.hasExtra("simulatedLat")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -58,12 +72,10 @@ class NativeMapActivity : ComponentActivity() {
             Places.initializeWithNewPlacesApiEnabled(applicationContext, mapsKey)
         }
 
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
-        hasLocationPermission = checkLocationPermission()
-        if (hasLocationPermission) {
-            fetchDeviceGps()
-        } else {
-            requestLocationPermissions()
+        if (simulated) {
+            val selected = LatLng(intent.getDoubleExtra("simulatedLat", 0.0), intent.getDoubleExtra("simulatedLng", 0.0))
+            if (!inside(selected)) { finish(); return }
+            userGpsLocation = selected
         }
 
         val centerLat = intent.getDoubleExtra(EXTRA_CENTER_LAT, JalpaiguriGeoUtils.JALPAIGURI_CENTER.latitude)
@@ -74,7 +86,7 @@ class NativeMapActivity : ComponentActivity() {
             MapPlaceItem(
                 id = "intent-dest",
                 name = intent.getStringExtra(EXTRA_DEST_NAME) ?: "Selected Destination",
-                address = "Jalpaiguri, West Bengal",
+                address = "",
                 category = "Destination",
                 latLng = LatLng(
                     intent.getDoubleExtra(EXTRA_DEST_LAT, centerLat),
@@ -88,15 +100,20 @@ class NativeMapActivity : ComponentActivity() {
         val initialQuery = intent.getStringExtra(EXTRA_INITIAL_QUERY)
 
         setContent {
-            MaterialTheme {
-                JalpaiguriMapScreen(
+            val palette = if (androidx.compose.foundation.isSystemInDarkTheme())
+                androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()
+            MaterialTheme(colorScheme = palette) {
+                if (userGpsLocation == null) androidx.compose.material3.CircularProgressIndicator()
+                else JalpaiguriMapScreen(
                     initialCenter = initialCenter,
                     initialDestination = initialDestination,
                     initialQuery = initialQuery,
                     userGpsLocation = userGpsLocation,
-                    hasLocationPermission = hasLocationPermission,
-                    onRequestLocationPermission = { requestLocationPermissions() },
-                    onRecenterGps = { fetchDeviceGps() },
+                    centerRequest = centerRequest,
+                    onRecenterGps = {
+                        if (simulated) { setResult(RESULT_OK); finish() }
+                        else { recenterNext = true; fetchDeviceGps() }
+                    },
                     onBack = { finish() }
                 )
             }
@@ -111,23 +128,31 @@ class NativeMapActivity : ComponentActivity() {
         return fine || coarse
     }
 
-    private fun requestLocationPermissions() {
-        locationPermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
+    private fun fetchDeviceGps() {
+        if (!checkLocationPermission()) { finish(); return }
+        timer.removeCallbacks(expired)
+        timer.postDelayed(expired, 20000)
+        gps.start({ fix ->
+            val point = LatLng(fix.latitude, fix.longitude)
+            if (!inside(point, fix.accuracy.toDouble())) { finish() }
+            else {
+                userGpsLocation = point
+                if (recenterNext) { centerRequest++; recenterNext = false }
+                timer.removeCallbacks(expired)
+                timer.postDelayed(expired, (fix.time + 60000 - System.currentTimeMillis()).coerceAtLeast(0))
+            }
+        }, { finish() })
     }
 
-    @SuppressLint("MissingPermission")
-    private fun fetchDeviceGps() {
-        if (!checkLocationPermission()) return
-        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-            .addOnSuccessListener { loc ->
-                if (loc != null) {
-                    userGpsLocation = LatLng(loc.latitude, loc.longitude)
-                }
-            }
+    override fun onStart() {
+        super.onStart()
+        if (!simulated) fetchDeviceGps()
+    }
+
+    override fun onStop() {
+        gps.stop()
+        timer.removeCallbacks(expired)
+        if (!simulated) userGpsLocation = null
+        super.onStop()
     }
 }

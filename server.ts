@@ -525,7 +525,7 @@ app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
     input: input.trim(),
     languageCode: languageCode === 'bn' ? 'bn' : 'en',
     regionCode: 'IN',
-    includedRegionCodes: ['IN']
+    ...(restrictToJalpaiguri ? { includedRegionCodes: ['IN'] } : {})
   };
 
   if (sessionToken && typeof sessionToken === 'string') {
@@ -549,7 +549,7 @@ app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
   } else {
     body.locationBias = {
       circle: {
-        center: { latitude: 26.5228, longitude: 88.7245 },
+        center: body.origin,
         radius: 25000.0
       }
     };

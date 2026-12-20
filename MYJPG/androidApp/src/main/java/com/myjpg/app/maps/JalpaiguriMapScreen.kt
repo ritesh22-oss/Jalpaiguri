@@ -5,6 +5,8 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,9 +65,6 @@ import kotlinx.coroutines.tasks.await
 
 private const val TAG = "MYJPG_MapScreen"
 private val BrandBlue = Color(0xFF007AFF)
-private val WarmCream = Color(0xFFFAF8F5)
-private val DeepSlate = Color(0xFF0F172A)
-private val MutedSlate = Color(0xFF64748B)
 private val AmberWarnBg = Color(0xFFFFFBEB)
 private val AmberWarnText = Color(0xFF92400E)
 private val TealAccent = Color(0xFF0F766E)
@@ -76,8 +75,7 @@ fun JalpaiguriMapScreen(
     initialDestination: MapPlaceItem?,
     initialQuery: String?,
     userGpsLocation: LatLng?,
-    hasLocationPermission: Boolean,
-    onRequestLocationPermission: () -> Unit,
+    centerRequest: Int,
     onRecenterGps: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -95,7 +93,11 @@ fun JalpaiguriMapScreen(
     }
 
     val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(initialCenter, 15f)
+        position = CameraPosition.fromLatLngZoom(initialCenter, 17f)
+    }
+
+    LaunchedEffect(centerRequest) {
+        if (centerRequest > 0 && userGpsLocation != null) cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(userGpsLocation, 17f))
     }
 
     var searchQuery by remember { mutableStateOf(initialQuery.orEmpty()) }
@@ -160,8 +162,8 @@ fun JalpaiguriMapScreen(
         val parts = JalpaiguriGeoUtils.extractAddressParts(addressComponents?.asList())
         return MapPlaceItem(
             id = id ?: "${loc.latitude},${loc.longitude}",
-            name = displayName ?: "Jalpaiguri Place",
-            address = formattedAddress ?: shortFormattedAddress ?: "Jalpaiguri, West Bengal",
+            name = displayName ?: formattedAddress ?: "Selected place",
+            address = formattedAddress ?: shortFormattedAddress.orEmpty(),
             category = primaryTypeDisplayName ?: primaryType?.replace('_', ' ') ?: "Place",
             latLng = loc,
             rating = rating,
@@ -170,7 +172,7 @@ fun JalpaiguriMapScreen(
             kind = LocationKind.POI,
             roadName = parts.roadName,
             locality = parts.locality.ifBlank { parts.city },
-            city = parts.city.ifBlank { "Jalpaiguri" },
+            city = parts.city,
             postalCode = parts.postalCode,
             distanceMetersFromTap = tapOrigin?.let { JalpaiguriGeoUtils.haversineMeters(it, loc) }
         )
@@ -375,7 +377,7 @@ fun JalpaiguriMapScreen(
     }
 
     // Debounced Programmatic Places Autocomplete (300ms)
-    LaunchedEffect(searchQuery, placesClient) {
+    LaunchedEffect(searchQuery, placesClient, userGpsLocation) {
         if (suppressNextAutocomplete) {
             suppressNextAutocomplete = false
             return@LaunchedEffect
@@ -397,7 +399,7 @@ fun JalpaiguriMapScreen(
             val origin = userGpsLocation ?: JalpaiguriGeoUtils.JALPAIGURI_CENTER
             val req = FindAutocompletePredictionsRequest.builder()
                 .setQuery(trimmed)
-                .setLocationRestriction(bounds)
+                .setLocationBias(bounds)
                 .setOrigin(origin)
                 .setCountries(listOf("IN"))
                 .setSessionToken(sessionToken)
@@ -433,17 +435,11 @@ fun JalpaiguriMapScreen(
             return
         }
 
-        val scopedQuery = if (trimmed.contains("jalpaiguri", ignoreCase = true) || trimmed.contains("জলপাইগুড়ি")) {
-            trimmed
-        } else {
-            "$trimmed, Jalpaiguri"
-        }
-
         scope.launch {
             isSearchingPlaces = true
             statusMessage = null
             try {
-                val request = SearchByTextRequest.builder(scopedQuery, placeFields)
+                val request = SearchByTextRequest.builder(trimmed, placeFields)
                     .setLocationBias(CircularBounds.newInstance(JalpaiguriGeoUtils.JALPAIGURI_CENTER, 8000.0))
                     .setRegionCode("IN")
                     .setMaxResultCount(10)
@@ -453,7 +449,7 @@ fun JalpaiguriMapScreen(
                 val mapped = response.places.mapNotNull { it.toMapPlaceItem() }
                 searchPlaces = mapped
                 if (mapped.isEmpty()) {
-                    statusMessage = "No Google Places matched \"$trimmed\" in Jalpaiguri."
+                    statusMessage = "No Google Places matched \"$trimmed\"."
                 } else {
                     val first = mapped.first()
                     selectedPlace = first
@@ -584,7 +580,7 @@ fun JalpaiguriMapScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(WarmCream)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         if (!mapsKeyConfigured) {
             Column(
@@ -607,13 +603,13 @@ fun JalpaiguriMapScreen(
                     text = "Google Maps API Key Not Configured",
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp,
-                    color = DeepSlate
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Add MAPS_API_KEY=your_key to MYJPG/local.properties and rebuild the APK to render native Google Maps.",
                     fontSize = 13.sp,
-                    color = MutedSlate
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)) {
@@ -631,7 +627,7 @@ fun JalpaiguriMapScreen(
                 mapType = mapType,
                 isBuildingEnabled = true,
                 isTrafficEnabled = isTrafficEnabled,
-                isMyLocationEnabled = hasLocationPermission
+                isMyLocationEnabled = false
             ),
             uiSettings = MapUiSettings(
                 zoomControlsEnabled = false,
@@ -658,6 +654,8 @@ fun JalpaiguriMapScreen(
                 inspectTappedCoordinates(clickedLatLng)
             }
         ) {
+            userGpsLocation?.let { Marker(state = MarkerState(position = it), title = "My location") }
+
             val activeRoute = routeResult
             if (activeRoute != null && activeRoute.polylinePoints.size >= 2) {
                 Polyline(
@@ -727,7 +725,7 @@ fun JalpaiguriMapScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                 shadowElevation = 6.dp
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -739,7 +737,7 @@ fun JalpaiguriMapScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
-                                tint = DeepSlate
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -781,7 +779,7 @@ fun JalpaiguriMapScreen(
                     if (autocompleteSuggestions.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = WarmCream,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             tonalElevation = 1.dp
                         ) {
                             LazyColumn(
@@ -813,7 +811,7 @@ fun JalpaiguriMapScreen(
                                                 text = item.primaryText,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = DeepSlate,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -821,7 +819,7 @@ fun JalpaiguriMapScreen(
                                                 Text(
                                                     text = item.secondaryText,
                                                     fontSize = 11.sp,
-                                                    color = MutedSlate,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -915,7 +913,7 @@ fun JalpaiguriMapScreen(
                     val selected = selectedCategoryId == chip.id
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) BrandBlue else Color.White.copy(alpha = 0.95f),
+                        color = if (selected) BrandBlue else MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                         shadowElevation = 3.dp,
                         modifier = Modifier.clickable { runNearbyCategory(chip) }
                     ) {
@@ -924,7 +922,7 @@ fun JalpaiguriMapScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.White else DeepSlate
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -957,8 +955,8 @@ fun JalpaiguriMapScreen(
             }
         }
 
-        // Right-side Zoom & Recenter FAB Column
-        Column(
+        // Reclaim the map edge while suggestions or the detail sheet are open.
+        if (autocompleteSuggestions.isEmpty() && selectedPlace == null) Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 12.dp),
@@ -968,8 +966,8 @@ fun JalpaiguriMapScreen(
                 onClick = {
                     scope.launch { cameraPositionState.animate(CameraUpdateFactory.zoomIn(), 250) }
                 },
-                containerColor = Color.White,
-                contentColor = DeepSlate
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Zoom in")
             }
@@ -977,24 +975,16 @@ fun JalpaiguriMapScreen(
                 onClick = {
                     scope.launch { cameraPositionState.animate(CameraUpdateFactory.zoomOut(), 250) }
                 },
-                containerColor = Color.White,
-                contentColor = DeepSlate
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Default.Remove, contentDescription = "Zoom out")
             }
             SmallFloatingActionButton(
                 onClick = {
-                    if (!hasLocationPermission) {
-                        onRequestLocationPermission()
-                    } else {
-                        onRecenterGps()
-                        val target = userGpsLocation ?: JalpaiguriGeoUtils.JALPAIGURI_CENTER
-                        scope.launch {
-                            cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 16f), 450)
-                        }
-                    }
+                    onRecenterGps()
                 },
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = BrandBlue
             ) {
                 Icon(Icons.Default.MyLocation, contentDescription = "Recenter on My Location")
@@ -1008,8 +998,8 @@ fun JalpaiguriMapScreen(
                         )
                     }
                 },
-                containerColor = Color.White,
-                contentColor = DeepSlate
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Icon(Icons.Default.Explore, contentDescription = "Center Jalpaiguri Hub")
             }
@@ -1024,11 +1014,12 @@ fun JalpaiguriMapScreen(
                     .navigationBarsPadding()
                     .padding(12.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 10.dp
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.46f).dp)
+                        .verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -1057,7 +1048,7 @@ fun JalpaiguriMapScreen(
                                     text = place.category,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MutedSlate,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1074,7 +1065,7 @@ fun JalpaiguriMapScreen(
                                     text = place.name,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = DeepSlate,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1085,25 +1076,25 @@ fun JalpaiguriMapScreen(
                                     text = "Road: ${place.roadName}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = DeepSlate
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
                             val areaSummary = listOf(place.locality, place.city, place.postalCode)
-                                .filter { it.isNotBlank() }
+                                .filter { it.isNotBlank() }.distinct()
                                 .joinToString(", ")
                             if (areaSummary.isNotBlank()) {
                                 Text(
                                     text = areaSummary,
                                     fontSize = 11.sp,
-                                    color = MutedSlate
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
                             Text(
                                 text = place.address,
                                 fontSize = 11.sp,
-                                color = MutedSlate,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1153,7 +1144,7 @@ fun JalpaiguriMapScreen(
                                 text = "NEARBY PLACES (${place.nearbyPlaces.size})",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MutedSlate
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(
                                 modifier = Modifier
@@ -1164,7 +1155,7 @@ fun JalpaiguriMapScreen(
                                 place.nearbyPlaces.take(6).forEach { np ->
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = WarmCream,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         modifier = Modifier.clickable {
                                             inspectPlaceById(np.id, np.name, fallbackLatLng = np.latLng)
                                         }
@@ -1174,7 +1165,7 @@ fun JalpaiguriMapScreen(
                                                 text = np.name,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = DeepSlate,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1182,7 +1173,7 @@ fun JalpaiguriMapScreen(
                                             Text(
                                                 text = "${np.category}$distM",
                                                 fontSize = 10.sp,
-                                                color = MutedSlate,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1
                                             )
                                         }
@@ -1192,9 +1183,9 @@ fun JalpaiguriMapScreen(
                         }
                     }
 
-                    // Travel Mode Selector
+                    // Keep full labels at large font scales and on compact screens.
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         TravelModeOption.entries.forEach { mode ->
@@ -1210,16 +1201,17 @@ fun JalpaiguriMapScreen(
                                     travelMode = mode
                                     computeRouteTo(place, mode)
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.width((106 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp).heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (isSelected) BrandBlue else WarmCream,
-                                    contentColor = if (isSelected) Color.White else DeepSlate
+                                    containerColor = if (isSelected) BrandBlue else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    contentColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
                             ) {
                                 Icon(icon, contentDescription = mode.label, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(mode.label, maxLines = 1, softWrap = false, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1304,7 +1296,7 @@ fun JalpaiguriMapScreen(
                                         text = "${route.durationText} • ${JalpaiguriGeoUtils.formatDistanceMeters(route.distanceMeters)}",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = DeepSlate
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (route.steps.isNotEmpty()) {
                                         Text(
@@ -1329,14 +1321,14 @@ fun JalpaiguriMapScreen(
                                                 Text(
                                                     text = "• ${step.instruction}",
                                                     fontSize = 11.sp,
-                                                    color = DeepSlate,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 Text(
                                                     text = JalpaiguriGeoUtils.formatDistanceMeters(step.distanceMeters),
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MutedSlate
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -1374,7 +1366,7 @@ fun JalpaiguriMapScreen(
                                                             text = ap.name,
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = DeepSlate,
+                                                            color = MaterialTheme.colorScheme.onSurface,
                                                             maxLines = 1
                                                         )
                                                         Text(
