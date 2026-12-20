@@ -559,7 +559,7 @@ export async function extractProductsWithGemini(inputText: string, imageBase64?:
   unit: string;
   category: string;
 }>> {
-  const gemini = apiKeyService.getGeminiClient();
+  const gemini = await apiKeyService.getGeminiClientAsync();
   if (!gemini) {
     console.warn('[Gemini AI] GEMINI_API_KEY not configured. Using rule-based extractor.');
     return fallbackExtractProducts(inputText);
@@ -675,7 +675,7 @@ export async function generateShopDescriptionWithGemini(name: string, category: 
   description: string;
   descriptionBn: string;
 }> {
-  const gemini = apiKeyService.getGeminiClient();
+  const gemini = await apiKeyService.getGeminiClientAsync();
   const fallback = {
     tagline: `Your trusted ${category} destination in ${locality}, Jalpaiguri.`,
     taglineBn: `${locality}, জলপাইগুড়িতে আপনার বিশ্বস্ত ${category} প্রতিষ্ঠান।`,

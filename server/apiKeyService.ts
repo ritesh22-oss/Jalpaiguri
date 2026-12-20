@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -25,7 +24,7 @@ export interface ApiKeyServiceStatus {
 }
 
 class ApiKeyService {
-  private geminiClient: GoogleGenAI | null = null;
+  private geminiClient: any = null;
   private isGeminiInitialized = false;
 
   constructor() {
@@ -54,9 +53,11 @@ class ApiKeyService {
   }
 
   /**
-   * Lazy initialization for GoogleGenAI client with official User-Agent telemetry
+   * Lazy async initialization for GoogleGenAI client.
+   * Uses dynamic import() so the CommonJS Vercel backend bundle never triggers
+   * ERR_REQUIRE_ESM on startup for non-Gemini routes (Maps, Routes, Sandbox, Auth).
    */
-  public getGeminiClient(): GoogleGenAI | null {
+  public async getGeminiClientAsync(): Promise<any | null> {
     const key = this.getGeminiApiKey();
     if (!key) {
       return null;
@@ -64,6 +65,7 @@ class ApiKeyService {
 
     if (!this.geminiClient) {
       try {
+        const { GoogleGenAI } = await import('@google/genai');
         this.geminiClient = new GoogleGenAI({
           apiKey: key
         });
@@ -75,6 +77,13 @@ class ApiKeyService {
       }
     }
 
+    return this.geminiClient;
+  }
+
+  /**
+   * Synchronous accessor (returns cached client if already initialized via getGeminiClientAsync).
+   */
+  public getGeminiClient(): any | null {
     return this.geminiClient;
   }
 

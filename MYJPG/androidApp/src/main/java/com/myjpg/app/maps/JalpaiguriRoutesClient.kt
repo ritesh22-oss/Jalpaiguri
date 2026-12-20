@@ -19,7 +19,7 @@ object JalpaiguriRoutesClient {
     private const val GOOGLE_ROUTES_ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes"
     private const val SOLUTION_CHANNEL = "gmp_mcp_codeassist_v1_aistudio"
     private const val FIELD_MASK =
-        "routes.description,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction"
+        "routes.description,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction,routes.legs.steps.polyline.encodedPolyline"
 
     suspend fun computeRoute(
         origin: LatLng,

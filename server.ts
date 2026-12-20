@@ -10,7 +10,6 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
 import { apiKeyService } from './server/apiKeyService';
 import {
   shopStore,
@@ -79,8 +78,8 @@ app.use('/api/sandbox', createPublicSandboxRouter());
 app.use('/api', testSessionGuard());
 
 // Safe lazy initialization for Gemini AI via centralized apiKeyService
-function getGeminiClient(): GoogleGenAI | null {
-  return apiKeyService.getGeminiClient();
+async function getGeminiClient(): Promise<any | null> {
+  return apiKeyService.getGeminiClientAsync();
 }
 
 // In-Memory Database Store for real-time live sync across clients
@@ -338,7 +337,7 @@ app.post('/api/places/generate-image', async (req: Request, res: Response) => {
     });
   }
 
-  const ai = getGeminiClient();
+  const ai = await getGeminiClient();
   if (!ai) {
     return res.json({
       imageUrl: null,
@@ -808,11 +807,16 @@ app.post('/api/routes/compute', async (req: Request, res: Response) => {
     languageCode = 'en'
   } = req.body || {};
 
-  if (
-    !origin || typeof origin.lat !== 'number' || typeof origin.lng !== 'number' ||
-    !destination || typeof destination.lat !== 'number' || typeof destination.lng !== 'number'
-  ) {
-    return res.status(400).json({ error: 'Valid numeric origin and destination { lat, lng } are required.' });
+  const hasValidEndpoint = (pt: any) =>
+    Boolean(
+      pt && (
+        (typeof pt.placeId === 'string' && /^[a-zA-Z0-9_-]{4,512}$/.test(pt.placeId.trim())) ||
+        (typeof pt.lat === 'number' && typeof pt.lng === 'number' && Number.isFinite(pt.lat) && Number.isFinite(pt.lng) && Math.abs(pt.lat) <= 90 && Math.abs(pt.lng) <= 180)
+      )
+    );
+
+  if (!hasValidEndpoint(origin) || !hasValidEndpoint(destination)) {
+    return res.status(400).json({ error: 'Valid origin and destination coordinates { lat, lng } or placeId are required.' });
   }
 
   const apiKey = apiKeyService.getGoogleMapsApiKey();
@@ -824,17 +828,14 @@ app.post('/api/routes/compute', async (req: Request, res: Response) => {
     ? String(travelMode).toUpperCase()
     : 'DRIVE';
 
+  const toWaypoint = (pt: any) =>
+    typeof pt.placeId === 'string' && /^[a-zA-Z0-9_-]{4,512}$/.test(pt.placeId.trim())
+      ? { placeId: pt.placeId.trim() }
+      : { location: { latLng: { latitude: pt.lat, longitude: pt.lng } } };
+
   const requestBody: Record<string, any> = {
-    origin: {
-      location: {
-        latLng: { latitude: origin.lat, longitude: origin.lng }
-      }
-    },
-    destination: {
-      location: {
-        latLng: { latitude: destination.lat, longitude: destination.lng }
-      }
-    },
+    origin: toWaypoint(origin),
+    destination: toWaypoint(destination),
     travelMode: normalizedMode,
     computeAlternativeRoutes: Boolean(computeAlternativeRoutes),
     languageCode: languageCode === 'bn' ? 'bn-IN' : 'en-IN',
@@ -853,7 +854,7 @@ app.post('/api/routes/compute', async (req: Request, res: Response) => {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
         'X-Goog-FieldMask':
-          'routes.description,routes.routeLabels,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.viewport,routes.legs.distanceMeters,routes.legs.duration,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction,routes.legs.steps.localizedValues,routes.legs.steps.startLocation,routes.legs.steps.endLocation',
+          'routes.description,routes.routeLabels,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.viewport,routes.legs.distanceMeters,routes.legs.duration,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.localizedValues,routes.legs.steps.startLocation,routes.legs.steps.endLocation',
         'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
       },
       body: JSON.stringify(requestBody)

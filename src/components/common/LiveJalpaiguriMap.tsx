@@ -550,7 +550,9 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         setRouteSteps([]);
         setRouteError(err?.message || 'Unable to compute Google Maps route right now.');
       } finally {
-        setIsRouting(false);
+        if (routeAbortRef.current === controller) {
+          setIsRouting(false);
+        }
       }
     },
     [applySelectedRouteOption, languageCode, originPoint, safeLat, safeLng, safeLocality]
@@ -1993,19 +1995,20 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {(
               [
-                { id: 'DRIVE', label: 'Drive', icon: <Car className="w-3.5 h-3.5" /> },
-                { id: 'TWO_WHEELER', label: '2-Wheeler', icon: <Bike className="w-3.5 h-3.5" /> },
-                { id: 'WALK', label: 'Walk', icon: <Footprints className="w-3.5 h-3.5" /> },
-                { id: 'BICYCLE', label: 'Cycle', icon: <Bike className="w-3.5 h-3.5" /> }
+                { id: 'DRIVE', label: 'Drive', icon: <Car className="w-3.5 h-3.5 shrink-0" /> },
+                { id: 'TWO_WHEELER', label: '2-Wheeler', icon: <Bike className="w-3.5 h-3.5 shrink-0" /> },
+                { id: 'WALK', label: 'Walk', icon: <Footprints className="w-3.5 h-3.5 shrink-0" /> },
+                { id: 'BICYCLE', label: 'Cycle', icon: <Bike className="w-3.5 h-3.5 shrink-0" /> }
               ] as const
             ).map((m) => (
               <button
                 key={m.id}
+                type="button"
                 onClick={() => handleTravelModeChange(m.id)}
-                className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
+                className={`flex-1 min-w-[74px] shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
                   travelMode === m.id
                     ? 'bg-[#007AFF] text-white border-[#007AFF]'
                     : 'bg-[#FAF8F5] text-gray-700 border-[#E8E4DA] hover:bg-gray-100'
