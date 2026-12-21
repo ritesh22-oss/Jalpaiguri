@@ -25,7 +25,8 @@ import {
   DollarSign,
   Briefcase,
   AlertCircle,
-  Camera
+  Copy,
+  Check
 } from 'lucide-react';
 import {
   AdvancedMarker,
@@ -34,6 +35,7 @@ import {
   useMap
 } from '@vis.gl/react-google-maps';
 import { useNav } from '../../context/NavigationContext';
+import { useApp } from '../../context/AppContext';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -43,7 +45,6 @@ import {
   isOfficialBankUrl
 } from '../../data/banksData';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
-import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
 import { getAdminPlaceThumbnails } from '../../utils/placesPhotoClient';
 import {
   DEFAULT_GOOGLE_MAP_ID,
@@ -75,6 +76,7 @@ type SortOption = 'nearest' | 'bank' | 'open' | 'cdm';
 
 export const BanksAtmsView: React.FC = () => {
   const { goBack, navigate } = useNav();
+  const { placeThumbnails } = useApp();
   const { location } = useLocation();
   const { isBengali } = useLanguage();
 
@@ -84,15 +86,6 @@ export const BanksAtmsView: React.FC = () => {
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const [sortBy, setSortBy] = useState<SortOption>('nearest');
   const [selectedEntity, setSelectedEntity] = useState<BankEntity | null>(null);
-  const [uploadEntity, setUploadEntity] = useState<BankEntity | null>(null);
-  const [customThumbs, setCustomThumbs] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('jpg_custom_thumbnails') || '{}');
-      setCustomThumbs(stored);
-    } catch {}
-  }, []);
 
   const { isDarkMode } = useTheme();
   const { apiKey: mapsApiKey, isLoading: isMapsKeyLoading } = useGoogleMapsApiKey();
@@ -100,6 +93,7 @@ export const BanksAtmsView: React.FC = () => {
   const [redirectModalUrl, setRedirectModalUrl] = useState<string | null>(null);
   const [redirectModalTitle, setRedirectModalTitle] = useState<string>('');
   const [linkWarning, setLinkWarning] = useState<string | null>(null);
+  const [copiedIfscId, setCopiedIfscId] = useState<string | null>(null);
 
   // Calculate distances & filter items
   const processedData = useMemo(() => {
@@ -172,11 +166,40 @@ export const BanksAtmsView: React.FC = () => {
     return result;
   }, [processedData, activeTab, selectedFilter, searchQuery, sortBy]);
 
-  const handleGetDirections = (lat: number, lng: number, name: string) => {
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&destination_place_id=${encodeURIComponent(
-      name
-    )}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const handleSeeInMap = (item: BankEntity) => {
+    navigate('maps-explorer', {
+      viewMode: 'map',
+      autoRoute: true,
+      targetPlace: {
+        id: `bank-${item.id}`,
+        placeId: item.id,
+        name: `${item.bankName} — ${item.branchName}`,
+        category: 'Commercial & Markets',
+        subcategory: item.type === 'ATM' ? (isBengali ? 'ব্যাংক এটিএম' : 'Bank ATM') : (isBengali ? 'ব্যাংক শাখা' : 'Bank Branch'),
+        formattedAddress: item.address,
+        lat: item.latitude,
+        lng: item.longitude,
+        phone: item.phone || item.customerCare,
+        openingHours: item.is24x7 ? 'Open 24×7' : item.openingHours,
+        features: item.services,
+        distanceText: item.distanceText,
+        description: item.ifsc
+          ? `IFSC: ${item.ifsc}${item.branchCode ? ` • Branch Code: ${item.branchCode}` : ''} • ${item.workingDays} (${item.openingHours})`
+          : `${item.workingDays} (${item.openingHours})`
+      }
+    });
+  };
+
+  const handleCopyIfsc = async (id: string, ifsc: string) => {
+    try {
+      await navigator.clipboard.writeText(ifsc);
+      setCopiedIfscId(id);
+      window.setTimeout(() => {
+        setCopiedIfscId((prev) => (prev === id ? null : prev));
+      }, 1800);
+    } catch {
+      // Fallback ignored if clipboard is restricted
+    }
   };
 
   const handleOpenExternal = (url: string, title: string) => {
@@ -418,7 +441,7 @@ export const BanksAtmsView: React.FC = () => {
                       position={{ lat: location?.lat ?? 26.5228, lng: location?.lng ?? 88.7245 }}
                       title={isBengali ? 'আপনার অবস্থান' : 'Your Current Location'}
                     >
-                      <Pin background="#064E3B" borderColor="#FFFFFF" glyphColor="#60A5FA" />
+                      <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#38BDF8" />
                     </AdvancedMarker>
 
                     {filteredItems.map((item) => (
@@ -429,7 +452,7 @@ export const BanksAtmsView: React.FC = () => {
                         onClick={() => setSelectedEntity(item)}
                       >
                         <Pin
-                          background={item.type === 'BANK' ? '#007AFF' : '#0D9488'}
+                          background={item.type === 'BANK' ? '#007AFF' : '#0284C7'}
                           borderColor="#FFFFFF"
                           glyphColor="#FFFFFF"
                           scale={selectedEntity?.id === item.id ? 1.2 : 0.95}
@@ -441,38 +464,41 @@ export const BanksAtmsView: React.FC = () => {
               )}
             </div>
             {selectedEntity ? (
-              <div className="bg-white dark:bg-[#121E2C] border border-blue-200 dark:border-blue-800/80 rounded-2xl p-4 shadow-md space-y-3 relative">
+              <div className="bg-white dark:bg-[#111A2E] border border-sky-200 dark:border-sky-800/60 rounded-3xl p-4 shadow-md space-y-3 relative">
                 <button
                   onClick={() => setSelectedEntity(null)}
-                  className="absolute top-3 right-3 text-gray-400 hover:text-gray-600"
+                  className="absolute top-3.5 right-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="flex items-start gap-2.5 pr-6">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/80 text-[#007AFF] dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900/40">
-                    {selectedEntity.type === 'BANK' ? <Building2 className="w-5 h-5" /> : <CreditCard className="w-5 h-5 text-blue-600" />}
+                <div className="flex items-start gap-3 pr-6">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-50 to-blue-100/80 dark:from-sky-950/80 dark:to-blue-900/50 text-[#007AFF] dark:text-sky-300 flex items-center justify-center shrink-0 border border-sky-200/70 dark:border-sky-800/50">
+                    {selectedEntity.type === 'BANK' ? <Building2 className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
                   </div>
-                  <div>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[#007AFF] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/70 px-2 py-0.2 rounded-md">
-                      {selectedEntity.bankName}
-                    </span>
-                    <h3 className="font-black text-sm text-gray-900 dark:text-white mt-0.5">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#0284C7] dark:text-sky-400 truncate">
+                      {selectedEntity.bankName} · {selectedEntity.type === 'ATM' ? 'ATM' : selectedEntity.category}
+                    </p>
+                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-white mt-0.5 truncate">
                       {selectedEntity.branchName}
                     </h3>
-                    <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5 leading-snug">
-                      📍 {selectedEntity.address}
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-snug">
+                      {selectedEntity.address}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100 dark:border-white/10">
-                  <span className="font-extrabold text-[#007AFF]">📏 {selectedEntity.distanceText}</span>
-                  <button
-                    onClick={() => handleGetDirections(selectedEntity.latitude, selectedEntity.longitude, `${selectedEntity.bankName} ${selectedEntity.branchName}`)}
-                    className="py-1.5 px-3 rounded-xl bg-[#007AFF] text-white font-bold text-xs flex items-center gap-1 shadow-2xs hover:bg-blue-600 cursor-pointer"
-                  >
+                <div className="flex items-center justify-between text-xs pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                  <span className="font-extrabold text-[#007AFF] dark:text-sky-400 flex items-center gap-1">
                     <Navigation className="w-3.5 h-3.5" />
-                    <span>{isBengali ? 'দিকনির্দেশ পান' : 'Get Directions'}</span>
+                    <span>{selectedEntity.distanceText}</span>
+                  </span>
+                  <button
+                    onClick={() => handleSeeInMap(selectedEntity)}
+                    className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-[#007AFF] to-blue-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs hover:from-blue-600 hover:to-blue-700 cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>{isBengali ? 'ম্যাপে রুট দেখুন' : 'See in Map'}</span>
                   </button>
                 </div>
               </div>
@@ -528,237 +554,250 @@ export const BanksAtmsView: React.FC = () => {
             ) : (
               filteredItems.map((item) => {
                 const isBank = item.type === 'BANK';
+                const adminMedia = placeThumbnails[item.id];
+                const fallbackThumbs = getAdminPlaceThumbnails(item.id);
+                const galleryPhotos =
+                  adminMedia?.images && adminMedia.images.length > 0
+                    ? adminMedia.images
+                    : fallbackThumbs;
+                const activeThumb = adminMedia?.imageUrl || galleryPhotos[0] || null;
+                const activeBanner = adminMedia?.bannerUrl || null;
+                const visibleServices = item.services ? item.services.slice(0, 4) : [];
+                const extraServicesCount = item.services && item.services.length > 4 ? item.services.length - 4 : 0;
+
                 return (
                   <div
                     key={item.id}
                     id={`card-bank-${item.id}`}
-                    className="bg-white dark:bg-[#121E2C] border border-gray-200/90 dark:border-white/10 rounded-2xl p-4 shadow-2xs hover:border-[#007AFF] dark:hover:border-blue-500 transition-all space-y-3.5"
+                    className="bg-white dark:bg-[#111A2E] border border-slate-200/90 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xs hover:shadow-md hover:border-[#007AFF]/60 dark:hover:border-blue-500/60 transition-all flex flex-col justify-between gap-3.5"
                   >
-                    {/* Top Row: Bank Badge, Type & Verification */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {(() => {
-                          const approvedThumbs = getAdminPlaceThumbnails(item.id);
-                          const activeThumb = approvedThumbs.length > 0 ? approvedThumbs[0] : customThumbs[item.id];
-                          if (activeThumb) {
-                            return (
-                              <img
-                                src={activeThumb}
-                                alt={item.branchName}
-                                className="w-10 h-10 rounded-xl object-cover border border-emerald-500/30 shrink-0"
-                                referrerPolicy="no-referrer"
-                              />
-                            );
-                          }
-                          return (
-                            <div
-                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                                isBank
-                                  ? 'bg-blue-50 dark:bg-blue-950/80 text-[#007AFF] dark:text-blue-400 border-blue-100 dark:border-blue-900/40'
-                                  : 'bg-blue-50 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 border-blue-100 dark:border-blue-900/40'
-                              }`}
-                            >
+                    <div className="space-y-3.5">
+                      {/* Admin-Uploaded Bank Banner */}
+                      {activeBanner && (
+                        <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+                          <img
+                            src={activeBanner}
+                            alt={`${item.bankName} ${item.branchName} banner`}
+                            className="w-full h-32 sm:h-36 object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                      )}
+
+                      {/* Header: Icon/Thumbnail + Bank & Branch Title + Distance */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {activeThumb ? (
+                            <img
+                              src={activeThumb}
+                              alt={item.branchName}
+                              className="w-11 h-11 rounded-2xl object-cover border border-sky-200 dark:border-sky-800/60 shrink-0"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-50 to-blue-100/80 dark:from-sky-950/80 dark:to-blue-900/50 text-[#007AFF] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/50 flex items-center justify-center shrink-0">
                               {isBank ? <Building2 className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
                             </div>
-                          );
-                        })()}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-[#007AFF] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/70 px-2 py-0.2 rounded-md">
-                              {item.bankName}
-                            </span>
-                            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 px-2 py-0.2 rounded-md">
-                              {item.category}
-                            </span>
-                          </div>
-                          <h3 className="text-sm font-black text-gray-900 dark:text-white truncate mt-0.5">
-                            {item.branchName}
-                          </h3>
-                        </div>
-                      </div>
+                          )}
 
-                      {/* Distance Badge & Upload Action */}
-                      <div className="flex items-center gap-1 shrink-0">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span className="inline-block text-[13px] sm:text-sm font-black tracking-tight text-[#005BB5] dark:text-sky-300 bg-sky-50 dark:bg-sky-950/80 px-2 py-0.5 rounded-lg border border-sky-200/80 dark:border-sky-800/60 leading-snug">
+                                {item.bankName}
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                {isBank ? item.category : (isBengali ? 'এটিএম কেন্দ্র' : 'ATM')}
+                              </span>
+                            </div>
+                            <h3 className="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                              {item.branchName}
+                            </h3>
+                          </div>
+                        </div>
+
                         <button
-                          onClick={() => setUploadEntity(item)}
-                          className="p-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
-                          title="Upload branch or ATM photo"
+                          type="button"
+                          onClick={() => handleSeeInMap(item)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/70 text-[#007AFF] dark:text-sky-300 text-xs font-extrabold border border-sky-200/70 dark:border-sky-800/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors cursor-pointer shrink-0"
+                          title={isBengali ? 'ম্যাপে দেখুন' : 'See in Map'}
                         >
-                          <Camera className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/80 text-[#007AFF] dark:text-blue-300 text-xs font-black border border-blue-100 dark:border-blue-900/40">
                           <Navigation className="w-3 h-3" />
                           <span>{item.distanceText}</span>
-                        </span>
+                        </button>
                       </div>
-                    </div>
 
-                    {/* Address & Timings */}
-                    <div className="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
-                      <div className="flex items-start gap-1.5 leading-snug">
-                        <MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
+                      {/* Address */}
+                      <div className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <MapPin className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-0.5" />
                         <span>{item.address}</span>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-gray-500 dark:text-gray-400 pt-1">
-                        <div className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-gray-400" />
+                      {/* Hours & Live Availability (Highlighted 2-Line Mobile-Friendly Timings) */}
+                      <div className="rounded-2xl bg-gradient-to-r from-sky-50/90 to-blue-50/70 dark:from-sky-950/50 dark:to-blue-950/40 border border-sky-200/75 dark:border-sky-800/50 px-3 py-2.5">
+                        <div className="flex items-start gap-2">
+                          <Clock className="w-4 h-4 shrink-0 text-[#007AFF] dark:text-sky-400 mt-0.5" />
+                          <div className="flex-1 min-w-0 space-y-0.5">
+                            {/* Line 1: Highlighted Opening Hours + Live Status */}
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
+                                {item.openingHours}
+                              </span>
+                              {(item.is24x7 || item.isOpenNow) && (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#0284C7] dark:text-sky-300 shrink-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#007AFF] dark:bg-sky-400 animate-pulse" />
+                                  <span>
+                                    {item.is24x7
+                                      ? isBengali ? '২৪×৭ খোলা' : '24×7 Open'
+                                      : isBengali ? 'এখন খোলা' : 'Open Now'}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                            {/* Line 2: Working Days */}
+                            <p className="text-[11px] font-bold text-[#0369A1] dark:text-sky-300/90 leading-snug">
+                              {item.workingDays}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Admin-Uploaded Branch & ATM Photos */}
+                      {galleryPhotos.length > 0 && (
+                        <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
+                            {isBengali ? `ব্যাংক ছবি (${galleryPhotos.length})` : `Verified Photos (${galleryPhotos.length})`}
+                          </span>
+                          <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5">
+                            {galleryPhotos.map((url, uidx) => (
+                              <img
+                                key={uidx}
+                                src={url}
+                                alt={`${item.branchName} photo ${uidx + 1}`}
+                                className="w-12 h-12 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Technical Codes: IFSC (with copy) & Branch Code */}
+                      {(item.ifsc || item.branchCode) && (
+                        <div className="flex items-center justify-between gap-4 py-2.5 px-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-100 dark:border-slate-800 text-xs">
+                          {item.ifsc && (
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div>
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
+                                  IFSC Code
+                                </span>
+                                <span className="font-extrabold text-slate-800 dark:text-slate-100 font-mono tracking-tight">
+                                  {item.ifsc}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyIfsc(item.id, item.ifsc!)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#007AFF] hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors cursor-pointer"
+                                title={isBengali ? 'IFSC কপি করুন' : 'Copy IFSC'}
+                              >
+                                {copiedIfscId === item.id ? (
+                                  <Check className="w-3.5 h-3.5 text-[#007AFF]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          )}
+                          {item.branchCode && (
+                            <div className="text-right shrink-0">
+                              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
+                                {isBengali ? 'ব্রাঞ্চ কোড' : 'Branch Code'}
+                              </span>
+                              <span className="font-extrabold text-slate-800 dark:text-slate-100 font-mono">
+                                {item.branchCode}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Services Summary (Clean unboxed typographic strip) */}
+                      {visibleServices.length > 0 && (
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed">
+                          {visibleServices.join(' · ')}
+                          {extraServicesCount > 0 ? ` · +${extraServicesCount} more` : ''}
+                        </p>
+                      )}
+
+                      {/* Branch Manager (only shown when verified name exists) */}
+                      {isBank && item.managerName && (
+                        <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
+                          <UserCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" />
                           <span>
-                            {item.workingDays} • {item.openingHours}
+                            <strong className="font-bold">{isBengali ? 'শাখা প্রবন্ধক:' : 'Manager:'}</strong>{' '}
+                            {item.managerName}
                           </span>
                         </div>
-                        {item.isOpenNow && (
-                          <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200/60 dark:border-emerald-800/40">
-                            🟢 {isBengali ? 'এখন খোলা' : 'Open Now'}
-                          </span>
-                        )}
-                        {item.is24x7 && (
-                          <span className="text-[10px] font-extrabold text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/80 px-2 py-0.5 rounded-full border border-teal-200/60 dark:border-teal-800/40">
-                            🟢 {isBengali ? '২৪x৭ খোলা' : 'Open 24/7'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                      )}
 
-                    {/* Approved Community Gallery */}
-                    {(() => {
-                      const approvedThumbs = getAdminPlaceThumbnails(item.id);
-                      if (approvedThumbs.length > 0) {
-                        return (
-                          <div className="space-y-1 pt-1.5 border-t border-gray-100 dark:border-white/5">
-                            <span className="text-[9px] uppercase font-black tracking-wider text-gray-400">Verified Photos ({approvedThumbs.length})</span>
-                            <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5">
-                              {approvedThumbs.map((url, uidx) => (
-                                <img
-                                  key={uidx}
-                                  src={url}
-                                  alt="curated thumb"
-                                  className="w-12 h-12 rounded-xl object-cover border border-[#E8E4DA] dark:border-white/10 shrink-0"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ))}
+                      {/* Customer Care / Helpdesk Row */}
+                      {item.customerCare && (
+                        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Phone className="w-3.5 h-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" />
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                {isBengali ? 'হেল্পডেস্ক' : 'Helpdesk'}
+                              </span>
+                              <span className="font-extrabold text-slate-800 dark:text-slate-200 text-xs truncate block">
+                                {item.customerCare}
+                              </span>
                             </div>
                           </div>
-                        );
-                      }
-                      return null;
-                    })()}
-
-                    {/* Technical Codes: IFSC, MICR, Branch Code (if available) */}
-                    {(item.ifsc || item.branchCode) && (
-                      <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 grid grid-cols-2 gap-2 text-[11px]">
-                        {item.ifsc && (
-                          <div>
-                            <span className="text-[9px] font-bold uppercase text-gray-400 block">
-                              IFSC Code
-                            </span>
-                            <span className="font-extrabold text-gray-800 dark:text-gray-200">
-                              {item.ifsc}
-                            </span>
-                          </div>
-                        )}
-                        {item.branchCode && (
-                          <div>
-                            <span className="text-[9px] font-bold uppercase text-gray-400 block">
-                              Branch Code
-                            </span>
-                            <span className="font-extrabold text-gray-800 dark:text-gray-200">
-                              {item.branchCode}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Services Chips */}
-                    {item.services && item.services.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {item.services.map((srv, idx) => (
-                          <span
-                            key={idx}
-                            className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300"
+                          <a
+                            href={`tel:${item.customerCare.split('/')[0].trim()}`}
+                            className="py-1.5 px-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[#0284C7] dark:text-sky-300 font-bold text-[11px] border border-sky-200/70 dark:border-sky-800/50 transition-colors flex items-center gap-1 shrink-0"
                           >
-                            ✓ {srv}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Branch Manager Info Section */}
-                    {isBank && (
-                      <div className="p-2.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/30 text-xs flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <UserCheck className="w-4 h-4 text-[#007AFF] dark:text-blue-400 shrink-0" />
-                          <div>
-                            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 block uppercase">
-                              {isBengali ? 'শাখা প্রবন্ধক' : 'Branch Manager'}
-                            </span>
-                            <span className="font-bold text-gray-800 dark:text-gray-200 text-[11px]">
-                              {item.managerName
-                                ? item.managerName
-                                : (isBengali
-                                    ? 'শাখা ব্যবস্থাপকের তথ্য সর্বজনীনভাবে উপলভ্য নয়।'
-                                    : 'Branch manager information not publicly available.')}
-                            </span>
-                          </div>
+                            <Phone className="w-3 h-3" />
+                            <span>{isBengali ? 'কল' : 'Call'}</span>
+                          </a>
                         </div>
-                      </div>
-                    )}
-
-                    {/* Customer Care Phone Contact */}
-                    {item.customerCare && (
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/30 text-xs">
-                        <div className="flex items-center gap-2">
-                          <Phone className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                          <div>
-                            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 block uppercase">
-                              {isBengali ? 'কাস্টমার কেয়ার' : 'Customer Care / Helpdesk'}
-                            </span>
-                            <span className="font-black text-blue-800 dark:text-blue-300 text-xs">
-                              {item.customerCare}
-                            </span>
-                          </div>
-                        </div>
-                        <a
-                          href={`tel:${item.customerCare.split('/')[0].trim()}`}
-                          className="py-1.5 px-3 rounded-lg bg-blue-600 text-white font-bold text-[11px] shadow-2xs hover:bg-blue-700 active:scale-95 transition-all flex items-center gap-1"
-                        >
-                          <Phone className="w-3 h-3" />
-                          <span>{isBengali ? 'কল করুন' : 'Call Helpdesk'}</span>
-                        </a>
-                      </div>
-                    )}
-
-                    {/* Action Buttons: Get Directions | Official Website | Official Locator */}
-                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-gray-100 dark:border-white/10">
-                      <button
-                        onClick={() => handleGetDirections(item.latitude, item.longitude, `${item.bankName} ${item.branchName}`)}
-                        className="py-2 px-3 rounded-xl bg-[#007AFF] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs hover:bg-blue-600 active:scale-98 transition-all cursor-pointer"
-                      >
-                        <Navigation className="w-3.5 h-3.5" />
-                        <span>{isBengali ? 'দিকনির্দেশ' : 'Get Directions'}</span>
-                      </button>
-
-                      {item.officialWebsite && (
-                        <button
-                          onClick={() => handleOpenExternal(item.officialWebsite, item.bankName)}
-                          className="py-2 px-3 rounded-xl bg-gray-100 dark:bg-white/10 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-blue-50 dark:hover:bg-blue-900/40 active:scale-98 transition-all cursor-pointer border border-gray-200 dark:border-white/10"
-                        >
-                          <Globe className="w-3.5 h-3.5" />
-                          <span>{isBengali ? 'অফিসিয়াল ওয়েবসাইট' : 'Official Website'}</span>
-                        </button>
                       )}
                     </div>
 
-                    {/* Footer Verification Stamp */}
-                    <div className="flex items-center justify-between text-[10px] text-gray-400 font-medium pt-1">
-                      <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>{isBengali ? 'সঠিক ভেরিফায়েড ডেটা' : 'Verified Official Data'}</span>
+                    {/* Primary Action Buttons & Verification Footer */}
+                    <div className="space-y-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                      <div className={`grid gap-2 ${item.officialWebsite ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        <button
+                          type="button"
+                          onClick={() => handleSeeInMap(item)}
+                          className="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#007AFF] to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-98 transition-all cursor-pointer"
+                        >
+                          <Map className="w-3.5 h-3.5" />
+                          <span>{isBengali ? 'ম্যাপে দেখুন' : 'See in Map'}</span>
+                        </button>
+
+                        {item.officialWebsite && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenExternal(item.officialWebsite, item.bankName)}
+                            className="py-2.5 px-3 rounded-2xl bg-sky-50/70 dark:bg-slate-800/80 text-[#0284C7] dark:text-sky-300 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-sky-100 dark:hover:bg-slate-700/80 active:scale-98 transition-all cursor-pointer border border-sky-200/70 dark:border-slate-700"
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                            <span>{isBengali ? 'ওয়েবসাইট' : 'Official Site'}</span>
+                          </button>
+                        )}
                       </div>
-                      <span>
-                        {isBengali ? `সর্বশেষ ভেরিফায়েড: ${item.lastVerified}` : `Last verified: ${item.lastVerified}`}
-                      </span>
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-medium">
+                        <div className="flex items-center gap-1 text-[#0284C7] dark:text-sky-400 font-bold">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{isBengali ? 'ভেরিফায়েড অফিসিয়াল ডেটা' : 'Verified Official Data'}</span>
+                        </div>
+                        <span>
+                          {isBengali ? `আপডেট: ${item.lastVerified}` : `Verified ${item.lastVerified}`}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
@@ -812,19 +851,6 @@ export const BanksAtmsView: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
-
-      {uploadEntity && (
-        <UploadPlacePhotoModal
-          placeId={uploadEntity.id}
-          placeName={`${uploadEntity.bankName} - ${uploadEntity.branchName}`}
-          category={uploadEntity.type === 'BANK' ? 'Financial - Bank' : 'Financial - ATM'}
-          isOpen={!!uploadEntity}
-          onClose={() => setUploadEntity(null)}
-          onUploaded={(url) => {
-            setCustomThumbs(prev => ({ ...prev, [uploadEntity.id]: url }));
-          }}
-        />
       )}
     </div>
   );

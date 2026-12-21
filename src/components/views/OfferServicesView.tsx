@@ -1,43 +1,142 @@
 import React, { useState, useRef } from 'react';
 import {
   ArrowLeft,
-  Wrench,
-  ShieldCheck,
   CheckCircle2,
-  Upload,
-  User,
-  Phone,
-  IndianRupee,
   MapPin,
   Sparkles,
   Camera,
   X,
-  Clock,
-  Award,
   Zap,
-  MessageCircle,
-  Tag
+  Sun,
+  Moon,
+  Languages
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useLocation } from '../../context/LocationContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  JALPAIGURI_LOCALITIES,
+  calculateHaversineDistance,
+  formatDistanceString
+} from '../../data/jalpaiguriLocalities';
+import { resolveLocalityCoordinates } from '../../utils/workerLocation';
 import { Worker } from '../../types';
+
+export const DEFAULT_GREY_WORKER_AVATAR =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">' +
+      '<rect width="128" height="128" rx="32" fill="#CBD5E1"/>' +
+      '<circle cx="64" cy="48" r="21" fill="#64748B"/>' +
+      '<path d="M26 112c0-19.5 17-31 38-31s38 11.5 38 31" fill="#64748B"/>' +
+      '</svg>'
+  );
+
+const CATEGORY_OPTIONS: Array<{
+  value: Worker['category'];
+  en: string;
+  bn: string;
+}> = [
+  { value: 'Electrician', en: 'Electrician', bn: 'ইলেকট্রিশিয়ান' },
+  { value: 'Plumber', en: 'Plumber', bn: 'প্লাম্বার / জলের মিস্ত্রি' },
+  { value: 'Carpenter', en: 'Carpenter', bn: 'কাঠমিস্ত্রি' },
+  { value: 'Painter', en: 'Painter', bn: 'রংমিস্ত্রি' },
+  { value: 'Mason', en: 'Mason / Rajmistri', bn: 'রাজমিস্ত্রি' },
+  { value: 'AC Technician', en: 'AC & Refrigerator Repair', bn: 'এসি ও ফ্রিজ মেরামত' },
+  { value: 'Cleaner', en: 'Cleaner / Housekeeping', bn: 'পরিচ্ছন্নতাকর্মী' },
+  { value: 'Mechanic', en: 'Mechanic / Toto Repair', bn: 'মেকানিক / টোটো মেরামত' },
+  { value: 'Cook', en: 'Cook / Home Chef', bn: 'রাঁধুনি / হোম শেফ' },
+  { value: 'Other', en: 'Other Skilled Trade', bn: 'অন্যান্য দক্ষ কাজ' }
+];
+
+const SUGGESTED_SKILLS_BY_CATEGORY: Record<string, Array<{ en: string; bn: string }>> = {
+  Electrician: [
+    { en: 'House Wiring', bn: 'বাড়ির ওয়্যারিং' },
+    { en: 'Inverter Setup', bn: 'ইনভার্টার সেটআপ' },
+    { en: 'Fan & Cooler Repair', bn: 'ফ্যান ও কুলার মেরামত' },
+    { en: 'MCB Tripping', bn: 'এমসিবি মেরামত' },
+    { en: 'LED Lighting', bn: 'এলইডি লাইটিং' },
+    { en: 'Switchboard Repair', bn: 'সুইচবোর্ড মেরামত' }
+  ],
+  Plumber: [
+    { en: 'Pipe Leak Repair', bn: 'পাইপ লিক মেরামত' },
+    { en: 'Water Motor Setup', bn: 'জলের মোটর সেটআপ' },
+    { en: 'Bathroom Sanitary Fitting', bn: 'বাথরুম ফিটিংস' },
+    { en: 'Overhead Tank Clean', bn: 'জলের ট্যাংক পরিষ্কার' },
+    { en: 'Tap Installation', bn: 'কল বসানো' }
+  ],
+  Carpenter: [
+    { en: 'Furniture Assembly', bn: 'আসবাবপত্র তৈরি' },
+    { en: 'Door & Lock Fitting', bn: 'দরজা ও তালা ফিটিং' },
+    { en: 'Modular Kitchen', bn: 'মডুলার কিচেন' },
+    { en: 'Wood Polishing', bn: 'কাঠ পালিশ' },
+    { en: 'Wardrobe Repair', bn: 'আলমারি মেরামত' }
+  ],
+  Painter: [
+    { en: 'Wall Emulsion', bn: 'দেয়াল রং করা' },
+    { en: 'Waterproofing & Damp Proof', bn: 'ওয়াটারপ্রুফিং' },
+    { en: 'Exterior Weathercoat', bn: 'বাইরের দেয়াল রং' },
+    { en: 'Wood Enamel', bn: 'কাঠের এনামেল রং' },
+    { en: 'Texture Paint', bn: 'টেক্সচার পেইন্ট' }
+  ],
+  Mason: [
+    { en: 'Tile & Marble Fitting', bn: 'টাইলস ও মার্বেল বসানো' },
+    { en: 'Brickwork & Plaster', bn: 'গাঁথনি ও প্লাস্টার' },
+    { en: 'Roof Concrete Repair', bn: 'ছাদ মেরামত' },
+    { en: 'Boundary Wall', bn: 'সীমানা প্রাচীর' }
+  ],
+  'AC Technician': [
+    { en: 'Split AC Servicing', bn: 'স্প্লিট এসি সার্ভিসিং' },
+    { en: 'Window AC Repair', bn: 'উইন্ডো এসি মেরামত' },
+    { en: 'Gas Refill', bn: 'গ্যাস রিফিল' },
+    { en: 'Jet Wash Servicing', bn: 'জেট ওয়াশ সার্ভিসিং' },
+    { en: 'Cooling Trouble', bn: 'কুলিং সমস্যা সমাধান' }
+  ],
+  Cleaner: [
+    { en: 'Deep Home Cleaning', bn: 'সম্পূর্ণ ঘর পরিষ্কার' },
+    { en: 'Sofa & Carpet Wash', bn: 'সোফা ও কার্পেট পরিষ্কার' },
+    { en: 'Kitchen Degreasing', bn: 'রান্নাঘর পরিষ্কার' },
+    { en: 'Water Tank Cleaning', bn: 'জলের ট্যাংক পরিষ্কার' }
+  ],
+  Mechanic: [
+    { en: 'Two-Wheeler Service', bn: 'বাইক ও স্কুটার সার্ভিস' },
+    { en: 'Car Battery Jumpstart', bn: 'ব্যাটারি জাম্পস্টার্ট' },
+    { en: 'Brake & Oil Change', bn: 'ব্রেক ও অয়েল চেঞ্জ' },
+    { en: 'Engine Diagnostic', bn: 'ইঞ্জিন মেরামত' }
+  ],
+  Cook: [
+    { en: 'Home Bengali Cooking', bn: 'ঘরোয়া বাঙালি রান্না' },
+    { en: 'North Indian Dishes', bn: 'উত্তর ভারতীয় রান্না' },
+    { en: 'Party Catering', bn: 'অনুষ্ঠানের রান্না' },
+    { en: 'Dietary & Healthy Food', bn: 'স্বাস্থ্যকর খাবার' }
+  ]
+};
 
 export const OfferServicesView: React.FC = () => {
   const { goBack, navigate } = useNav();
   const { user } = useAuth();
-  const { addWorker } = useApp();
+  const { location } = useLocation();
+  const { addWorker, showToast } = useApp();
+  const { isBengali, toggleLanguage, tLocality, formatNumber } = useLanguage();
+  const { isDarkMode, toggleTheme } = useTheme();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(user?.name || '');
-  const [professionTitle, setProfessionTitle] = useState('Certified Electrician & Inverter Specialist');
+  const [professionTitle, setProfessionTitle] = useState('');
   const [category, setCategory] = useState<Worker['category']>('Electrician');
   const [phone, setPhone] = useState(user?.phone || '+91 98320 ');
   const [whatsapp, setWhatsapp] = useState(user?.phone || '');
   const [experienceYears, setExperienceYears] = useState<number>(5);
   const [startingPrice, setStartingPrice] = useState('₹250/visit');
-  const [serviceArea, setServiceArea] = useState('Kadamtala, Dinbazar, Jalpaiguri');
+  const [selectedLocality, setSelectedLocality] = useState(location.locality || 'Kadamtala');
+  const [serviceArea, setServiceArea] = useState(
+    location.locality ? `${location.locality}, Jalpaiguri` : 'Kadamtala, Dinbazar, Jalpaiguri'
+  );
+  const [useCurrentGps, setUseCurrentGps] = useState(true);
   const [skills, setSkills] = useState<string[]>([
     'House Wiring',
     'Inverter Setup',
@@ -47,54 +146,57 @@ export const OfferServicesView: React.FC = () => {
   const [customSkillInput, setCustomSkillInput] = useState('');
   const [availability, setAvailability] = useState<Worker['availability']>('Available Now');
   const [isEmergencyAvailable, setIsEmergencyAvailable] = useState(true);
-  const [licenseNumber, setLicenseNumber] = useState('WB-JPG-EL-2024');
-  const [description, setDescription] = useState(
-    'Experienced local professional providing guaranteed prompt service across Jalpaiguri town with quick response time.'
-  );
+  const [description, setDescription] = useState('');
 
-  // Profile Picture state (Supports custom uploaded image OR preset avatars)
-  const [avatarUrl, setAvatarUrl] = useState(
-    'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=200&auto=format&fit=crop&q=80'
-  );
+  // Profile Picture state: optional uploaded photo, otherwise default neutral grey avatar
   const [uploadedImagePreview, setUploadedImagePreview] = useState<string | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const presetAvatars = [
-    'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80'
-  ];
-
-  const suggestedSkillsByCategory: Record<string, string[]> = {
-    Electrician: ['House Wiring', 'Inverter Setup', 'Fan & Cooler Repair', 'MCB Tripping', 'LED Lighting', 'Switchboard Repair'],
-    Plumber: ['Pipe Leak Repair', 'Water Motor Setup', 'Bathroom Sanitary Fitting', 'Overhead Tank Clean', 'Tap Installation'],
-    Carpenter: ['Furniture Assembly', 'Door & Lock Fitting', 'Modular Kitchen', 'Wood Polishing', 'Wardrobe Repair'],
-    Painter: ['Wall Emulsion', 'Waterproofing & Damp Proof', 'Exterior Weathercoat', 'Wood Enamel', 'Texture Paint'],
-    Mason: ['Tile & Marble Fitting', 'Brickwork & Plaster', 'Roof Concrete Repair', 'Boundary Wall'],
-    'AC Repair': ['Split AC Servicing', 'Window AC Repair', 'Gas Refill', 'Jet Wash Servicing', 'Cooling Trouble'],
-    Cleaner: ['Deep Home Cleaning', 'Sofa & Carpet Wash', 'Kitchen Degreasing', 'Water Tank Cleaning'],
-    Mechanic: ['Two-Wheeler Service', 'Car Battery Jumpstart', 'Brake & Oil Change', 'Engine Diagnostic'],
-    Cook: ['Home Bengali Cooking', 'North Indian Dishes', 'Party Catering', 'Dietary & Healthy Food']
+  const getCategoryLabel = (cat: string) => {
+    const match = CATEGORY_OPTIONS.find((item) => item.value === cat);
+    if (!match) return cat;
+    return isBengali ? match.bn : match.en;
   };
+
+  const getAvailabilityLabel = (status: Worker['availability']) => {
+    if (status === 'Available Now') {
+      return isBengali ? '⚡ এখনই উপলব্ধ' : '⚡ Now';
+    }
+    if (status === 'Available Today') {
+      return isBengali ? 'আজ উপলব্ধ' : 'Available Today';
+    }
+    return isBengali ? 'ব্যস্ত' : 'Busy';
+  };
+
+  const resolvedProfessionPlaceholder = isBengali
+    ? `যেমন: অভিজ্ঞ ${getCategoryLabel(category)} ও ইনভার্টার বিশেষজ্ঞ`
+    : `e.g. Certified ${category} Specialist`;
+
+  const resolvedDescriptionPlaceholder = isBengali
+    ? 'আপনার কাজের অভিজ্ঞতা, সময়ানুবর্তিতা এবং পরিষেবার মান সম্পর্কে গ্রাহকদের জানান...'
+    : 'Tell customers about your working experience, reliability, and service guarantee...';
 
   // Handle Custom Image Upload (supports camera & gallery)
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        alert('Please select an image smaller than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setUploadedImagePreview(base64);
-        setAvatarUrl(base64);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast(
+        isBengali
+          ? 'অনুগ্রহ করে ৫ এমবি-র কম সাইজের ছবি নির্বাচন করুন।'
+          : 'Please select an image smaller than 5MB.',
+        'error'
+      );
+      return;
     }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result as string;
+      setUploadedImagePreview(base64);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleAddSkill = () => {
@@ -109,35 +211,54 @@ export const OfferServicesView: React.FC = () => {
     setSkills(skills.filter((s) => s !== skillToRemove));
   };
 
-  const handleToggleSuggestedSkill = (skill: string) => {
-    if (skills.includes(skill)) {
-      handleRemoveSkill(skill);
+  const handleToggleSuggestedSkill = (skillName: string) => {
+    if (skills.includes(skillName)) {
+      handleRemoveSkill(skillName);
     } else {
-      setSkills([...skills, skill]);
+      setSkills([...skills, skillName]);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+
+    const areaCoords = resolveLocalityCoordinates(selectedLocality || serviceArea);
+    const workerLat = useCurrentGps && Number.isFinite(location.lat) ? location.lat : areaCoords.lat;
+    const workerLng = useCurrentGps && Number.isFinite(location.lng) ? location.lng : areaCoords.lng;
+    const distKm = calculateHaversineDistance(location.lat, location.lng, workerLat, workerLng);
+
+    const finalProfession =
+      professionTitle.trim() || `${getCategoryLabel(category)}${isBengali ? '' : ' Specialist'}`;
+    const finalDescription =
+      description.trim() ||
+      (isBengali
+        ? 'জলপাইগুড়ি শহর ও আশেপাশের এলাকায় দ্রুত ও নির্ভরযোগ্য পরিষেবা প্রদান করা হয়।'
+        : 'Experienced local professional providing guaranteed prompt service across Jalpaiguri town.');
 
     const newWorker: Worker = {
       id: 'w-' + Date.now(),
       name: name.trim(),
-      profession: professionTitle.trim() || `${category} Specialist`,
-      category: category,
+      profession: finalProfession,
+      category,
       rating: 5.0,
       reviewCount: 1,
-      distance: '0.4 km',
-      availability: availability,
+      distance: formatDistanceString(distKm),
+      availability,
       startingPrice: startingPrice.startsWith('₹') ? startingPrice : `₹${startingPrice}`,
-      avatarUrl: uploadedImagePreview || avatarUrl,
+      avatarUrl: uploadedImagePreview || DEFAULT_GREY_WORKER_AVATAR,
       phone: phone.trim() || '+91 98320 00000',
+      whatsapp: (whatsapp || phone).trim(),
       verified: true,
       experienceYears: Number(experienceYears) || 3,
-      serviceArea: serviceArea.trim() || 'Jalpaiguri',
+      locality: selectedLocality || areaCoords.locality,
+      location: selectedLocality || areaCoords.locality,
+      lat: workerLat,
+      lng: workerLng,
+      isEmergencyAvailable,
+      serviceArea: serviceArea.trim() || selectedLocality || 'Jalpaiguri',
       skills: skills.length > 0 ? skills : [category, 'General Service'],
-      description: description.trim(),
+      description: finalDescription,
       completedJobs: 1,
       reviews: [
         {
@@ -149,34 +270,40 @@ export const OfferServicesView: React.FC = () => {
       ]
     };
 
-    addWorker(newWorker);
+    await addWorker(newWorker);
     setIsSubmitted(true);
   };
 
   if (isSubmitted) {
     return (
-      <div className="w-full min-h-screen bg-[#FAF8F5] p-6 flex flex-col justify-between max-w-2xl mx-auto select-none">
-        <div className="pt-16 text-center space-y-4 animate-in zoom-in-95 duration-300">
-          <div className="w-20 h-20 bg-[#E6F4EA] text-[#007AFF] rounded-full flex items-center justify-center mx-auto shadow-sm">
+      <div className="w-full min-h-screen bg-[#FAF8F5] dark:bg-[#0B1224] p-6 flex flex-col justify-between max-w-2xl mx-auto select-none transition-colors">
+        <div className="pt-12 text-center space-y-4 animate-in zoom-in-95 duration-300">
+          <div className="w-20 h-20 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 text-[#007AFF] dark:text-sky-400 rounded-full flex items-center justify-center mx-auto shadow-sm">
             <CheckCircle2 className="w-10 h-10" />
           </div>
-          <h2 className="text-2xl font-extrabold text-[#11241C] tracking-tight">
-            Profile Live in Directory!
+          <h2 className="text-2xl font-extrabold text-[#0F172A] dark:text-white tracking-tight">
+            {isBengali ? 'আপনার প্রোফাইল লাইভ হয়েছে!' : 'Profile Live in Directory!'}
           </h2>
-          <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs max-w-xs mx-auto text-left flex items-center gap-3">
+          <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs max-w-xs mx-auto text-left flex items-center gap-3">
             <img
-              src={uploadedImagePreview || avatarUrl}
-              alt="Worker avatar"
-              className="w-12 h-12 rounded-2xl object-cover border border-[#D2CEBE]"
+              src={uploadedImagePreview || DEFAULT_GREY_WORKER_AVATAR}
+              alt={isBengali ? 'কর্মীর ছবি' : 'Worker avatar'}
+              className="w-12 h-12 rounded-2xl object-cover border border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-800 shrink-0"
             />
             <div className="min-w-0">
-              <h3 className="font-extrabold text-sm text-[#11241C] truncate">{name}</h3>
-              <p className="text-xs text-[#007AFF] font-bold truncate">{professionTitle}</p>
-              <p className="text-[11px] text-[#55685F]">{startingPrice} • {availability}</p>
+              <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-white truncate">{name}</h3>
+              <p className="text-xs text-[#007AFF] dark:text-sky-400 font-bold truncate">
+                {professionTitle.trim() || getCategoryLabel(category)}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {startingPrice} • {getAvailabilityLabel(availability)}
+              </p>
             </div>
           </div>
-          <p className="text-xs text-[#55685F] leading-relaxed max-w-[290px] mx-auto">
-            Your worker profile is now broadcasting in real time across Jalpaiguri. Citizens can call, chat, and request emergency services directly.
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-[300px] mx-auto">
+            {isBengali
+              ? 'আপনার কর্মী প্রোফাইল এখন রিয়েল-টাইমে জলপাইগুড়িতে দেখা যাচ্ছে। নাগরিকরা সরাসরি কল বা চ্যাট করতে পারবেন।'
+              : 'Your worker profile is now broadcasting in real time across Jalpaiguri. Citizens can call, chat, and request services directly.'}
           </p>
         </div>
 
@@ -185,82 +312,128 @@ export const OfferServicesView: React.FC = () => {
             onClick={() => navigate('workers')}
             className="w-full py-4 rounded-2xl bg-[#007AFF] hover:bg-blue-700 text-white font-bold text-sm shadow-md cursor-pointer active:scale-98 transition-all"
           >
-            View My Profile in Workers List
+            {isBengali ? 'কর্মীদের তালিকায় আমার প্রোফাইল দেখুন' : 'View My Profile in Workers List'}
           </button>
           <button
             onClick={() => navigate('home')}
-            className="w-full py-3 text-center text-xs font-bold text-[#55685F] hover:text-[#11241C] cursor-pointer"
+            className="w-full py-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
           >
-            Back to Home Dashboard
+            {isBengali ? 'হোম পেজে ফিরে যান' : 'Back to Home Dashboard'}
           </button>
         </div>
       </div>
     );
   }
 
+  const inputBaseClass =
+    'w-full bg-[#FAF8F5] dark:bg-[#0B1224] border border-[#D2CEBE] dark:border-slate-700 rounded-2xl p-3 text-xs font-bold text-[#0F172A] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#007AFF] focus:bg-white dark:focus:bg-[#0F172A] focus:outline-none transition-colors';
+
+  const labelBaseClass = 'block text-xs font-bold text-[#0F172A] dark:text-slate-200 uppercase mb-1';
+
   return (
-    <div className="w-full min-h-screen bg-[#FAF8F5] pb-28 select-none">
-      <header className="w-full sticky top-0 z-30 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-[#E8E4DA]/50">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={goBack}
-            className="w-10 h-10 rounded-full bg-white border border-[#E8E4DA] flex items-center justify-center text-[#11241C] shadow-sm hover:bg-[#F3F0E6] cursor-pointer"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-lg font-extrabold text-[#11241C] leading-tight">Join as Worker</h1>
-            <p className="text-[11px] text-[#55685F] font-semibold">Register Trade & Services</p>
+    <div className="w-full min-h-screen bg-[#FAF8F5] dark:bg-[#0B1224] pb-28 select-none transition-colors">
+      <header className="w-full sticky top-0 z-30 bg-[#FAF8F5]/95 dark:bg-[#0B1224]/95 backdrop-blur-md border-b border-[#E8E4DA]/70 dark:border-slate-800 transition-colors">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label={isBengali ? 'ফিরে যান' : 'Go back'}
+              className="w-10 h-10 rounded-full bg-white dark:bg-[#111A2E] border border-[#E8E4DA] dark:border-slate-700 flex items-center justify-center text-[#0F172A] dark:text-white shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-white leading-tight truncate">
+                {isBengali ? 'কর্মী হিসেবে যোগ দিন' : 'Join as Worker'}
+              </h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                {isBengali ? 'আপনার পেশা ও পরিষেবা নিবন্ধন করুন' : 'Register Trade & Services'}
+              </p>
+            </div>
           </div>
-        </div>
+
+          {/* Language (EN / বাংলা) & Theme (Light / Dark) Toggles */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="h-9 px-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 text-[#0284C7] dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 hover:bg-sky-100 dark:hover:bg-sky-900/60 cursor-pointer transition-colors"
+              title={isBengali ? 'Switch to English' : 'বাংলায় দেখুন'}
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>{isBengali ? 'EN' : 'বাংলা'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={isDarkMode ? (isBengali ? 'লাইট মোড' : 'Light Mode') : (isBengali ? 'ডার্ক মোড' : 'Dark Mode')}
+              className="w-9 h-9 rounded-xl bg-white dark:bg-[#111A2E] border border-[#E8E4DA] dark:border-slate-700 flex items-center justify-center text-[#0F172A] dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shadow-xs"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
       </header>
 
       <form onSubmit={handleSubmit} className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Banner */}
-        <div className="bg-gradient-to-r from-[#E6F4EA] to-[#F1F9F4] p-4 rounded-3xl border border-[#A7D7B9] space-y-1">
-          <div className="flex items-center gap-1.5 text-[#007AFF] font-extrabold text-sm">
-            <Sparkles className="w-4 h-4" />
-            <span>Join Jalpaiguri Local Workers Network</span>
+        <div className="bg-gradient-to-r from-sky-50 to-blue-50 dark:from-sky-950/60 dark:to-blue-950/40 p-4 rounded-3xl border border-sky-200 dark:border-sky-800/50 space-y-1 transition-colors">
+          <div className="flex items-center gap-1.5 text-[#007AFF] dark:text-sky-400 font-extrabold text-sm">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span>
+              {isBengali ? 'জলপাইগুড়ি স্থানীয় কর্মী নেটওয়ার্কে যুক্ত হন' : 'Join Jalpaiguri Local Workers Network'}
+            </span>
           </div>
-          <p className="text-xs text-[#55685F]">
-            Direct customer calls, instant messaging, zero commission fees.
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {isBengali
+              ? 'সরাসরি গ্রাহকের কল, তাৎক্ষণিক মেসেজিং, কোনো কমিশন ফি নেই।'
+              : 'Direct customer calls, instant messaging, zero commission fees.'}
           </p>
         </div>
 
-        {/* 1. CUSTOM PROFILE PICTURE UPLOAD */}
-        <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs space-y-3">
+        {/* 1. PROFILE PHOTO (Optional upload OR clean default grey photo) */}
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-3 transition-colors">
           <div className="flex items-center justify-between">
-            <label className="block text-xs font-bold text-[#11241C] uppercase">
-              Worker Profile Picture *
+            <label className="block text-xs font-bold text-[#0F172A] dark:text-slate-200 uppercase">
+              {isBengali ? 'কর্মীর প্রোফাইল ছবি' : 'Worker Profile Photo'}
             </label>
-            <span className="text-[11px] text-[#007AFF] font-bold">Add Your Photo</span>
+            <span className="text-[11px] text-[#007AFF] dark:text-sky-400 font-bold">
+              {isBengali ? 'ঐচ্ছিক' : 'Optional'}
+            </span>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="relative">
+            <div className="relative shrink-0">
               <img
-                src={uploadedImagePreview || avatarUrl}
-                alt="Profile Preview"
-                className="w-20 h-20 rounded-3xl object-cover border-2 border-[#007AFF] shadow-sm"
+                src={uploadedImagePreview || DEFAULT_GREY_WORKER_AVATAR}
+                alt={isBengali ? 'প্রোফাইল প্রিভিউ' : 'Profile Preview'}
+                className={`w-20 h-20 rounded-3xl object-cover shadow-sm bg-slate-200 dark:bg-slate-800 border-2 ${
+                  uploadedImagePreview
+                    ? 'border-[#007AFF]'
+                    : 'border-slate-300 dark:border-slate-600'
+                }`}
               />
               {uploadedImagePreview && (
                 <button
                   type="button"
                   onClick={() => {
                     setUploadedImagePreview(null);
-                    setAvatarUrl(presetAvatars[0]);
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                    }
                   }}
-                  className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow-xs"
-                  title="Remove uploaded image"
+                  className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center shadow-xs cursor-pointer"
+                  title={isBengali ? 'আপলোড করা ছবি সরান' : 'Remove uploaded image'}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="flex-1 space-y-2">
+            <div className="flex-1 space-y-2 min-w-0">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -271,129 +444,102 @@ export const OfferServicesView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-2.5 px-3 rounded-2xl bg-[#E6F4EA] hover:bg-[#D2EBE0] text-[#007AFF] font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer border border-[#A7D7B9]"
+                className="w-full py-2.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-[#0284C7] dark:text-sky-300 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer border border-sky-200 dark:border-sky-800/50"
               >
-                <Camera className="w-4 h-4" />
-                <span>Upload From Device / Camera</span>
+                <Camera className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {isBengali ? 'ডিভাইস / ক্যামেরা থেকে ছবি দিন' : 'Upload Your Photo (Optional)'}
+                </span>
               </button>
-              <p className="text-[10px] text-[#8C9B93]">
-                Supports JPG, PNG up to 5MB. Shows on your worker card.
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {isBengali
+                  ? 'ছবি না দিলে সাধারণ ধূসর প্রোফাইল ছবি দেখানো হবে। JPG বা PNG (সর্বোচ্চ ৫MB)।'
+                  : 'Leave empty to use the default grey profile photo, or upload JPG/PNG up to 5MB.'}
               </p>
-            </div>
-          </div>
-
-          {/* Preset Avatars Fallback */}
-          <div className="pt-2 border-t border-[#F0ECE1]">
-            <span className="block text-[11px] font-semibold text-[#55685F] mb-2">
-              Or pick an instant avatar:
-            </span>
-            <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
-              {presetAvatars.map((url, i) => (
-                <img
-                  key={i}
-                  src={url}
-                  alt={`Avatar option ${i + 1}`}
-                  onClick={() => {
-                    setUploadedImagePreview(null);
-                    setAvatarUrl(url);
-                  }}
-                  className={`w-11 h-11 rounded-2xl object-cover cursor-pointer border-2 transition-all shrink-0 ${
-                    avatarUrl === url && !uploadedImagePreview
-                      ? 'border-[#007AFF] ring-2 ring-[#007AFF]/20 scale-105'
-                      : 'border-[#D2CEBE] opacity-60 hover:opacity-100'
-                  }`}
-                />
-              ))}
             </div>
           </div>
         </div>
 
         {/* 2. BASIC PROFESSIONAL INFO */}
-        <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF]">
-            Professional Details
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-3 transition-colors">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+            {isBengali ? 'পেশাগত তথ্য' : 'Professional Details'}
           </h3>
 
           <div>
-            <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-              Full Name *
+            <label className={labelBaseClass}>
+              {isBengali ? 'পুরো নাম *' : 'Full Name *'}
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. Subir Karmakar"
+              placeholder={isBengali ? 'যেমন: সুবীর কর্মকার' : 'e.g. Subir Karmakar'}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
+              className={inputBaseClass}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-                Primary Trade *
+              <label className={labelBaseClass}>
+                {isBengali ? 'মূল পেশা *' : 'Primary Trade *'}
               </label>
               <select
                 value={category}
                 onChange={(e) => {
-                  const newCat = e.target.value as any;
+                  const newCat = e.target.value as Worker['category'];
                   setCategory(newCat);
-                  setProfessionTitle(`Master ${newCat}`);
                 }}
-                className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none cursor-pointer"
+                className={`${inputBaseClass} cursor-pointer`}
               >
-                <option value="Electrician">Electrician</option>
-                <option value="Plumber">Plumber</option>
-                <option value="Carpenter">Carpenter</option>
-                <option value="Painter">Painter</option>
-                <option value="Mason">Mason / Rajmistri</option>
-                <option value="AC Repair">AC & Refrigerator Repair</option>
-                <option value="Cleaner">Cleaner / Housekeeping</option>
-                <option value="Mechanic">Mechanic / Toto Repair</option>
-                <option value="Cook">Cook / Home Chef</option>
-                <option value="Other">Other Skilled Trade</option>
+                {CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {isBengali ? opt.bn : opt.en}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-                Experience (Years)
+              <label className={labelBaseClass}>
+                {isBengali ? 'অভিজ্ঞতা (বছর)' : 'Experience (Years)'}
               </label>
               <input
                 type="number"
                 min={1}
                 max={45}
                 value={experienceYears}
-                onChange={(e) => setExperienceYears(parseInt(e.target.value) || 1)}
-                className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
+                onChange={(e) => setExperienceYears(parseInt(e.target.value, 10) || 1)}
+                className={inputBaseClass}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-              Headline / Specialization Title
+            <label className={labelBaseClass}>
+              {isBengali ? 'শিরোনাম / বিশেষ দক্ষতা' : 'Headline / Specialization Title'}
             </label>
             <input
               type="text"
-              placeholder="e.g. Certified Inverter Specialist & High-Voltage Electrician"
+              placeholder={resolvedProfessionPlaceholder}
               value={professionTitle}
               onChange={(e) => setProfessionTitle(e.target.value)}
-              className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
+              className={inputBaseClass}
             />
           </div>
         </div>
 
         {/* 3. CONTACT & PRICING */}
-        <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF]">
-            Contact, Rates & Availability
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-3 transition-colors">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+            {isBengali ? 'যোগাযোগ, পারিশ্রমিক ও সময়' : 'Contact, Rates & Availability'}
           </h3>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-                Phone Number *
+              <label className={labelBaseClass}>
+                {isBengali ? 'ফোন নম্বর *' : 'Phone Number *'}
               </label>
               <input
                 type="tel"
@@ -401,27 +547,40 @@ export const OfferServicesView: React.FC = () => {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98320 XXXXX"
-                className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
+                className={inputBaseClass}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-                Starting Price / Rate
+              <label className={labelBaseClass}>
+                {isBengali ? 'হোয়াটসঅ্যাপ (ঐচ্ছিক)' : 'WhatsApp (Optional)'}
               </label>
               <input
-                type="text"
-                value={startingPrice}
-                onChange={(e) => setStartingPrice(e.target.value)}
-                placeholder="₹250/visit"
-                className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-bold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
+                type="tel"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="+91 98320 XXXXX"
+                className={inputBaseClass}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-              Current Availability Status
+            <label className={labelBaseClass}>
+              {isBengali ? 'শুরু হওয়ার পারিশ্রমিক / ভিজিট চার্জ' : 'Starting Price / Rate'}
+            </label>
+            <input
+              type="text"
+              value={startingPrice}
+              onChange={(e) => setStartingPrice(e.target.value)}
+              placeholder={isBengali ? '₹২৫০/ভিজিট' : '₹250/visit'}
+              className={inputBaseClass}
+            />
+          </div>
+
+          <div>
+            <label className={labelBaseClass}>
+              {isBengali ? 'বর্তমান উপলব্ধতা' : 'Current Availability Status'}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(['Available Now', 'Available Today', 'Busy'] as const).map((status) => (
@@ -432,53 +591,109 @@ export const OfferServicesView: React.FC = () => {
                   className={`py-2 px-2 rounded-2xl text-[11px] font-bold border transition-all cursor-pointer ${
                     availability === status
                       ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-xs'
-                      : 'bg-[#FAF8F5] text-[#55685F] border-[#D2CEBE] hover:bg-white'
+                      : 'bg-[#FAF8F5] dark:bg-[#0B1224] text-slate-600 dark:text-slate-300 border-[#D2CEBE] dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
                   }`}
                 >
-                  {status === 'Available Now' ? '⚡ Now' : status}
+                  {getAvailabilityLabel(status)}
                 </button>
               ))}
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#11241C] uppercase mb-1">
-              Service Areas Covered in Jalpaiguri
+          <div className="space-y-2.5">
+            <div>
+              <label className={labelBaseClass}>
+                {isBengali ? 'মূল এলাকা (ম্যাপে দেখানোর জন্য) *' : 'Primary Locality (For Nearby Map) *'}
+              </label>
+              <select
+                value={selectedLocality}
+                onChange={(e) => {
+                  setSelectedLocality(e.target.value);
+                  setUseCurrentGps(false);
+                }}
+                className={`${inputBaseClass} cursor-pointer`}
+              >
+                {JALPAIGURI_LOCALITIES.map((loc) => (
+                  <option key={loc.id} value={loc.shortName}>
+                    {tLocality(loc.shortName)} ({formatNumber(loc.pincode)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex items-center justify-between p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/50 cursor-pointer transition-colors">
+              <div className="flex items-center gap-2 min-w-0">
+                <MapPin className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-white block">
+                    {isBengali ? 'আমার বর্তমান জিপিএস লোকেশন পিন করুন' : 'Pin my current GPS location'}
+                  </span>
+                  <span className="text-[10px] text-slate-600 dark:text-slate-300 block truncate">
+                    {isBengali ? 'ব্যবহৃত এলাকা:' : 'Uses'}{' '}
+                    {tLocality(location.locality || 'Jalpaiguri')} ({location.lat.toFixed(4)},{' '}
+                    {location.lng.toFixed(4)})
+                  </span>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={useCurrentGps}
+                onChange={(e) => setUseCurrentGps(e.target.checked)}
+                className="w-4 h-4 accent-[#007AFF] cursor-pointer shrink-0 ml-2"
+              />
             </label>
-            <input
-              type="text"
-              value={serviceArea}
-              onChange={(e) => setServiceArea(e.target.value)}
-              placeholder="e.g. Kadamtala, Dinbazar, Pandapara, Silpasamiti Para"
-              className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-semibold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
-            />
+
+            <div>
+              <label className={labelBaseClass}>
+                {isBengali ? 'জলপাইগুড়িতে পরিষেবা এলাকা' : 'Service Areas Covered in Jalpaiguri'}
+              </label>
+              <input
+                type="text"
+                value={serviceArea}
+                onChange={(e) => setServiceArea(e.target.value)}
+                placeholder={
+                  isBengali
+                    ? 'যেমন: কদমতলা, দিনবাজার, পান্ডাপাড়া, শিল্পসমিতি পাড়া'
+                    : 'e.g. Kadamtala, Dinbazar, Pandapara, Silpasamiti Para'
+                }
+                className={inputBaseClass}
+              />
+            </div>
           </div>
 
           {/* 24/7 Emergency Toggle */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FEF9C3] border border-[#FEF08A]">
-            <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-[#854D0E]" />
-              <div>
-                <h4 className="text-xs font-extrabold text-[#854D0E]">24/7 Emergency Service</h4>
-                <p className="text-[10px] text-[#A16207]">Available for urgent nighttime & emergency calls</p>
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 cursor-pointer transition-colors">
+            <div className="flex items-center gap-2 min-w-0">
+              <Zap className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+              <div className="min-w-0">
+                <h4 className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                  {isBengali ? '২৪/৭ জরুরি পরিষেবা' : '24/7 Emergency Service'}
+                </h4>
+                <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                  {isBengali
+                    ? 'রাতের জরুরি ও তাৎক্ষণিক কলের জন্য উপলব্ধ'
+                    : 'Available for urgent nighttime & emergency calls'}
+                </p>
               </div>
             </div>
             <input
               type="checkbox"
               checked={isEmergencyAvailable}
               onChange={(e) => setIsEmergencyAvailable(e.target.checked)}
-              className="w-4 h-4 text-[#007AFF] rounded-md focus:ring-0 cursor-pointer"
+              className="w-4 h-4 accent-[#007AFF] rounded-md cursor-pointer shrink-0 ml-2"
             />
-          </div>
+          </label>
         </div>
 
         {/* 4. SKILLS & SPECIALIZATIONS */}
-        <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs space-y-3">
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-3 transition-colors">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF]">
-              Skills & Services Offered
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+              {isBengali ? 'দক্ষতা ও পরিষেবা সমূহ' : 'Skills & Services Offered'}
             </h3>
-            <span className="text-[10px] text-[#55685F]">{skills.length} added</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+              {formatNumber(skills.length)} {isBengali ? 'টি যুক্ত' : 'added'}
+            </span>
           </div>
 
           {/* Selected Skills Badges */}
@@ -486,13 +701,13 @@ export const OfferServicesView: React.FC = () => {
             {skills.map((skill) => (
               <span
                 key={skill}
-                className="bg-[#E6F4EA] text-[#007AFF] border border-[#A7D7B9] text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5"
+                className="bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200 dark:border-sky-800/50 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5"
               >
                 <span>{skill}</span>
                 <button
                   type="button"
                   onClick={() => handleRemoveSkill(skill)}
-                  className="hover:text-red-600 cursor-pointer"
+                  className="hover:text-red-500 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -504,7 +719,9 @@ export const OfferServicesView: React.FC = () => {
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Add specific skill (e.g. Jet Pump Setup)"
+              placeholder={
+                isBengali ? 'নতুন দক্ষতা লিখুন (যেমন: পাম্প মেরামত)' : 'Add specific skill (e.g. Jet Pump Setup)'
+              }
               value={customSkillInput}
               onChange={(e) => setCustomSkillInput(e.target.value)}
               onKeyDown={(e) => {
@@ -513,38 +730,46 @@ export const OfferServicesView: React.FC = () => {
                   handleAddSkill();
                 }
               }}
-              className="flex-1 bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl px-3 py-2 text-xs font-semibold text-[#11241C] focus:border-[#007AFF] focus:outline-none"
+              className="flex-1 bg-[#FAF8F5] dark:bg-[#0B1224] border border-[#D2CEBE] dark:border-slate-700 rounded-2xl px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#007AFF] focus:outline-none"
             />
             <button
               type="button"
               onClick={handleAddSkill}
-              className="px-4 py-2 bg-[#007AFF] text-white font-bold text-xs rounded-2xl hover:bg-blue-700 cursor-pointer"
+              className="px-4 py-2 bg-[#007AFF] text-white font-bold text-xs rounded-2xl hover:bg-blue-700 cursor-pointer shrink-0"
             >
-              Add
+              {isBengali ? 'যোগ করুন' : 'Add'}
             </button>
           </div>
 
           {/* Quick Suggestions for Selected Category */}
-          {suggestedSkillsByCategory[category] && (
-            <div className="pt-2 border-t border-[#F0ECE1]">
-              <span className="text-[11px] font-semibold text-[#55685F] block mb-1.5">
-                Popular suggestions for {category}:
+          {SUGGESTED_SKILLS_BY_CATEGORY[category] && (
+            <div className="pt-2 border-t border-[#F0ECE1] dark:border-slate-800">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1.5">
+                {isBengali
+                  ? `${getCategoryLabel(category)} সম্পর্কিত জনপ্রিয় কাজ:`
+                  : `Popular suggestions for ${category}:`}
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {suggestedSkillsByCategory[category].map((s) => {
-                  const isSelected = skills.includes(s);
+                {SUGGESTED_SKILLS_BY_CATEGORY[category].map((skillItem) => {
+                  const skillLabel = isBengali ? skillItem.bn : skillItem.en;
+                  const isSelected =
+                    skills.includes(skillItem.en) || skills.includes(skillItem.bn);
                   return (
                     <button
-                      key={s}
+                      key={skillItem.en}
                       type="button"
-                      onClick={() => handleToggleSuggestedSkill(s)}
+                      onClick={() =>
+                        handleToggleSuggestedSkill(
+                          skills.includes(skillItem.en) ? skillItem.en : skillLabel
+                        )
+                      }
                       className={`text-[11px] font-bold px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-[#007AFF] text-white'
-                          : 'bg-[#FAF8F5] text-[#55685F] border border-[#E2DED4] hover:border-[#007AFF]'
+                          : 'bg-[#FAF8F5] dark:bg-[#0B1224] text-slate-600 dark:text-slate-300 border border-[#E2DED4] dark:border-slate-700 hover:border-[#007AFF]'
                       }`}
                     >
-                      {isSelected ? `✓ ${s}` : `+ ${s}`}
+                      {isSelected ? `✓ ${skillLabel}` : `+ ${skillLabel}`}
                     </button>
                   );
                 })}
@@ -554,17 +779,17 @@ export const OfferServicesView: React.FC = () => {
         </div>
 
         {/* 5. BIO & ABOUT WORK */}
-        <div className="bg-white rounded-3xl p-4 border border-[#E8E4DA] shadow-xs space-y-2">
-          <label className="block text-xs font-bold text-[#11241C] uppercase">
-            About Your Work & Experience
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-2 transition-colors">
+          <label className={labelBaseClass}>
+            {isBengali ? 'আপনার কাজ ও অভিজ্ঞতা সম্পর্কে' : 'About Your Work & Experience'}
           </label>
           <textarea
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Tell customers about your working experience, honesty, and guarantees..."
-            className="w-full bg-[#FAF8F5] border border-[#D2CEBE] rounded-2xl p-3 text-xs font-semibold text-[#11241C] focus:border-[#007AFF] focus:bg-white focus:outline-none"
-          ></textarea>
+            placeholder={resolvedDescriptionPlaceholder}
+            className={inputBaseClass}
+          />
         </div>
 
         {/* SUBMIT BUTTON */}
@@ -573,7 +798,7 @@ export const OfferServicesView: React.FC = () => {
           className="w-full py-4 rounded-2xl bg-[#007AFF] text-white font-extrabold text-sm shadow-md hover:bg-blue-700 active:scale-98 transition-all cursor-pointer flex items-center justify-center gap-2"
         >
           <CheckCircle2 className="w-5 h-5" />
-          <span>Publish My Worker Profile</span>
+          <span>{isBengali ? 'আমার কর্মী প্রোফাইল প্রকাশ করুন' : 'Publish My Worker Profile'}</span>
         </button>
       </form>
     </div>

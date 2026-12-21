@@ -62,5 +62,40 @@ phoneAuthRouter.post('/native-exchange', endpoint(async (req, res) => {
   await enforceRateLimit(`native-uid:${decoded.uid}`, 10, 60_000);
   return res.json({ customToken: await auth.createCustomToken(decoded.uid) });
 }));
+phoneAuthRouter.post('/verify-admin', endpoint(async (req, res) => {
+  await enforceRateLimit(`verify-admin-ip:${clientIp(req)}`, 60, 60_000);
+  const decoded = await verifiedBearer(req);
+  const email = (decoded.email || '').trim().toLowerCase();
+  const isAuthorized = decoded.email_verified === true && email === 'riteshganguly0911@gmail.com';
+
+  if (!isAuthorized) {
+    return res.status(403).json({
+      authorized: false,
+      admin: false,
+      error: 'Access Denied: Administrative authority restricted exclusively to verified municipal officers.'
+    });
+  }
+
+  // Attempt to assign Firebase custom claims if not already present
+  let claimsAssigned = false;
+  if (decoded.admin !== true) {
+    try {
+      const { auth } = adminServices();
+      await auth.setCustomUserClaims(decoded.uid, { admin: true });
+      claimsAssigned = true;
+    } catch (claimErr: any) {
+      console.warn('[AUTH] setCustomUserClaims skipped or unsupported in environment:', claimErr?.message || claimErr);
+    }
+  }
+
+  return res.json({
+    authorized: true,
+    admin: true,
+    email: decoded.email,
+    uid: decoded.uid,
+    claimsAssigned
+  });
+}));
+
 // Old endpoints deliberately cannot create or verify application-generated codes.
 phoneAuthRouter.post(['/send-otp', '/verify-otp'], (_req, res) => res.status(410).json({ error: 'Use Firebase Phone Authentication.' }));

@@ -2218,7 +2218,7 @@ export function isSafeGovUrl(url: string): boolean {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
 
-    // Allowed official domains
+    // Allowed official domains (strict exact or subdomain suffix matching)
     const allowedSuffixes = [
       '.gov.in',
       '.nic.in',
@@ -2231,11 +2231,25 @@ export function isSafeGovUrl(url: string): boolean {
       'myenterprisewb.in',
       'webscte.co.in',
       'krishakbandhu.net',
-      'swasthyasathi.gov.in'
+      'swasthyasathi.gov.in',
+      'pmvidyalaxmi.co.in',
+      'jansamarth.in',
+      'banglashasyabima.net',
+      'sudawb.org',
+      'aicte-india.org',
+      'mudra.org.in',
+      'maandhan.in',
+      'myscheme.gov.in',
+      'swavlambancard.gov.in',
+      'bharsha.wb.gov.in',
+      'cisce.org'
     ];
 
-    return allowedSuffixes.some(suffix =>
-      parsed.hostname === suffix || parsed.hostname.endsWith(suffix)
+    const host = parsed.hostname.toLowerCase();
+    return allowedSuffixes.some((suffix) =>
+      suffix.startsWith('.')
+        ? host.endsWith(suffix)
+        : host === suffix || host.endsWith(`.${suffix}`)
     );
   } catch {
     return false;

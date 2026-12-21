@@ -67,6 +67,9 @@
             "shop_owner"
           ]
         },
+        "cityPulseNotifications": {
+          "type": "boolean"
+        },
         "status": {
           "type": "string",
           "enum": [
@@ -759,12 +762,14 @@
     },
     "PlaceThumbnail": {
       "title": "Place Thumbnail",
-      "description": "Curated gallery thumbnails per place",
+      "description": "Curated gallery thumbnails and banners per place or bank/ATM",
       "type": "object",
       "properties": {
         "placeId": { "type": "string" },
         "placeName": { "type": "string" },
+        "entityType": { "type": "string" },
         "imageUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
         "images": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["placeId", "placeName"]
@@ -795,6 +800,53 @@
         "verificationStatus": { "type": "string" }
       },
       "required": ["name", "specialty", "phone"]
+    },
+    "CityNewsItem": {
+      "title": "City News Item",
+      "description": "Verified local Jalpaiguri news, municipal notice, or event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "summaryBn": { "type": "string" },
+        "category": { "type": "string" },
+        "locality": { "type": "string" },
+        "scope": { "type": "string", "enum": ["city", "district"] },
+        "freshnessTier": { "type": "string", "enum": ["latest", "recent", "highlight", "event"] },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "publishedTimePrecision": { "type": "string", "enum": ["datetime", "date"] },
+        "verificationStatus": { "type": "string", "enum": ["verified"] }
+      },
+      "required": ["id", "title", "summary", "category", "locality", "publishedAt", "verificationStatus"]
+    },
+    "NewsSyncState": {
+      "title": "News Sync State",
+      "description": "Server-managed City Pulse synchronization state",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "itemCount": { "type": "number" },
+        "eventsCount": { "type": "number" },
+        "activeWindowHours": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Direct message between citizen and worker or service provider",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "recipientUserId": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderUid", "senderName", "recipientId", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -877,6 +929,22 @@
     "doctors/{doctorId}": {
       "schema": "Doctor",
       "description": "Verified and pending doctors directory"
+    },
+    "city_news/{newsId}": {
+      "schema": "CityNewsItem",
+      "description": "Server-written verified Jalpaiguri news & notices"
+    },
+    "city_events/{eventId}": {
+      "schema": "CityNewsItem",
+      "description": "Server-written verified Jalpaiguri upcoming events"
+    },
+    "news_sync_state/{docId}": {
+      "schema": "NewsSyncState",
+      "description": "Server-written synchronization telemetry for City Pulse"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Private real-time messages between citizens and local workers"
     }
   }
 }

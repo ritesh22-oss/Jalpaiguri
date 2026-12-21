@@ -120,7 +120,7 @@ export const CourierSectionView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] text-[#11241C] dark:text-white pb-24 transition-colors">
+    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] text-slate-900 dark:text-white pb-24 transition-colors">
       <div className="bg-[#007AFF] text-white pt-6 pb-6 px-4 rounded-b-3xl shadow-md">
         <div className="max-w-2xl mx-auto flex items-center justify-between mb-4">
           <button 
@@ -172,13 +172,13 @@ export const CourierSectionView: React.FC = () => {
         {activeTab === 'search' && (
           <>
             <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3.5" />
+              <Search className="w-4 h-4 text-sky-500 dark:text-sky-400 absolute left-3.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={isBengali ? 'কুরিয়ার বা এলাকার নাম দিয়ে খুঁজুন...' : 'Search courier by name, locality or service...'}
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white dark:bg-[#17231E] border border-gray-200 dark:border-white/10 text-xs font-bold focus:outline-none focus:border-blue-500 shadow-xs"
+                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-gradient-to-r from-[#F5FAFF] to-[#EBF4FF] dark:from-[#0F1F3A] dark:to-[#132645] border border-sky-200/80 dark:border-sky-800/40 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-sky-200/50 focus:outline-none focus:border-[#007AFF] shadow-xs"
               />
             </div>
 
@@ -191,7 +191,7 @@ export const CourierSectionView: React.FC = () => {
                 <button
                   key={f.id}
                   onClick={() => setSelectedFilter(f.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer ${selectedFilter === f.id ? 'bg-[#007AFF] text-white shadow-xs' : 'bg-white dark:bg-[#17231E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-white/10'}`}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer ${selectedFilter === f.id ? 'bg-gradient-to-r from-[#007AFF] to-[#2B95FF] text-white shadow-xs' : 'bg-gradient-to-r from-[#F5FAFF] to-[#EAF3FF] dark:from-[#0F1F3A] dark:to-[#132645] text-slate-700 dark:text-sky-100 border border-sky-200/70 dark:border-sky-800/40'}`}
                 >
                   {f.label}
                 </button>
@@ -199,16 +199,16 @@ export const CourierSectionView: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-gray-500 px-1 font-bold">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-sky-200/70 px-1 font-bold">
                 <span>{filteredCouriers.length} {isBengali ? 'টি যাচাইকৃত কেন্দ্র উপলব্ধ' : 'Verified Courier Offices'}</span>
-                <span className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200">
+                <span className="text-[10px] text-sky-700 bg-gradient-to-r from-sky-50 to-blue-50 dark:from-sky-950/50 dark:to-blue-950/50 dark:text-sky-300 px-2.5 py-0.5 rounded-full border border-sky-200/80 dark:border-sky-800/50">
                   Verified Jalpaiguri Hubs
                 </span>
               </div>
 
               {filteredCouriers.length === 0 ? (
-                <div className="bg-white dark:bg-[#17231E] rounded-2xl p-8 text-center border border-gray-100 dark:border-white/10 space-y-3">
-                  <AlertCircle className="w-10 h-10 text-gray-400 mx-auto" />
+                <div className="bg-gradient-to-br from-[#F7FBFF] via-[#EEF6FF] to-[#E1F0FF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] rounded-2xl p-8 text-center border border-sky-200/80 dark:border-sky-800/40 space-y-3">
+                  <AlertCircle className="w-10 h-10 text-sky-400 mx-auto" />
                   <p className="text-sm font-bold">{isBengali ? 'কোনো কুরিয়ার অফিস পাওয়া যায়নি' : 'No courier services found'}</p>
                 </div>
               ) : (
@@ -218,19 +218,19 @@ export const CourierSectionView: React.FC = () => {
                     <div
                       key={courier.id}
                       onClick={() => setSelectedCourier(courier)}
-                      className="bg-white dark:bg-[#17231E] p-4 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm hover:border-blue-300 transition cursor-pointer space-y-3"
+                      className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-4 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 shadow-sm hover:border-[#007AFF]/60 hover:shadow-md transition cursor-pointer space-y-3"
                     >
                       <div className="flex items-start justify-between">
                         <div className="flex items-center gap-3">
-                          <div className="p-2.5 rounded-xl bg-blue-50 text-[#007AFF] dark:bg-blue-950/40">
+                          <div className="p-2.5 rounded-xl bg-white/85 text-[#007AFF] border border-sky-100 dark:bg-sky-900/40 dark:border-sky-700/40 dark:text-sky-300">
                             <Package className="w-5 h-5" />
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <h3 className="text-sm font-extrabold text-gray-900 dark:text-white">{courier.name}</h3>
-                              <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
+                              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{courier.name}</h3>
+                              <ShieldCheck className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
                             </div>
-                            <p className="text-[11px] text-gray-500 font-semibold">{courier.category}</p>
+                            <p className="text-[11px] text-slate-600 dark:text-sky-200/70 font-semibold">{courier.category}</p>
                           </div>
                         </div>
                         <button
@@ -238,26 +238,26 @@ export const CourierSectionView: React.FC = () => {
                             e.stopPropagation();
                             toggleSave(courier.id);
                           }}
-                          className={`p-1.5 rounded-full transition ${isSaved ? 'text-rose-500 bg-rose-50' : 'text-gray-400 hover:text-gray-600'}`}
+                          className={`p-1.5 rounded-full transition ${isSaved ? 'text-rose-500 bg-rose-50 dark:bg-rose-950/40' : 'text-slate-400 hover:text-sky-600 dark:text-sky-300/70'}`}
                         >
                           <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
                         </button>
                       </div>
 
-                      <div className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                      <div className="space-y-1 text-xs text-slate-700 dark:text-sky-100/85">
                         <div className="flex items-center gap-2">
-                          <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                           <span>{courier.address}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Phone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          <Phone className="w-3.5 h-3.5 text-[#0284C7] dark:text-sky-400 shrink-0" />
                           <span>{courier.phone}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                          <Clock className="w-3.5 h-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" />
                           <span>{courier.openingHours}</span>
                           {courier.isOpenNow && (
-                            <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
+                            <span className="text-[10px] bg-gradient-to-r from-sky-100/90 to-blue-100/90 text-sky-800 border border-sky-200/80 dark:from-sky-900/50 dark:to-blue-900/50 dark:text-sky-200 dark:border-sky-700/40 px-2 py-0.5 rounded-full font-bold">
                               Open Now
                             </span>
                           )}
@@ -266,7 +266,7 @@ export const CourierSectionView: React.FC = () => {
 
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {courier.servicesOffered.map((s, idx) => (
-                          <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-50 dark:bg-black/20 text-gray-600 dark:text-gray-300 text-[10px] font-bold border border-gray-200 dark:border-white/10">
+                          <span key={idx} className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-sky-950/40 text-slate-700 dark:text-sky-100 text-[10px] font-bold border border-sky-200/70 dark:border-sky-800/40">
                             {s}
                           </span>
                         ))}
@@ -280,16 +280,16 @@ export const CourierSectionView: React.FC = () => {
         )}
 
         {activeTab === 'track' && (
-          <div className="bg-white dark:bg-[#17231E] p-6 rounded-2xl border border-gray-100 dark:border-white/10 space-y-4">
+          <div className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-6 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-blue-50 text-[#007AFF] dark:bg-blue-950/40">
+              <div className="p-3 rounded-2xl bg-white/85 text-[#007AFF] border border-sky-100 dark:bg-sky-900/40 dark:border-sky-700/40 dark:text-sky-300">
                 <Truck className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-gray-900 dark:text-white">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
                   {isBengali ? 'পার্সেল ট্র্যাকিং' : 'Official Courier Tracking'}
                 </h3>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-slate-600 dark:text-sky-200/70">
                   {isBengali ? 'আপনার কুরিয়ার প্রদানকারী নির্বাচন করুন এবং ট্র্যাকিং আইডি লিখুন।' : 'Enter your consignment number to track directly via official partner portals.'}
                 </p>
               </div>
@@ -297,13 +297,13 @@ export const CourierSectionView: React.FC = () => {
 
             <form onSubmit={handleTrackSubmit} className="space-y-3 pt-2">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-sky-100 mb-1">
                   {isBengali ? 'কুরিয়ার প্রদানকারী' : 'Courier Provider'}
                 </label>
                 <select
                   value={selectedProvider}
                   onChange={(e) => setSelectedProvider(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10 text-xs font-bold focus:outline-none"
+                  className="w-full p-3 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40 text-xs font-bold focus:outline-none focus:border-[#007AFF]"
                 >
                   <option value="DTDC">DTDC Express</option>
                   <option value="India Post">India Post Speed Post</option>
@@ -313,7 +313,7 @@ export const CourierSectionView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-sky-100 mb-1">
                   {isBengali ? 'ট্র্যাকিং বা কনসাইনমেন্ট নম্বর' : 'Consignment / Tracking Number'}
                 </label>
                 <input
@@ -321,7 +321,7 @@ export const CourierSectionView: React.FC = () => {
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
                   placeholder="e.g., D12345678 or EP987654321IN"
-                  className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10 text-xs font-bold focus:outline-none"
+                  className="w-full p-3 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40 text-xs font-bold focus:outline-none focus:border-[#007AFF]"
                 />
               </div>
 
@@ -337,20 +337,20 @@ export const CourierSectionView: React.FC = () => {
         )}
 
         {activeTab === 'register' && (
-          <div className="bg-white dark:bg-[#17231E] p-6 rounded-2xl border border-gray-100 dark:border-white/10 space-y-4">
-            <h3 className="text-sm font-black text-gray-900 dark:text-white">
+          <div className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-6 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 space-y-4">
+            <h3 className="text-sm font-black text-slate-900 dark:text-white">
               {isBengali ? 'কুরিয়ার ব্যবসা নিবন্ধন করুন' : 'Register Courier / Logistics Hub'}
             </h3>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-slate-600 dark:text-sky-200/70">
               {isBengali ? 'আপনার পার্সেল ও ডেলিভারি হাব MYJPG-এ যুক্ত করুন।' : 'Add your local delivery or courier center to the Jalpaiguri verified directory.'}
             </p>
 
             {regSuccess ? (
-              <div className="bg-emerald-50 dark:bg-emerald-950/40 p-4 rounded-xl border border-emerald-200 text-emerald-800 dark:text-emerald-200 text-xs text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+              <div className="bg-sky-50 dark:bg-sky-950/50 p-4 rounded-xl border border-sky-200 dark:border-sky-800/50 text-sky-900 dark:text-sky-200 text-xs text-center space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-[#007AFF] dark:text-sky-400 mx-auto" />
                 <p className="font-bold">Registration Submitted Successfully!</p>
                 <p className="text-[11px]">Your courier hub is pending verification by municipal officers.</p>
-                <button onClick={() => setRegSuccess(false)} className="text-blue-600 font-bold underline mt-2">Register Another</button>
+                <button onClick={() => setRegSuccess(false)} className="text-blue-600 dark:text-sky-400 font-bold underline mt-2">Register Another</button>
               </div>
             ) : (
               <form onSubmit={handleRegisterSubmit} className="space-y-3 text-xs">
@@ -362,7 +362,7 @@ export const CourierSectionView: React.FC = () => {
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     placeholder="e.g., Jalpaiguri Parcel Express"
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10"
+                    className="w-full p-2.5 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40"
                   />
                 </div>
                 <div>
@@ -370,7 +370,7 @@ export const CourierSectionView: React.FC = () => {
                   <select
                     value={regCategory}
                     onChange={(e) => setRegCategory(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10 font-bold"
+                    className="w-full p-2.5 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40 font-bold"
                   >
                     <option value="Express Delivery">Express Delivery</option>
                     <option value="Postal & Logistics">Postal & Logistics</option>
@@ -385,7 +385,7 @@ export const CourierSectionView: React.FC = () => {
                     value={regAddress}
                     onChange={(e) => setRegAddress(e.target.value)}
                     placeholder="e.g., Station Road, Jalpaiguri"
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10"
+                    className="w-full p-2.5 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40"
                   />
                 </div>
                 <div>
@@ -396,7 +396,7 @@ export const CourierSectionView: React.FC = () => {
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10"
+                    className="w-full p-2.5 rounded-xl bg-white/85 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/40"
                   />
                 </div>
                 <button
@@ -413,39 +413,39 @@ export const CourierSectionView: React.FC = () => {
 
       {selectedCourier && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-          <div className="bg-white dark:bg-[#17231E] w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between border-b border-gray-100 dark:border-white/10 pb-3">
+          <div className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl border border-sky-200/80 dark:border-sky-700/40">
+            <div className="flex items-center justify-between border-b border-sky-200/60 dark:border-sky-800/40 pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2.5 rounded-xl bg-blue-50 text-[#007AFF]">
+                <div className="p-2.5 rounded-xl bg-white/85 text-[#007AFF] border border-sky-100 dark:bg-sky-900/40 dark:border-sky-700/40 dark:text-sky-300">
                   <Package className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-gray-900 dark:text-white">{selectedCourier.name}</h3>
-                  <p className="text-[11px] text-gray-500">{selectedCourier.category}</p>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">{selectedCourier.name}</h3>
+                  <p className="text-[11px] text-slate-600 dark:text-sky-200/70">{selectedCourier.category}</p>
                 </div>
               </div>
-              <button onClick={() => setSelectedCourier(null)} className="p-1 rounded-full text-gray-500">✕</button>
+              <button onClick={() => setSelectedCourier(null)} className="p-1 rounded-full text-slate-500 dark:text-sky-300">✕</button>
             </div>
 
-            <div className="space-y-3 text-xs text-gray-700 dark:text-gray-300">
+            <div className="space-y-3 text-xs text-slate-700 dark:text-sky-100/90">
               <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-red-500 shrink-0" />
+                <MapPin className="w-4 h-4 text-rose-500 shrink-0" />
                 <span>{selectedCourier.address} ({selectedCourier.pincode})</span>
               </div>
               <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-emerald-500 shrink-0" />
+                <Phone className="w-4 h-4 text-[#0284C7] dark:text-sky-400 shrink-0" />
                 <span>{selectedCourier.phone}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-500 shrink-0" />
+                <Clock className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
                 <span>{selectedCourier.openingHours}</span>
               </div>
 
               <div>
-                <h4 className="font-bold text-gray-900 dark:text-white mb-1">Services Offered</h4>
+                <h4 className="font-bold text-slate-900 dark:text-white mb-1">Services Offered</h4>
                 <div className="flex flex-wrap gap-1.5">
                   {selectedCourier.servicesOffered.map((s, i) => (
-                    <span key={i} className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#007AFF] text-[11px] font-bold">
+                    <span key={i} className="px-2.5 py-1 rounded-lg bg-white/85 dark:bg-sky-950/50 text-[#007AFF] dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/40 text-[11px] font-bold">
                       {s}
                     </span>
                   ))}

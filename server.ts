@@ -1,6 +1,16 @@
 import { createPublicSandboxRouter } from './server/publicSandbox';
 import { validateServiceArea } from './src/utils/serviceArea';
 import { notificationsRouter } from './server/notifications';
+import { jobsRouter } from './server/jobs';
+import { diningRouter } from './server/dining';
+import { diningDiscoveryService } from './server/services/diningDiscoveryService';
+import { healthcareRouter } from './server/healthcare';
+import { healthcareDiscoveryService } from './server/services/healthcareDiscoveryService';
+import { localServicesRouter } from './server/localServices';
+import { localServicesDiscoveryService } from './server/services/localServicesDiscoveryService';
+import { governmentRouter } from './server/government';
+import { governmentDiscoveryService } from './server/services/governmentDiscoveryService';
+import { universalSearchRouter } from './server/universalSearch';
 import { createMapsLocationRouter } from './server/mapsLocation';
 import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
@@ -166,7 +176,38 @@ const cityPulseRefreshByIp = new Map<string, number>();
 
 app.get('/api/news', async (_req: Request, res: Response) => {
   try {
-    const result = await cityPulseService.getCachedNews();
+    let result = await cityPulseService.getCachedNews();
+    if (process.env.NODE_ENV !== 'test' && cityPulseService.isCacheStale()) {
+      if (result.items.length === 0) {
+        const synced = await cityPulseService.syncJalpaiguriNews();
+        result = {
+          newsCount: synced.newsCount,
+          eventsCount: synced.eventsCount,
+          items: synced.items,
+          syncStatus: synced.status,
+        };
+        if (!synced.skipped && synced.items.length > 0) {
+          broadcastRealtimeEvent('news_synced', {
+            count: synced.items.length,
+            freshAlert: synced.freshAlert,
+            timestamp: Date.now(),
+          });
+        }
+      } else {
+        void cityPulseService
+          .syncJalpaiguriNews()
+          .then((synced) => {
+            if (!synced.skipped && synced.items.length > 0) {
+              broadcastRealtimeEvent('news_synced', {
+                count: synced.items.length,
+                freshAlert: synced.freshAlert,
+                timestamp: Date.now(),
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    }
     return res.json(result);
   } catch (err: any) {
     console.warn('[API /api/news] Error:', err?.message || err);
@@ -206,7 +247,7 @@ app.post('/api/news/refresh', async (req: Request, res: Response) => {
     .split(',')[0]
     .trim();
   const last = cityPulseRefreshByIp.get(ip) || 0;
-  const minCooldownMs = 30_000;
+  const minCooldownMs = 20_000;
   if (Date.now() - last < minCooldownMs) {
     const cached = await cityPulseService.getCachedNews();
     return res.json({
@@ -223,9 +264,13 @@ app.post('/api/news/refresh', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await cityPulseService.syncJalpaiguriNews();
+    const result = await cityPulseService.syncJalpaiguriNews({ force: true });
     if (!result.skipped && result.items.length > 0) {
-      broadcastRealtimeEvent('news_synced', { count: result.items.length, timestamp: Date.now() });
+      broadcastRealtimeEvent('news_synced', {
+        count: result.items.length,
+        freshAlert: result.freshAlert,
+        timestamp: Date.now(),
+      });
     }
     return res.json({ success: result.status.status !== 'degraded', ...result, syncStatus: result.status });
   } catch (err: any) {
@@ -234,19 +279,29 @@ app.post('/api/news/refresh', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/internal/news/sync', async (req: Request, res: Response) => {
+const handleInternalNewsSync = async (req: Request, res: Response) => {
   try {
-    const expectedSecret = process.env.NEWS_SYNC_SECRET?.trim();
+    const expectedSecrets = [
+      process.env.NEWS_SYNC_SECRET?.trim(),
+      process.env.CRON_SECRET?.trim(),
+    ].filter((s): s is string => Boolean(s));
+
     const suppliedSecret = String(req.headers['x-news-sync-secret'] || '').trim();
     const bearer = apiKeyService.extractBearerToken(req.headers.authorization);
 
+    const matchesSecret = (candidate: string | null) =>
+      Boolean(
+        candidate &&
+          expectedSecrets.some(
+            (expected) =>
+              candidate.length === expected.length &&
+              crypto.timingSafeEqual(Buffer.from(candidate), Buffer.from(expected))
+          )
+      );
+
     let authorized = false;
-    if (expectedSecret) {
-      if (suppliedSecret && suppliedSecret.length === expectedSecret.length) {
-        authorized = crypto.timingSafeEqual(Buffer.from(suppliedSecret), Buffer.from(expectedSecret));
-      } else if (bearer && bearer.length === expectedSecret.length) {
-        authorized = crypto.timingSafeEqual(Buffer.from(bearer), Buffer.from(expectedSecret));
-      }
+    if (expectedSecrets.length > 0) {
+      authorized = matchesSecret(suppliedSecret) || matchesSecret(bearer);
       if (!authorized && bearer) {
         try {
           const { auth } = await import('./server/firebaseAdmin').then((m) => m.adminServices());
@@ -263,19 +318,27 @@ app.post('/api/internal/news/sync', async (req: Request, res: Response) => {
         return res.status(401).json({ error: 'Unauthorized news sync request.' });
       }
     } else if (process.env.NODE_ENV === 'production') {
-      return res.status(503).json({ error: 'NEWS_SYNC_SECRET is not configured for internal sync.' });
+      return res.status(503).json({ error: 'NEWS_SYNC_SECRET or CRON_SECRET is not configured for internal sync.' });
     }
 
-    const result = await cityPulseService.syncJalpaiguriNews({ force: Boolean(req.body?.force) });
+    const force = req.query.force === '1' || Boolean(req.body?.force);
+    const result = await cityPulseService.syncJalpaiguriNews({ force });
     if (!result.skipped && result.items.length > 0) {
-      broadcastRealtimeEvent('news_synced', { count: result.items.length, timestamp: Date.now() });
+      broadcastRealtimeEvent('news_synced', {
+        count: result.items.length,
+        freshAlert: result.freshAlert,
+        timestamp: Date.now(),
+      });
     }
     return res.json({ success: result.status.status !== 'degraded', ...result, syncStatus: result.status });
   } catch (err: any) {
     console.warn('[API /api/internal/news/sync] Error:', err?.message || err);
     return res.status(500).json({ error: 'News synchronization failed.' });
   }
-});
+};
+
+app.get('/api/internal/news/sync', handleInternalNewsSync);
+app.post('/api/internal/news/sync', handleInternalNewsSync);
 
 app.get('/api/news/:id/detail', async (req: Request, res: Response) => {
   try {
@@ -1484,6 +1547,12 @@ app.get('/api/alerts/waterlogging-live', (_req, res) => {
 
 app.get('/api/notifications/categories', (_req, res) => res.json({ success: true, categories: NOTIFICATION_CATEGORIES }));
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/jobs', jobsRouter);
+app.use('/api/dining', diningRouter);
+app.use('/api/healthcare', healthcareRouter);
+app.use('/api/local-services', localServicesRouter);
+app.use('/api/government', governmentRouter);
+app.use('/api/search', universalSearchRouter);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
 
@@ -1550,10 +1619,21 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Jalpaiguri Connect server running on port ${PORT} (${useBuiltDist ? 'bundled dist' : 'vite dev'})`);
+    diningDiscoveryService.startScheduler();
+    healthcareDiscoveryService.startScheduler();
+    localServicesDiscoveryService.startScheduler();
+    governmentDiscoveryService.startScheduler();
+    cityPulseService.startBackgroundScheduler((syncRes) => {
+      broadcastRealtimeEvent('news_synced', {
+        count: syncRes.items.length,
+        freshAlert: syncRes.freshAlert,
+        timestamp: Date.now(),
+      });
+    });
   });
 }
 
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
   startServer();
 }
 

@@ -1,4 +1,6 @@
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { apiUrl } from '../lib/apiUrl';
+import { db } from '../lib/firebase';
 
 export type CityNewsCategory =
   | 'Latest'
@@ -7,7 +9,14 @@ export type CityNewsCategory =
   | 'Events'
   | 'Safety'
   | 'Utilities'
-  | 'Education';
+  | 'Education'
+  | 'Culture'
+  | 'Sports'
+  | 'Development'
+  | 'Business';
+
+export type FreshnessTier = 'latest' | 'recent' | 'highlight' | 'event';
+export type GeoScope = 'city' | 'district';
 
 export interface CityNewsSource {
   title: string;
@@ -23,14 +32,18 @@ export interface CityNewsItem {
   summaryBn?: string;
   category: CityNewsCategory;
   locality: string;
+  scope?: GeoScope;
+  freshnessTier?: FreshnessTier;
   city: 'Jalpaiguri';
   publishedAt: string;
+  publishedTimePrecision?: 'datetime' | 'date';
   discoveredAt: string;
   updatedAt: string;
   sourceVerificationAt: string;
   sources: CityNewsSource[];
   priority: 'normal' | 'important' | 'urgent';
   verificationStatus: 'verified';
+  languageOriginal?: 'en' | 'bn';
   isEvent?: boolean;
   eventStartAt?: string;
   eventEndAt?: string;
@@ -41,7 +54,7 @@ export interface CityNewsItem {
   organizer?: string;
   registrationUrl?: string;
   imageUrl?: string;
-  imageSource?: 'og:image' | 'twitter:image' | 'json-ld';
+  imageSource?: 'og:image' | 'twitter:image' | 'json-ld' | 'rss-media';
   hasVerifiedImage: boolean;
   revision: number;
   deduplicationKey: string;
@@ -58,6 +71,7 @@ export interface CityArticleDetail {
   revision: number;
   sourceVerificationAt: string;
   detailStatus: 'ready' | 'rate_limited' | 'unavailable';
+  detailMode?: 'ai' | 'source_verified';
   aiAssistedLabel: string;
   headline: string;
   leadSummary: string;
@@ -79,6 +93,14 @@ export interface CityPulseSyncStatus {
   retryAfterSec?: number;
   itemCount: number;
   eventsCount: number;
+  activeWindowHours?: number;
+  sourcesQueried?: string[];
+  sourcesSucceeded?: string[];
+  lastNotificationCount?: number;
+  pushDeliveryStatus?: 'not_configured' | 'no_tokens' | 'sent' | 'skipped';
+  schedulerMode?: 'express_interval' | 'vercel_cron' | 'on_demand';
+  nextScheduledSyncAt?: string;
+  geminiQuotaLimited?: boolean;
   firestoreConnected: boolean;
   geminiConfigured: boolean;
   model: string;
@@ -145,6 +167,35 @@ export function consumeHomeScrollPosition(): number | null {
     return Number.isFinite(top) && top >= 0 ? top : null;
   } catch {
     return null;
+  }
+}
+
+export function subscribeToCityNewsFirestore(onItems: (items: CityNewsItem[]) => void): () => void {
+  if (!db) return () => {};
+  try {
+    const q = query(collection(db, 'city_news'), orderBy('publishedAt', 'desc'), limit(24));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        if (snapshot.empty) return;
+        const loaded: CityNewsItem[] = [];
+        snapshot.docs.forEach((docSnap) => {
+          const data = docSnap.data() as CityNewsItem;
+          if (data?.id && !data.id.startsWith('news_default_') && data?.title && Array.isArray(data.sources) && data.sources.length > 0) {
+            cacheArticleSnapshot(data);
+            loaded.push(data);
+          }
+        });
+        if (loaded.length > 0) {
+          onItems(loaded);
+        }
+      },
+      () => {
+        // Non-fatal if Firestore offline/unconfigured locally
+      }
+    );
+  } catch {
+    return () => {};
   }
 }
 
@@ -215,10 +266,10 @@ export const cityPulseService = {
     refresh = false
   ): Promise<{ article: CityNewsItem | null; detail: CityArticleDetail | null; error?: string }> {
     try {
-      const query = new URLSearchParams({ lang });
-      if (refresh) query.set('refresh', '1');
+      const queryParams = new URLSearchParams({ lang });
+      if (refresh) queryParams.set('refresh', '1');
       const res = await fetch(
-        apiUrl(`/api/news/${encodeURIComponent(newsId)}/detail?${query.toString()}`),
+        apiUrl(`/api/news/${encodeURIComponent(newsId)}/detail?${queryParams.toString()}`),
         { cache: 'no-store' }
       );
       if (!res.ok) {

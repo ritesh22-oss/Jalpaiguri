@@ -31,9 +31,15 @@ export type ViewType =
   | 'job-detail'
   | 'job-apply'
   | 'post-job'
+  | 'my-applications'
+  | 'employer-dashboard'
+  | 'job-seeker-profile'
+  | 'saved-jobs'
   | 'vehicle'
+  | 'vehicle-services'
   | 'vehicle-request'
   | 'animal'
+  | 'animal-care'
   | 'rentals'
   | 'rental-detail'
   | 'list-property'
@@ -166,11 +172,13 @@ export interface NearbyItem {
   salary?: string;
   rent?: string;
   phone?: string;
+  whatsapp?: string;
   imageUrl?: string;
   description?: string;
   primaryActionLabel: string;
   targetView: ViewType;
   targetParams?: Record<string, any>;
+  recipientUserId?: string;
 }
 
 export interface UserProfile {
@@ -203,6 +211,7 @@ export interface UserProfile {
   role?: 'citizen' | 'admin' | 'worker' | 'shop_owner';
   emailVerified?: boolean;
   authMethod?: 'google' | 'phone' | 'email';
+  cityPulseNotifications?: boolean;
   createdAt: string;
 }
 
@@ -315,6 +324,12 @@ export interface Worker {
   experienceYears?: number;
   experience?: string;
   location?: string;
+  locality?: string;
+  lat?: number;
+  lng?: number;
+  whatsapp?: string;
+  isEmergencyAvailable?: boolean;
+  createdAt?: string;
   bio?: string;
   serviceArea: string;
   skills: string[];
@@ -491,21 +506,47 @@ export interface Hospital {
   address: string;
 }
 
+export * from './jobs';
+
 export interface Job {
   id: string;
   title: string;
   employer: string;
   company?: string;
+  companyName?: string;
+  employerUid?: string;
+  employerVerified?: boolean;
   location: string;
+  locality?: string;
+  workplaceAddress?: string;
   salary: string;
-  jobType: 'Full-time' | 'Part-time' | 'Contract' | 'Daily Wage';
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryPeriod?: string;
+  jobType: string;
+  employmentType?: string;
+  workMode?: string;
+  category?: string;
   type?: string;
   distance: string;
   postedTime: string;
   postedAt?: string;
+  publishedAt?: string;
+  createdAt?: string;
   description: string;
   requirements: string[];
+  skills?: string[];
   phone: string;
+  hrPhone?: string;
+  hrEmail?: string;
+  lat?: number;
+  lng?: number;
+  geohash?: string;
+  status?: string;
+  moderationStatus?: string;
+  deadline?: string;
+  vacancies?: number;
+  applicationCount?: number;
 }
 
 export interface RentalProperty {
@@ -614,9 +655,13 @@ export interface AppNotification {
 export interface ChatMessage {
   id: string;
   senderId: string;
+  senderUid?: string;
   senderName: string;
+  recipientId?: string;
+  recipientUserId?: string;
   text: string;
   timestamp: string;
+  createdAt?: string;
   isMe: boolean;
 }
 
@@ -788,28 +833,54 @@ export interface SupportTicket {
 }
 
 
-export type RestaurantCategory = 
+export type RestaurantCategory =
+  | 'Restaurants'
+  | 'Cafés & Coffee Shops'
+  | 'Dhaba'
+  | 'Bakeries'
+  | 'Sweets & Mishti Shops'
+  | 'Street Food'
+  | 'Fast Food'
+  | 'Hotels & Dining'
+  | 'Ice Cream & Desserts'
+  | 'Tea & Snacks'
+  | 'Biryani & Rolls'
+  | 'Chinese & Momos'
+  // Legacy compatibility values
   | 'Cafe'
   | 'Restaurant'
-  | 'Fast Food'
-  | 'Street Food'
   | 'Bakery & Sweets'
   | 'Cloud Kitchen'
-  | 'Dhaba'
   | 'Other';
+
+export interface RestaurantFacilities {
+  dineIn?: boolean;
+  takeaway?: boolean;
+  delivery?: boolean;
+  parking?: boolean;
+  ac?: boolean;
+  outdoorSeating?: boolean;
+  vegOptions?: boolean;
+}
 
 export interface Restaurant {
   id: string;
+  placeId?: string;
   ownerId: string;
   ownerName: string;
   ownerPhone: string;
   phone?: string;
   ownerEmail?: string;
   whatsappNumber?: string;
+  website?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  googleMapsUri?: string;
   name: string;
   nameBn?: string;
   nameBengali?: string;
   category: RestaurantCategory | string;
+  categories?: string[];
   cuisineTypes: string[];
   subcategories?: string[];
   description: string;
@@ -824,25 +895,39 @@ export interface Restaurant {
   distance?: number;
   openingTime?: string;
   closingTime?: string;
-  openingHours?: { open: string; close: string; weeklyOff?: string };
+  openingHours?: { open: string; close: string; weeklyOff?: string; weekdayDescriptions?: string[] };
   weeklyOff?: string;
   homeDelivery?: boolean;
   deliveryAvailable?: boolean;
   minOrderAmount?: number;
   freeDeliveryAbove?: number;
   deliveryRadiusKm?: number;
+  priceLevel?: number;
+  priceRangeText?: string;
+  facilities?: RestaurantFacilities;
   paymentMethods: string[];
   upiId?: string;
   photoUrl?: string;
+  photoRef?: string;
   insidePhotoUrl?: string;
   logoUrl?: string;
   menuPhotoUrl?: string;
+  menuImages?: string[];
+  menuPdfUrl?: string;
+  specialOffer?: string;
   isVerified: boolean;
-  status: 'pending' | 'verified' | 'rejected' | 'suspended';
+  status: 'pending' | 'verified' | 'rejected' | 'suspended' | 'closed';
+  verificationStatus?: 'verified' | 'pending' | 'needs_review';
+  source?: 'myjpg' | 'google_places' | 'gemini_search' | 'user_submitted';
+  sourceAttribution?: string;
+  lastVerifiedAt?: string;
+  claimStatus?: 'unclaimed' | 'pending' | 'claimed';
+  claimedByUid?: string;
   photos?: string[];
   featured?: boolean;
   isFeatured?: boolean;
-  isOpen: boolean;
+  isOpen?: boolean;
+  isClosed?: boolean;
   rating: number;
   reviewCount: number;
   subscriptionPlan: 'free' | 'monthly' | 'yearly';
@@ -851,6 +936,7 @@ export interface Restaurant {
   createdAt: string;
   updatedAt: string;
   menuItemCount?: number;
+  menuItems?: MenuItem[];
   subscription?: ShopSubscription;
 }
 
@@ -870,6 +956,8 @@ export interface MenuItem {
   unit?: string;
   photoUrl?: string;
   description?: string;
+  needsOwnerConfirmation?: boolean;
+  source?: 'owner' | 'menu_image' | 'menu_pdf' | 'verified_web';
   createdAt: string;
   updatedAt: string;
 }

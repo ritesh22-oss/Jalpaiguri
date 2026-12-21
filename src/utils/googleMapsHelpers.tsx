@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { APIProvider, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { apiClient } from '../services/apiClient';
+import {
+  clampRouteFitZoom,
+  computeAdaptiveRoutePadding,
+  computePointsSpanMeters
+} from './mapCamera';
 
 export const GMP_SOLUTION_CHANNEL = 'gmp_mcp_codeassist_v1_aistudio';
 export const DEFAULT_GOOGLE_MAP_ID = (() => {
@@ -212,16 +217,22 @@ export function formatRouteDistance(meters?: number): string {
 
 export const RoutePolylineOverlay: React.FC<{
   path: Array<{ lat: number; lng: number }>;
+  endpoints?: Array<{ lat: number; lng: number }>;
   strokeColor?: string;
   strokeWeight?: number;
   dashed?: boolean;
   fitBounds?: boolean;
+  fitTrigger?: number | string;
+  preserve3dTilt?: boolean;
 }> = ({
   path,
-  strokeColor = '#007AFF',
-  strokeWeight = 5,
+  endpoints,
+  strokeColor = '#1A73E8',
+  strokeWeight = 6,
   dashed = false,
-  fitBounds = true
+  fitBounds = true,
+  fitTrigger,
+  preserve3dTilt = false
 }) => {
   const map = useMap();
   const mapsLib = useMapsLibrary('maps');
@@ -247,11 +258,12 @@ export const RoutePolylineOverlay: React.FC<{
       : new mapsLib.Polyline({
           path,
           map,
-          strokeColor: '#1E3A8A',
-          strokeOpacity: 0.45,
-          strokeWeight: strokeWeight + 3,
+          strokeColor: '#1E40AF',
+          strokeOpacity: 0.42,
+          strokeWeight: strokeWeight + 4,
           geodesic: true,
-          zIndex: 1
+          clickable: false,
+          zIndex: 40
         });
     outlineRef.current = outline;
 
@@ -259,10 +271,11 @@ export const RoutePolylineOverlay: React.FC<{
       path,
       map,
       strokeColor,
-      strokeOpacity: dashed ? 0 : 0.96,
+      strokeOpacity: dashed ? 0 : 0.98,
       strokeWeight,
       geodesic: true,
-      zIndex: 2,
+      clickable: false,
+      zIndex: 41,
       ...(dashed
         ? {
             icons: [
@@ -279,19 +292,67 @@ export const RoutePolylineOverlay: React.FC<{
     const poly = new mapsLib.Polyline(options);
     polylineRef.current = poly;
 
+    let rafId1 = 0;
+    let rafId2 = 0;
+    let idleListener: google.maps.MapsEventListener | null = null;
+    let cancelled = false;
+
     if (fitBounds && typeof google !== 'undefined' && google.maps?.LatLngBounds) {
-      const bounds = new google.maps.LatLngBounds();
-      path.forEach((pt) => bounds.extend(pt));
-      map.fitBounds(bounds, { top: 72, right: 48, bottom: 160, left: 48 });
+      const combined = [...path, ...(endpoints || [])].filter(
+        (pt) => Number.isFinite(pt?.lat) && Number.isFinite(pt?.lng)
+      );
+
+      if (combined.length >= 2) {
+        const spanMeters = computePointsSpanMeters(combined);
+
+        const applyBoundsFit = () => {
+          if (cancelled) return;
+          try {
+            google.maps.event.trigger(map, 'resize');
+            const rect = map.getDiv()?.getBoundingClientRect();
+            const padding = computeAdaptiveRoutePadding(rect?.width || 360, rect?.height || 320);
+
+            const bounds = new google.maps.LatLngBounds();
+            combined.forEach((pt) => bounds.extend(pt));
+
+            idleListener?.remove();
+            idleListener = google.maps.event.addListenerOnce(map, 'idle', () => {
+              if (cancelled) return;
+              const settledZoom = map.getZoom();
+              const targetZoom = clampRouteFitZoom(settledZoom, spanMeters);
+              if (targetZoom !== null && settledZoom !== targetZoom) {
+                map.setZoom(targetZoom);
+              }
+              if (preserve3dTilt) {
+                map.setTilt(55);
+              }
+            });
+
+            map.fitBounds(bounds, padding);
+          } catch {
+            // ignore transient unmounted map errors
+          }
+        };
+
+        // Wait two animation frames so flex/height transitions settle before measuring map div
+        rafId1 = window.requestAnimationFrame(() => {
+          rafId2 = window.requestAnimationFrame(applyBoundsFit);
+        });
+      }
     }
 
     return () => {
+      cancelled = true;
+      if (rafId1) window.cancelAnimationFrame(rafId1);
+      if (rafId2) window.cancelAnimationFrame(rafId2);
+      idleListener?.remove();
       poly.setMap(null);
       outline?.setMap(null);
       polylineRef.current = null;
       outlineRef.current = null;
     };
-  }, [map, mapsLib, path, strokeColor, strokeWeight, dashed, fitBounds]);
+  }, [map, mapsLib, path, endpoints, strokeColor, strokeWeight, dashed, fitBounds, fitTrigger, preserve3dTilt]);
 
   return null;
 };
+

@@ -1,6 +1,5 @@
 import { isDeveloperTestMode } from '../lib/developerTestMode';
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { useLocation } from './LocationContext';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Worker,
   CivicReport,
@@ -95,7 +94,7 @@ interface AppContextType {
   applyForJob: (jobId: string, applicantName: string) => void;
   postJob: (job: Omit<Job, 'id' | 'postedTime'>) => Promise<void>;
   reportLostFound: (item: Omit<LostFoundItem, 'id' | 'status'>) => Promise<void>;
-  sendChatMessage: (recipientId: string, text: string, senderName?: string) => Promise<void>;
+  sendChatMessage: (recipientId: string, text: string, senderName?: string, recipientUserId?: string) => Promise<void>;
   markNotificationRead: (id: string) => void;
   showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
   toast: { message: string; type: 'success' | 'info' | 'error' } | null;
@@ -105,6 +104,7 @@ interface AppContextType {
   adminVerificationQueue: { id: string; name: string; profession: string; date: string; status: 'Pending' | 'Approved' | 'Review' }[];
   approveWorkerVerification: (id: string) => Promise<void>;
   placePhotoSubmissions: PlacePhotoSubmission[];
+  placeThumbnails: Record<string, { placeId: string; placeName?: string; imageUrl?: string | null; bannerUrl?: string | null; images?: string[]; updatedAt?: any }>;
   submitPlacePhoto: (data: Omit<PlacePhotoSubmission, 'id' | 'timestamp' | 'status'>) => Promise<void>;
   approvePlacePhotoSubmission: (id: string) => Promise<void>;
   rejectPlacePhotoSubmission: (id: string) => Promise<void>;
@@ -132,7 +132,6 @@ function sanitizeCachedList<T>(key: string): T[] {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { location } = useLocation();
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [civicReports, setCivicReports] = useState<CivicReport[]>([]);
   const [localAlerts, setLocalAlerts] = useState<LocalAlert[]>([]);
@@ -175,7 +174,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     distance: 'Any',
     availableNowOnly: false,
     availableTodayOnly: false,
-    minRating: 4.0
+    minRating: 0
   });
 
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
@@ -203,6 +202,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const s = localStorage.getItem('jpg_place_photo_submissions');
       return s ? JSON.parse(s) : [];
     } catch { return []; }
+  });
+
+  const [placeThumbnails, setPlaceThumbnails] = useState<Record<string, { placeId: string; placeName?: string; imageUrl?: string | null; bannerUrl?: string | null; images?: string[]; updatedAt?: any }>>(() => {
+    try {
+      const s = localStorage.getItem('jpg_place_thumbnails_map');
+      return s ? JSON.parse(s) : {};
+    } catch { return {}; }
   });
 
   useEffect(() => {
@@ -344,18 +350,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           },
           { name: 'place_thumbnails', setter: (data: any[]) => {
-              if (data && data.length > 0) {
+              const nextMap: Record<string, { placeId: string; placeName?: string; imageUrl?: string | null; bannerUrl?: string | null; images?: string[]; updatedAt?: any }> = {};
+              const thumbs: Record<string, string> = {};
+              (data || []).forEach((item) => {
+                const pid = String(item.placeId || item.id || '').trim();
+                if (!pid) return;
+                const cleanImages = Array.isArray(item.images) ? item.images.filter(Boolean) : [];
+                const primary = item.imageUrl || cleanImages[0] || null;
+                const banner = item.bannerUrl || null;
+                nextMap[pid] = {
+                  placeId: pid,
+                  placeName: item.placeName,
+                  imageUrl: primary,
+                  bannerUrl: banner,
+                  images: cleanImages,
+                  updatedAt: item.updatedAt
+                };
+                if (primary) {
+                  thumbs[pid] = primary;
+                }
                 try {
-                  const thumbs = JSON.parse(localStorage.getItem('jpg_custom_thumbnails') || '{}');
-                  data.forEach((item) => {
-                    const primary = item.imageUrl || (Array.isArray(item.images) ? item.images[0] : '');
-                    if (item.placeId && primary) {
-                      thumbs[item.placeId] = primary;
-                    }
-                  });
-                  localStorage.setItem('jpg_custom_thumbnails', JSON.stringify(thumbs));
+                  localStorage.setItem(
+                    `jpg_admin_thumbnails_${pid}`,
+                    JSON.stringify(cleanImages.length > 0 ? cleanImages.slice(0, 4) : primary ? [primary] : [])
+                  );
                 } catch {}
-              }
+              });
+              setPlaceThumbnails(nextMap);
+              try {
+                localStorage.setItem('jpg_place_thumbnails_map', JSON.stringify(nextMap));
+                localStorage.setItem('jpg_custom_thumbnails', JSON.stringify(thumbs));
+                window.dispatchEvent(new Event('jpg_thumbnails_updated'));
+              } catch {}
             }
           },
           { name: 'puja_pandals', setter: (data: DurgaPandalItem[]) => {
@@ -440,16 +466,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addWorker = async (newWorker: Worker) => {
+    const uid = newWorker.userId || auth.currentUser?.uid || user?.id || '';
+    const payload: Worker = {
+      ...newWorker,
+      userId: uid,
+      verified: false,
+      status: 'Pending',
+      createdAt: new Date().toISOString()
+    };
+
+    if (isDeveloperTestMode()) {
+      setWorkers((prev) => [payload, ...prev.filter((w) => w.id !== payload.id)]);
+      await setDoc(doc(db, 'workers', newWorker.id), payload);
+      showToast(`${newWorker.name} added in sandbox preview!`);
+      return;
+    }
+
+    if (!auth.currentUser) {
+      showToast('Please sign in to register your worker profile.', 'error');
+      return;
+    }
+
     if (isFirebaseConfigured && db) {
       try {
-        const uid = newWorker.userId || auth.currentUser?.uid || user?.id || '';
-        const payload = {
-          ...newWorker,
-          userId: uid,
-          verified: false,
-          status: 'Pending',
-          createdAt: new Date().toISOString()
-        };
         await setDoc(doc(db, 'workers', newWorker.id), payload);
         await setDoc(doc(db, 'admin_verifications', newWorker.id), {
           id: newWorker.id,
@@ -467,7 +506,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: new Date().toISOString(),
           status: 'Pending'
         });
-        showToast(`${newWorker.name} has been submitted for verification!`);
+        showToast(`${newWorker.name} is now live in Jalpaiguri Workers & pending verification!`);
       } catch (e) {
         console.error('Firestore add worker error:', e);
         showToast('Failed to save worker listing.', 'error');
@@ -922,21 +961,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const sendChatMessage = async (recipientId: string, text: string, senderName: string = 'Citizen') => {
+  const sendChatMessage = async (
+    recipientId: string,
+    text: string,
+    senderName: string = 'Citizen',
+    recipientUserId: string = ''
+  ) => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    const nowIso = new Date().toISOString();
+    const formattedTime = new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+    const senderUid = auth.currentUser?.uid || user?.id || 'local-citizen';
+    const msgId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
     const msg: ChatMessage = {
-      id: 'msg-' + Date.now(),
-      senderId: 'me',
+      id: msgId,
+      senderId: senderUid,
+      senderUid,
       senderName,
-      text,
-      timestamp: 'Just now',
+      recipientId,
+      recipientUserId,
+      text: cleanText,
+      timestamp: formattedTime,
+      createdAt: nowIso,
       isMe: true
     };
 
-    if (isFirebaseConfigured && db) {
+    // Update local state immediately so user sees the sent message right away
+    setChatMessages((prev) => ({
+      ...prev,
+      [recipientId]: [...(prev[recipientId] || []), msg]
+    }));
+
+    if (isFirebaseConfigured && db && auth.currentUser) {
       try {
-        await addDoc(collection(db, 'chats', recipientId, 'messages'), {
-          ...msg,
-          createdAt: new Date().toISOString()
+        const rawChatId = `${auth.currentUser.uid}_${recipientId}`;
+        const chatId = rawChatId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128) || 'general_chat';
+        await setDoc(doc(db, 'chats', chatId, 'messages', msgId), {
+          id: msgId,
+          senderUid: auth.currentUser.uid,
+          senderName: senderName.slice(0, 100),
+          recipientId: recipientId.slice(0, 128),
+          recipientUserId: (recipientUserId || '').slice(0, 128),
+          text: cleanText.slice(0, 2000),
+          createdAt: nowIso
         });
       } catch (e) {
         console.error('Firestore chat send error:', e);
@@ -972,77 +1043,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const contextValue = useMemo<AppContextType>(() => ({
+    workers,
+    civicReports,
+    localAlerts,
+    bloodDonors,
+    bloodRequests,
+    doctors,
+    hospitals,
+    jobs,
+    rentals,
+    lostFound,
+    notifications,
+    serviceRequests,
+    savedItemIds,
+    chatMessages,
+    workerFilters,
+    setWorkerFilters,
+    selectedAlertId,
+    setSelectedAlertId,
+    addWorker,
+    addRental,
+    toggleSaveItem,
+    isItemSaved,
+    submitCivicReport,
+    upvoteCivicReport,
+    confirmLocalAlert,
+    addLocalAlert,
+    submitServiceRequest,
+    requestWorkerService: submitServiceRequest,
+    updateServiceRequestStatus,
+    registerBloodDonor,
+    submitBloodRequest,
+    applyForJob,
+    postJob,
+    reportLostFound,
+    sendChatMessage,
+    markNotificationRead,
+    showToast,
+    toast,
+    language,
+    setLanguage,
+    adminVerificationQueue,
+    approveWorkerVerification,
+    placePhotoSubmissions,
+    placeThumbnails,
+    submitPlacePhoto,
+    approvePlacePhotoSubmission,
+    rejectPlacePhotoSubmission,
+    isRealtimeConnected,
+    refreshData,
+    shops,
+    restaurants,
+    vehicles,
+    animals,
+    transports,
+    govServices,
+    pujaPandals,
+    savedPandalIds,
+    recentlyViewedPandalIds,
+    addPujaPandal,
+    reportPandalInfo,
+    verifyPujaPandal,
+    toggleSavePandal,
+    isPandalSaved,
+    addRecentlyViewedPandal,
+    addPandalReview,
+    fetchPandalReviews,
+    deletePandalReview
+  }), [
+    workers, civicReports, localAlerts, bloodDonors, bloodRequests, doctors, hospitals,
+    jobs, rentals, lostFound, notifications, serviceRequests, savedItemIds, chatMessages,
+    workerFilters, selectedAlertId, toast, language, adminVerificationQueue,
+    placePhotoSubmissions, placeThumbnails, isRealtimeConnected, shops, restaurants,
+    vehicles, animals, transports, govServices, pujaPandals, savedPandalIds, recentlyViewedPandalIds,
+    setLanguage
+  ]);
+
   return (
-    <AppContext.Provider
-      value={{
-        workers,
-        civicReports,
-        localAlerts,
-        bloodDonors,
-        bloodRequests,
-        doctors,
-        hospitals,
-        jobs,
-        rentals,
-        lostFound,
-        notifications,
-        serviceRequests,
-        savedItemIds,
-        chatMessages,
-        workerFilters,
-        setWorkerFilters,
-        selectedAlertId,
-        setSelectedAlertId,
-        addWorker,
-        addRental,
-        toggleSaveItem,
-        isItemSaved,
-        submitCivicReport,
-        upvoteCivicReport,
-        confirmLocalAlert,
-        addLocalAlert,
-        submitServiceRequest,
-        requestWorkerService: submitServiceRequest,
-        updateServiceRequestStatus,
-        registerBloodDonor,
-        submitBloodRequest,
-        applyForJob,
-        postJob,
-        reportLostFound,
-        sendChatMessage,
-        markNotificationRead,
-        showToast,
-        toast,
-        language,
-        setLanguage,
-        adminVerificationQueue,
-        approveWorkerVerification,
-        placePhotoSubmissions,
-        submitPlacePhoto,
-        approvePlacePhotoSubmission,
-        rejectPlacePhotoSubmission,
-        isRealtimeConnected,
-        refreshData,
-        shops,
-        restaurants,
-        vehicles,
-        animals,
-        transports,
-        govServices,
-        pujaPandals,
-        savedPandalIds,
-        recentlyViewedPandalIds,
-        addPujaPandal,
-        reportPandalInfo,
-        verifyPujaPandal,
-        toggleSavePandal,
-        isPandalSaved,
-        addRecentlyViewedPandal,
-        addPandalReview,
-        fetchPandalReviews,
-        deletePandalReview
-      }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

@@ -24,7 +24,10 @@ import {
   downloadEventCalendarIcs,
   formatKolkataDateOnly,
   formatKolkataDateTime,
+  formatRelativeTime,
   getCategoryLabel,
+  getFreshnessTierLabel,
+  getScopeLabel,
   isSafeExternalUrl,
 } from '../../utils/cityPulseUtils';
 import { CityPulseBannerMedia } from '../common/CityPulseBannerMedia';
@@ -45,6 +48,12 @@ export const CityPulseDetailView: React.FC = () => {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [calendarSaved, setCalendarSaved] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadDetail = useCallback(
     async (forceRefresh = false) => {
@@ -78,7 +87,6 @@ export const CityPulseDetailView: React.FC = () => {
     loadDetail(false);
   }, [loadDetail]);
 
-  // Fetch related verified articles for bottom recommendations
   useEffect(() => {
     if (!article) return;
     let active = true;
@@ -108,14 +116,14 @@ export const CityPulseDetailView: React.FC = () => {
         return;
       }
     } catch {
-      // User dismissed or share unavailable — fall through to copy
+      // User dismissed or share unavailable
     }
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Ignore clipboard permission errors without alert()
+      // Ignore clipboard permission errors
     }
   };
 
@@ -193,8 +201,8 @@ export const CityPulseDetailView: React.FC = () => {
             <p className="text-xs sm:text-sm text-[#55685F] dark:text-[#A2B3AA] max-w-sm mx-auto">
               {errorText ||
                 (isBengali
-                  ? 'সংবাদটি ২৪ ঘণ্টার সময়সীমা পার করেছে অথবা সরিয়ে নেওয়া হয়েছে।'
-                  : 'Verified updates outside the rolling 24-hour window are automatically cleared.')}
+                  ? 'সংবাদটি সময়সীমা অতিক্রম করেছে অথবা সরিয়ে নেওয়া হয়েছে।'
+                  : 'Verified updates outside the 30-day archive window are automatically rotated.')}
             </p>
             <button
               type="button"
@@ -215,12 +223,28 @@ export const CityPulseDetailView: React.FC = () => {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[#55685F] dark:text-[#A2B3AA] tabular-nums">
                 <span className="font-extrabold text-[#0052CC] dark:text-blue-400">
-                  {getCategoryLabel(article.category, isBengali)}
+                  {getFreshnessTierLabel(article.freshnessTier, isBengali)}
                 </span>
+                <span aria-hidden="true">·</span>
+                <span>{getCategoryLabel(article.category, isBengali)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{getScopeLabel(article.scope, isBengali)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{article.locality}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatKolkataDateTime(article.publishedAt, isBengali)}</span>
+                <span>
+                  {formatRelativeTime(
+                    article.publishedAt,
+                    isBengali,
+                    article.publishedTimePrecision || 'datetime',
+                    nowMs
+                  )}{' '}
+                  ({formatKolkataDateTime(
+                    article.publishedAt,
+                    isBengali,
+                    article.publishedTimePrecision || 'datetime'
+                  )} IST)
+                </span>
                 {primarySource?.publisher && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -295,7 +319,7 @@ export const CityPulseDetailView: React.FC = () => {
               </div>
             </div>
 
-            {/* Event details strip (only when verified fields exist) */}
+            {/* Event details strip */}
             {(article.eventStartAt || article.venue || article.organizer || isSafeExternalUrl(article.registrationUrl)) && (
               <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 space-y-2.5 text-xs sm:text-sm">
                 {article.eventStartAt && (
@@ -306,7 +330,11 @@ export const CityPulseDetailView: React.FC = () => {
                         {formatKolkataDateOnly(article.eventStartAt, isBengali)}
                       </span>
                       <span className="text-[#55685F] dark:text-[#A2B3AA] ml-1.5">
-                        {formatKolkataDateTime(article.eventStartAt, isBengali)}
+                        {formatKolkataDateTime(
+                          article.eventStartAt,
+                          isBengali,
+                          article.publishedTimePrecision || 'datetime'
+                        )}
                       </span>
                     </div>
                   </div>
@@ -337,16 +365,28 @@ export const CityPulseDetailView: React.FC = () => {
               </div>
             )}
 
-            {/* AI-Assisted Detailed Explanation */}
+            {/* Structured Detailed Breakdown */}
             <section className="space-y-5">
-              <div className="flex items-start gap-2 rounded-2xl bg-[#F0F6FF] dark:bg-blue-950/35 border border-[#CCE4FF] dark:border-blue-900/40 px-4 py-3 text-xs text-[#1E3A8A] dark:text-blue-200">
-                <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  {detail?.aiAssistedLabel ||
-                    (isBengali
-                      ? 'উদ্ধৃত যাচাইকৃত সূত্রগুলোর এআই-সহায়তাযুক্ত সারসংক্ষেপ'
-                      : 'AI-assisted summary of the cited verified sources')}
-                </span>
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F0F6FF] dark:bg-blue-950/35 border border-[#CCE4FF] dark:border-blue-900/40 px-4 py-3 text-xs text-[#1E3A8A] dark:text-blue-200">
+                <div className="flex items-start gap-2">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {detail?.aiAssistedLabel ||
+                      (isBengali
+                        ? 'উদ্ধৃত যাচাইকৃত সূত্রগুলোর এআই-সহায়তাযুক্ত সারসংক্ষেপ'
+                        : 'AI-assisted summary of the cited verified sources')}
+                  </span>
+                </div>
+                {detail?.detailMode === 'source_verified' && !loadingDetail && (
+                  <button
+                    type="button"
+                    onClick={() => loadDetail(true)}
+                    className="shrink-0 font-bold text-[#0052CC] dark:text-blue-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{isBengali ? 'এআই বিশ্লেষণ' : 'AI Breakdown'}</span>
+                  </button>
+                )}
               </div>
 
               {loadingDetail ? (
@@ -368,7 +408,7 @@ export const CityPulseDetailView: React.FC = () => {
                   {detail.highlights.length > 0 && (
                     <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-5 space-y-3">
                       <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white tracking-tight">
-                        {isBengali ? 'গুরুত্বপূর্ণ দিকসমূহ' : 'Important Highlights'}
+                        {isBengali ? 'গুরুত্বপূর্ণ দিকসমূহ' : 'Important Facts & Highlights'}
                       </h2>
                       <ul className="space-y-2 list-disc pl-5 text-sm text-[#334155] dark:text-slate-200 leading-relaxed">
                         {detail.highlights.map((point, idx) => (
@@ -417,7 +457,7 @@ export const CityPulseDetailView: React.FC = () => {
             {sources.length > 0 && (
               <section className="space-y-3 pt-2 border-t border-[#E8E4DA] dark:border-white/10">
                 <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white tracking-tight">
-                  {isBengali ? 'যাচাইকৃত সূত্রসমূহ' : 'Verified Sources'}
+                  {isBengali ? 'যাচাইকৃত সূত্রসমূহ' : 'Verified Source Links'}
                 </h2>
                 <div className="space-y-2">
                   {sources.map((src, idx) => (

@@ -1,4 +1,9 @@
-import { CityNewsCategory, CityNewsItem } from '../services/cityPulseService';
+import {
+  CityNewsCategory,
+  CityNewsItem,
+  FreshnessTier,
+  GeoScope,
+} from '../services/cityPulseService';
 
 export interface CategoryMeta {
   labelEn: string;
@@ -50,11 +55,57 @@ export const CITY_PULSE_CATEGORY_META: Record<CityNewsCategory, CategoryMeta> = 
     gradientClass: 'from-[#0F1E3A] via-[#1E3A8A] to-[#1D4ED8]',
     accentTextClass: 'text-indigo-200',
   },
+  Culture: {
+    labelEn: 'Culture',
+    labelBn: 'সংস্কৃতি',
+    gradientClass: 'from-[#1D1B38] via-[#3730A3] to-[#4338CA]',
+    accentTextClass: 'text-violet-200',
+  },
+  Sports: {
+    labelEn: 'Sports',
+    labelBn: 'ক্রীড়া',
+    gradientClass: 'from-[#0B2B26] via-[#065F46] to-[#047857]',
+    accentTextClass: 'text-emerald-200',
+  },
+  Development: {
+    labelEn: 'Development',
+    labelBn: 'উন্নয়ন',
+    gradientClass: 'from-[#102542] via-[#1B4965] to-[#2B6CB0]',
+    accentTextClass: 'text-cyan-200',
+  },
+  Business: {
+    labelEn: 'Business',
+    labelBn: 'বাণিজ্য',
+    gradientClass: 'from-[#1E2433] via-[#334155] to-[#1D4ED8]',
+    accentTextClass: 'text-amber-200',
+  },
 };
 
 export function getCategoryLabel(category: CityNewsCategory, isBengali: boolean): string {
   const meta = CITY_PULSE_CATEGORY_META[category] || CITY_PULSE_CATEGORY_META.Latest;
   return isBengali ? meta.labelBn : meta.labelEn;
+}
+
+export function getFreshnessTierLabel(tier: FreshnessTier | undefined, isBengali: boolean): string {
+  switch (tier) {
+    case 'latest':
+      return isBengali ? 'সর্বশেষ খবর' : 'Latest News';
+    case 'recent':
+      return isBengali ? 'সাম্প্রতিক আপডেট' : 'Recent Updates';
+    case 'event':
+      return isBengali ? 'আসন্ন অনুষ্ঠান' : 'Upcoming Events';
+    case 'highlight':
+      return isBengali ? 'শহরের বিশেষ খবর' : 'City Highlights';
+    default:
+      return isBengali ? 'সাম্প্রতিক আপডেট' : 'Recent Updates';
+  }
+}
+
+export function getScopeLabel(scope: GeoScope | undefined, isBengali: boolean): string {
+  if (scope === 'district') {
+    return isBengali ? 'জলপাইগুড়ি জেলা' : 'District';
+  }
+  return isBengali ? 'জলপাইগুড়ি শহর' : 'City';
 }
 
 export function isSafeExternalUrl(url: string | undefined): boolean {
@@ -67,8 +118,15 @@ export function isSafeExternalUrl(url: string | undefined): boolean {
   }
 }
 
-export function formatKolkataDateTime(iso: string | undefined, isBengali: boolean): string {
+export function formatKolkataDateTime(
+  iso: string | undefined,
+  isBengali: boolean,
+  precision: 'datetime' | 'date' = 'datetime'
+): string {
   if (!iso) return '';
+  if (precision === 'date') {
+    return formatKolkataDateOnly(iso, isBengali);
+  }
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   try {
@@ -103,15 +161,47 @@ export function formatKolkataDateOnly(iso: string | undefined, isBengali: boolea
   }
 }
 
-export function formatRelativeTime(iso: string | undefined, isBengali: boolean): string {
+function getIstDayNumber(ms: number): number {
+  // Asia/Kolkata is fixed UTC+05:30 with no DST
+  return Math.floor((ms + 5.5 * 60 * 60 * 1000) / (24 * 60 * 60 * 1000));
+}
+
+export function formatRelativeTime(
+  iso: string | undefined,
+  isBengali: boolean,
+  precision: 'datetime' | 'date' = 'datetime',
+  nowMs = Date.now()
+): string {
   if (!iso) return '';
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
-  const diffMin = Math.round((Date.now() - ms) / 60000);
+
+  const istDayDiff = getIstDayNumber(nowMs) - getIstDayNumber(ms);
+
+  if (precision === 'date') {
+    if (istDayDiff <= 0) return isBengali ? 'আজ' : 'Today';
+    if (istDayDiff === 1) return isBengali ? 'গতকাল' : 'Yesterday';
+    if (istDayDiff < 7) return isBengali ? `${istDayDiff} দিন আগে` : `${istDayDiff} days ago`;
+    if (istDayDiff < 14) return isBengali ? '১ সপ্তাহ আগে' : '1 week ago';
+    return formatKolkataDateOnly(iso, isBengali);
+  }
+
+  const diffMs = Math.max(0, nowMs - ms);
+  const diffMin = Math.floor(diffMs / 60000);
   if (diffMin < 1) return isBengali ? 'এইমাত্র' : 'Just now';
   if (diffMin < 60) return isBengali ? `${diffMin} মি. আগে` : `${diffMin}m ago`;
-  const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return isBengali ? `${diffHr} ঘণ্টা আগে` : `${diffHr}h ago`;
+
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24 && istDayDiff === 0) {
+    return isBengali ? `${diffHr} ঘণ্টা আগে` : `${diffHr}h ago`;
+  }
+  if (istDayDiff === 1) return isBengali ? 'গতকাল' : 'Yesterday';
+  if (istDayDiff >= 2 && istDayDiff < 7) {
+    return isBengali ? `${istDayDiff} দিন আগে` : `${istDayDiff} days ago`;
+  }
+  if (istDayDiff >= 7 && istDayDiff < 14) {
+    return isBengali ? '১ সপ্তাহ আগে' : '1 week ago';
+  }
   return formatKolkataDateOnly(iso, isBengali);
 }
 

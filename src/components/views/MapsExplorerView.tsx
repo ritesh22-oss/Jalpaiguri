@@ -35,18 +35,83 @@ import {
 } from '../../utils/serviceArea';
 
 export const MapsExplorerView: React.FC = () => {
-  const { goBack, navigate } = useNav();
+  const { goBack, navigate, params } = useNav();
   const { location } = useLocation();
   const { isDarkMode, toggleTheme } = useTheme();
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(
+    typeof params?.query === 'string' && !params?.targetPlace ? params.query : ''
+  );
   const [selectedCategory, setSelectedCategory] = useState<ExplorePlaceCategory>('All');
-  const [viewMode, setViewMode] = useState<'list' | 'map' | 'search'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'map' | 'search'>(
+    params?.viewMode === 'map' || params?.targetPlace || (params?.lat && params?.lng) ? 'map' : 'list'
+  );
   const [selectedPlaceForModal, setSelectedPlaceForModal] = useState<ExplorePlaceItem | null>(null);
 
   // User coordinates (defaults to Kadamtala, Jalpaiguri if not detected)
   const userLat = location.lat || 26.5228;
   const userLng = location.lng || 88.7245;
+
+  const focusedTargetPlace: ExplorePlaceItem | null = useMemo(() => {
+    const rawTarget = params?.targetPlace;
+    if (
+      rawTarget &&
+      typeof rawTarget.lat === 'number' &&
+      typeof rawTarget.lng === 'number' &&
+      Number.isFinite(rawTarget.lat) &&
+      Number.isFinite(rawTarget.lng)
+    ) {
+      const dist = calculateHaversineDistance(userLat, userLng, rawTarget.lat, rawTarget.lng);
+      const distText = dist < 1 ? `${Math.round(dist * 1000)} m away` : `${dist.toFixed(1)} km away`;
+      return {
+        id: String(rawTarget.id || `target-${rawTarget.lat}-${rawTarget.lng}`),
+        placeId: String(rawTarget.placeId || rawTarget.id || `target-${rawTarget.lat}-${rawTarget.lng}`),
+        name: String(rawTarget.name || 'Selected Destination'),
+        category: (rawTarget.category as ExplorePlaceCategory) || 'Commercial & Markets',
+        subcategory: String(rawTarget.subcategory || 'Bank & ATM'),
+        formattedAddress: String(rawTarget.formattedAddress || rawTarget.address || 'Jalpaiguri, West Bengal'),
+        lat: rawTarget.lat,
+        lng: rawTarget.lng,
+        rating: typeof rawTarget.rating === 'number' ? rawTarget.rating : 4.8,
+        userRatingCount: typeof rawTarget.userRatingCount === 'number' ? rawTarget.userRatingCount : 0,
+        googleMapsUri: `https://www.google.com/maps/search/?api=1&query=${rawTarget.lat},${rawTarget.lng}`,
+        openStatus: rawTarget.openingHours || rawTarget.openStatus,
+        phone: rawTarget.phone,
+        description: rawTarget.description,
+        features: Array.isArray(rawTarget.features) ? rawTarget.features : undefined,
+        distanceKm: dist,
+        distanceText: rawTarget.distanceText || distText
+      };
+    }
+
+    if (typeof params?.lat === 'number' && typeof params?.lng === 'number') {
+      const dist = calculateHaversineDistance(userLat, userLng, params.lat, params.lng);
+      const distText = dist < 1 ? `${Math.round(dist * 1000)} m away` : `${dist.toFixed(1)} km away`;
+      return {
+        id: `pin-${params.lat}-${params.lng}`,
+        placeId: `pin-${params.lat}-${params.lng}`,
+        name: String(params.query || 'Jalpaiguri Location'),
+        category: 'Commercial & Markets',
+        subcategory: 'Pinned Location',
+        formattedAddress: String(params.query || 'Jalpaiguri, West Bengal'),
+        lat: params.lat,
+        lng: params.lng,
+        rating: 4.7,
+        userRatingCount: 0,
+        googleMapsUri: `https://www.google.com/maps/search/?api=1&query=${params.lat},${params.lng}`,
+        distanceKm: dist,
+        distanceText: distText
+      };
+    }
+
+    return null;
+  }, [params?.targetPlace, params?.lat, params?.lng, params?.query, userLat, userLng]);
+
+  useEffect(() => {
+    if (params?.viewMode === 'map' || params?.targetPlace || (params?.lat && params?.lng)) {
+      setViewMode('map');
+    }
+  }, [params?.viewMode, params?.targetPlace, params?.lat, params?.lng]);
 
   const categories: { id: ExplorePlaceCategory; label: string; icon: React.ReactNode }[] = [
     { id: 'All', label: 'All Places', icon: <MapPin className="w-3.5 h-3.5" /> },
@@ -104,6 +169,12 @@ export const MapsExplorerView: React.FC = () => {
       return true;
     });
   }, [verifiedJalpaiguriPlaces, selectedCategory, searchQuery]);
+
+  const mapPlaces = useMemo(() => {
+    if (!focusedTargetPlace) return filteredPlaces;
+    const withoutDuplicate = filteredPlaces.filter((p) => p.id !== focusedTargetPlace.id);
+    return [focusedTargetPlace, ...withoutDuplicate];
+  }, [filteredPlaces, focusedTargetPlace]);
 
   return (
     <div className="w-full min-h-screen bg-[#FAF8F5] dark:bg-[#020617] text-[#11241C] dark:text-white pb-24 transition-colors duration-200">
@@ -255,9 +326,11 @@ export const MapsExplorerView: React.FC = () => {
         {/* View Mode: Map or List */}
         {viewMode === 'map' ? (
           <ExplorePlacesMapView
-            places={filteredPlaces}
+            places={mapPlaces}
             userLat={userLat}
             userLng={userLng}
+            initialSelectedPlaceId={focusedTargetPlace?.id}
+            autoShowRoute={Boolean(params?.autoRoute || focusedTargetPlace)}
             onSelectPlace={(place) => setSelectedPlaceForModal(place)}
           />
         ) : viewMode === 'search' ? (

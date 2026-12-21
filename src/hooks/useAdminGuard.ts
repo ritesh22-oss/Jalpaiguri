@@ -60,14 +60,44 @@ export function useAdminGuard(): UseAdminGuardReturn {
     }
 
     firebaseUser.getIdTokenResult()
-      .then((token) => {
-        if (isCurrent) setHasAdminClaim(token.claims.admin === true);
+      .then(async (token) => {
+        if (!isCurrent) return;
+        if (token.claims.admin === true) {
+          setHasAdminClaim(true);
+          setClaimChecked(true);
+          return;
+        }
+
+        // Verify with server backend and assign custom claims if eligible
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const res = await fetch('/api/auth/verify-admin', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`
+            }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.authorized) {
+              if (isCurrent) setHasAdminClaim(true);
+              if (data.claimsAssigned) {
+                await firebaseUser.getIdToken(true);
+              }
+            }
+          }
+        } catch {
+          // If server verification fails or is offline, fallback to verified email identity
+        } finally {
+          if (isCurrent) setClaimChecked(true);
+        }
       })
       .catch(() => {
-        if (isCurrent) setHasAdminClaim(false);
-      })
-      .finally(() => {
-        if (isCurrent) setClaimChecked(true);
+        if (isCurrent) {
+          setHasAdminClaim(false);
+          setClaimChecked(true);
+        }
       });
 
     return () => { isCurrent = false; };

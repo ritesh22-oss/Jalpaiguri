@@ -1,4 +1,9 @@
-import { initialLocationCamera } from '../../utils/mapCamera';
+import {
+  clampRouteFitZoom,
+  computeAdaptiveRoutePadding,
+  computePointsSpanMeters,
+  initialLocationCamera
+} from '../../utils/mapCamera';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdvancedMarker,
@@ -200,6 +205,10 @@ const MapCameraController: React.FC<{
 
   useEffect(() => {
     if (!map || !command) return;
+    let rafId1 = 0;
+    let rafId2 = 0;
+    let idleListener: google.maps.MapsEventListener | null = null;
+    let cancelled = false;
 
     if (command.type === 'pan' && command.center) {
       map.panTo(command.center);
@@ -214,9 +223,38 @@ const MapCameraController: React.FC<{
       }
     } else if (command.type === 'bounds' && command.points && command.points.length >= 2) {
       if (typeof google !== 'undefined' && google.maps?.LatLngBounds) {
-        const bounds = new google.maps.LatLngBounds();
-        command.points.forEach((pt) => bounds.extend(pt));
-        map.fitBounds(bounds, { top: 56, right: 48, bottom: 84, left: 48 });
+        const pts = command.points.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng));
+        if (pts.length >= 2) {
+          const spanMeters = computePointsSpanMeters(pts);
+          rafId1 = window.requestAnimationFrame(() => {
+            rafId2 = window.requestAnimationFrame(() => {
+              if (cancelled) return;
+              try {
+                google.maps.event.trigger(map, 'resize');
+                const rect = map.getDiv()?.getBoundingClientRect();
+                const padding = computeAdaptiveRoutePadding(rect?.width || 360, rect?.height || 320);
+                const bounds = new google.maps.LatLngBounds();
+                pts.forEach((pt) => bounds.extend(pt));
+
+                idleListener = google.maps.event.addListenerOnce(map, 'idle', () => {
+                  if (cancelled) return;
+                  const settled = map.getZoom();
+                  const target = clampRouteFitZoom(settled, spanMeters);
+                  if (target !== null && settled !== target) {
+                    map.setZoom(target);
+                  }
+                  if (viewMode === '3d') {
+                    map.setTilt(58);
+                  }
+                });
+
+                map.fitBounds(bounds, padding);
+              } catch {
+                // ignore transient unmounted map errors
+              }
+            });
+          });
+        }
       }
     } else if (command.type === 'zoomIn') {
       const current = map.getZoom() ?? 14;
@@ -229,8 +267,25 @@ const MapCameraController: React.FC<{
       map.setHeading((currHeading + 45) % 360);
       map.setTilt(60);
     }
-  }, [map, command]);
 
+    return () => {
+      cancelled = true;
+      if (rafId1) window.cancelAnimationFrame(rafId1);
+      if (rafId2) window.cancelAnimationFrame(rafId2);
+      idleListener?.remove();
+    };
+  }, [map, command, viewMode]);
+
+  return null;
+};
+
+const RoutesLibraryBridge: React.FC<{
+  onReady: (lib: google.maps.RoutesLibrary | null) => void;
+}> = ({ onReady }) => {
+  const routesLib = useMapsLibrary('routes');
+  useEffect(() => {
+    onReady(routesLib ?? null);
+  }, [routesLib, onReady]);
   return null;
 };
 
@@ -334,6 +389,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const [searchTargetMode, setSearchTargetMode] = useState<'destination' | 'origin'>('destination');
   const [originPoint, setOriginPoint] = useState<DestinationPoint | null>(null);
   const [destination, setDestination] = useState<DestinationPoint | null>(null);
   const [travelMode, setTravelMode] = useState<TravelMode>('DRIVE');
@@ -351,6 +407,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeUsingOfflineCache, setRouteUsingOfflineCache] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  const [routeFitSeq, setRouteFitSeq] = useState(0);
 
   const [streetExplorerTarget, setStreetExplorerTarget] = useState<StreetExplorerTarget | null>(null);
   const [journeyStops, setJourneyStops] = useState<JourneyPreviewStop[]>([]);
@@ -368,7 +425,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
-  const [openInfoTarget, setOpenInfoTarget] = useState<'user' | 'hub' | 'dest' | 'clicked' | string | null>(null);
+  const [openInfoTarget, setOpenInfoTarget] = useState<'user' | 'origin' | 'hub' | 'dest' | 'clicked' | string | null>(null);
   const [inspectedPoint, setInspectedPoint] = useState<InspectedPoint | null>(null);
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
   const cmdSeqRef = useRef(0);
@@ -381,6 +438,8 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   const routeAbortRef = useRef<AbortController | null>(null);
   const sessionTokenRef = useRef<string>(createSessionToken());
   const suppressNextAutocompleteRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const routesLibRef = useRef<google.maps.RoutesLibrary | null>(null);
 
   const hasNativeMapBridge =
     typeof window !== 'undefined' && typeof (window as any).AndroidGoogleAuth?.openNativeMap === 'function';
@@ -456,9 +515,80 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     [activeOrigin.lat, activeOrigin.lng, languageCode]
   );
 
+  useEffect(() => {
+    if (destination) {
+      setRouteFitSeq((seq) => seq + 1);
+    }
+  }, [isFullscreen, destination]);
+
+  const computeRoutesViaSdkFallback = useCallback(
+    async (
+      startPt: { lat: number; lng: number },
+      destPt: { lat: number; lng: number },
+      mode: TravelMode
+    ): Promise<RouteOptionSummary[]> => {
+      const routesLib = routesLibRef.current;
+      if (!routesLib?.Route?.computeRoutes) return [];
+
+      const sdkMode: google.maps.TravelModeString =
+        mode === 'WALK'
+          ? 'WALKING'
+          : mode === 'BICYCLE'
+          ? 'BICYCLING'
+          : mode === 'TWO_WHEELER'
+          ? 'TWO_WHEELER'
+          : 'DRIVING';
+
+      const response = await routesLib.Route.computeRoutes({
+        origin: { lat: startPt.lat, lng: startPt.lng },
+        destination: { lat: destPt.lat, lng: destPt.lng },
+        travelMode: sdkMode,
+        computeAlternativeRoutes: true,
+        fields: ['path', 'distanceMeters', 'durationMillis', 'localizedValues', 'legs']
+      });
+
+      const sdkRoutes = response?.routes || [];
+      return sdkRoutes
+        .map((r, idx): RouteOptionSummary | null => {
+          const rawPath = r.path || [];
+          const pts = rawPath
+            .map((p: any) => ({
+              lat: typeof p?.lat === 'function' ? p.lat() : Number(p?.lat),
+              lng: typeof p?.lng === 'function' ? p.lng() : Number(p?.lng)
+            }))
+            .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+
+          if (pts.length < 2) return null;
+
+          const secs =
+            typeof r.durationMillis === 'number' && Number.isFinite(r.durationMillis)
+              ? `${Math.max(1, Math.round(r.durationMillis / 1000))}s`
+              : '';
+          const steps: RouteStepSummary[] = (r.legs?.[0]?.steps || []).map((st) => ({
+            distanceMeters: st.distanceMeters,
+            navigationInstruction: {
+              maneuver: st.maneuver || undefined,
+              instructions: st.instructions || undefined
+            }
+          }));
+
+          return {
+            description: r.description || `Route ${idx + 1}`,
+            distanceMeters: r.distanceMeters || 0,
+            durationText: r.localizedValues?.duration || formatRouteDuration(secs),
+            encodedPolyline: '',
+            points: pts,
+            steps
+          };
+        })
+        .filter((item): item is RouteOptionSummary => item !== null);
+    },
+    []
+  );
+
   const fetchRouteToDestination = useCallback(
     async (dest: DestinationPoint, mode: TravelMode, customOrigin?: DestinationPoint | null) => {
-      const startPt = customOrigin ?? originPoint ?? { name: safeLocality, lat: safeLat, lng: safeLng };
+      const startPt = customOrigin === undefined ? (originPoint ?? { name: safeLocality, lat: safeLat, lng: safeLng }) : (customOrigin ?? { name: safeLocality, lat: safeLat, lng: safeLng });
       routeAbortRef.current?.abort();
       const controller = new AbortController();
       routeAbortRef.current = controller;
@@ -473,29 +603,48 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
       const cacheKey = `${startPt.lat.toFixed(4)},${startPt.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}:${mode}`;
 
       try {
-        const res = await apiClient.calculateRoute(
-          {
-            origin: { lat: startPt.lat, lng: startPt.lng },
-            destination: { lat: dest.lat, lng: dest.lng },
-            travelMode: mode,
-            computeAlternativeRoutes: true,
-            languageCode
-          },
-          { signal: controller.signal }
-        );
+        let options: RouteOptionSummary[] = [];
+        let primaryErr: unknown = null;
 
-        const options: RouteOptionSummary[] = (res.routes || [])
-          .filter((r) => Boolean(r?.polyline?.encodedPolyline))
-          .map((r, idx) => ({
-            description: r.description || `Route ${idx + 1}`,
-            distanceMeters: r.distanceMeters || 0,
-            durationText: formatRouteDuration(r.duration),
-            encodedPolyline: r.polyline?.encodedPolyline || '',
-            points: decodePolyline(r.polyline?.encodedPolyline || ''),
-            steps: r.legs?.[0]?.steps || []
-          }));
+        try {
+          const res = await apiClient.calculateRoute(
+            {
+              origin: { lat: startPt.lat, lng: startPt.lng },
+              destination: { lat: dest.lat, lng: dest.lng },
+              travelMode: mode,
+              computeAlternativeRoutes: true,
+              languageCode
+            },
+            { signal: controller.signal }
+          );
+
+          options = (res.routes || [])
+            .filter((r) => Boolean(r?.polyline?.encodedPolyline))
+            .map((r, idx) => ({
+              description: r.description || `Route ${idx + 1}`,
+              distanceMeters: r.distanceMeters || 0,
+              durationText: formatRouteDuration(r.duration),
+              encodedPolyline: r.polyline?.encodedPolyline || '',
+              points: decodePolyline(r.polyline?.encodedPolyline || ''),
+              steps: r.legs?.[0]?.steps || []
+            }));
+        } catch (apiErr: any) {
+          if (controller.signal.aborted || (apiErr instanceof ApiClientError && apiErr.status === 499)) return;
+          primaryErr = apiErr;
+        }
+
+        if (options.length === 0 && !controller.signal.aborted) {
+          try {
+            options = await computeRoutesViaSdkFallback(startPt, dest, mode);
+          } catch (sdkErr) {
+            if (!primaryErr) primaryErr = sdkErr;
+          }
+        }
+
+        if (controller.signal.aborted) return;
 
         if (options.length === 0) {
+          if (primaryErr) throw primaryErr;
           setRouteAlternatives([]);
           setSelectedRouteIndex(0);
           setRoutePath([]);
@@ -511,6 +660,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         setRouteAlternatives(options);
         setSelectedRouteIndex(0);
         setOpenInfoTarget('dest');
+        setRouteFitSeq((seq) => seq + 1);
 
         // Save lightweight route steps & summary for offline access (no map imagery stored)
         try {
@@ -546,6 +696,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             setRouteSteps(cached.option.steps || []);
             setRouteUsingOfflineCache(true);
             setRouteError(null);
+            setRouteFitSeq((seq) => seq + 1);
             return;
           }
         } catch {
@@ -564,28 +715,67 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         }
       }
     },
-    [applySelectedRouteOption, languageCode, originPoint, safeLat, safeLng, safeLocality]
+    [applySelectedRouteOption, computeRoutesViaSdkFallback, languageCode, originPoint, safeLat, safeLng, safeLocality]
   );
 
   const selectDestination = useCallback(
     async (dest: DestinationPoint, mode: TravelMode = travelMode) => {
+      setInspectedPoint(null);
+      setSearchTargetMode('destination');
       setDestination(dest);
       setSearchResults([]);
       setAutocompleteSuggestions([]);
       setOpenInfoTarget('dest');
+      setRouteFitSeq((seq) => seq + 1);
       issueCamera({
-        type: 'pan',
-        center: { lat: dest.lat, lng: dest.lng },
-        zoom: mapViewMode === '3d' ? 17.5 : 16,
-        tilt: mapViewMode === '3d' ? 58 : 0
+        type: 'bounds',
+        points: [
+          { lat: activeOrigin.lat, lng: activeOrigin.lng },
+          { lat: dest.lat, lng: dest.lng }
+        ]
       });
       await fetchRouteToDestination(dest, mode);
     },
-    [fetchRouteToDestination, issueCamera, mapViewMode, travelMode]
+    [activeOrigin.lat, activeOrigin.lng, fetchRouteToDestination, issueCamera, travelMode]
+  );
+
+  const selectOrigin = useCallback(
+    async (origin: DestinationPoint) => {
+      setInspectedPoint(null);
+      setSearchTargetMode('destination');
+      setOriginPoint(origin);
+      setSearchResults([]);
+      setAutocompleteSuggestions([]);
+      setRouteFitSeq((seq) => seq + 1);
+
+      if (destination) {
+        setOpenInfoTarget('dest');
+        issueCamera({
+          type: 'bounds',
+          points: [
+            { lat: origin.lat, lng: origin.lng },
+            { lat: destination.lat, lng: destination.lng }
+          ]
+        });
+        await fetchRouteToDestination(destination, travelMode, origin);
+      } else {
+        setOpenInfoTarget('origin');
+        issueCamera({
+          type: 'pan',
+          center: { lat: origin.lat, lng: origin.lng },
+          zoom: 17.5,
+          tilt: mapViewMode === '3d' ? 58 : 0
+        });
+        setActionFeedback(`Start set to ${origin.name} — choose a destination`);
+        setTimeout(() => setActionFeedback(null), 2600);
+      }
+    },
+    [destination, fetchRouteToDestination, issueCamera, mapViewMode, travelMode]
   );
 
   const handleSwapOriginAndDestination = useCallback(() => {
     if (!destination) return;
+    setInspectedPoint(null);
     const prevOrigin: DestinationPoint = originPoint ?? {
       name: safeLocality,
       lat: safeLat,
@@ -595,6 +785,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     const nextDest = prevOrigin;
     setOriginPoint(nextOrigin);
     setDestination(nextDest);
+    setRouteFitSeq((seq) => seq + 1);
     void fetchRouteToDestination(nextDest, travelMode, nextOrigin);
   }, [destination, fetchRouteToDestination, originPoint, safeLat, safeLng, safeLocality, travelMode]);
 
@@ -872,36 +1063,22 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         const category = detail.primaryTypeDisplayName?.text || 'Selected Place';
         const formattedAddress = detail.formattedAddress || detail.shortFormattedAddress || '';
 
-        setInspectedPoint({
-          kind: 'poi',
-          title,
-          category,
-          formattedAddress,
-          road,
-          locality: sublocality || city,
-          city,
-          pincode,
-          lat,
-          lng,
-          placeId: detail.id || pred.placeId,
-          rating: detail.rating,
-          userRatingCount: detail.userRatingCount,
-          googleMapsUri: detail.googleMapsUri,
-          nearbyPlaces: [],
-          landmarks: [],
-          source: 'places-autocomplete',
-          isLoading: false,
-          error: null
-        });
-
-        await selectDestination({
+        const pickedPoint: DestinationPoint = {
           placeId: detail.id || pred.placeId,
           name: title,
           address: detail.shortFormattedAddress || formattedAddress,
           category,
           lat,
           lng
-        });
+        };
+
+        if (searchTargetMode === 'origin') {
+          suppressNextAutocompleteRef.current = true;
+          setFullscreenSearch('');
+          await selectOrigin(pickedPoint);
+        } else {
+          await selectDestination(pickedPoint);
+        }
       }
     } catch (err: any) {
       if (controller.signal.aborted) return;
@@ -943,14 +1120,21 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         // an arbitrary first result. A single result can be selected directly.
         const first = list.length === 1 ? list[0] : null;
         if (first?.location) {
-          await selectDestination({
+          const picked: DestinationPoint = {
             placeId: first.id,
             name: first.displayName?.text || q,
             address: first.shortFormattedAddress || first.formattedAddress,
             category: first.primaryTypeDisplayName?.text || 'Place',
             lat: first.location.latitude,
             lng: first.location.longitude
-          });
+          };
+          if (searchTargetMode === 'origin') {
+            suppressNextAutocompleteRef.current = true;
+            setFullscreenSearch('');
+            await selectOrigin(picked);
+          } else {
+            await selectDestination(picked);
+          }
         }
       } catch (err: any) {
         if (controller.signal.aborted) return;
@@ -960,7 +1144,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         if (!controller.signal.aborted) setIsSearching(false);
       }
     },
-    [languageCode, selectDestination, safeLat, safeLng]
+    [languageCode, searchTargetMode, selectDestination, selectOrigin, safeLat, safeLng]
   );
 
   useEffect(() => {
@@ -1147,6 +1331,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
     routeAbortRef.current?.abort();
     setOriginPoint(null);
     setDestination(null);
+    setSearchTargetMode('destination');
     setRouteAlternatives([]);
     setSelectedRouteIndex(0);
     setRoutePath([]);
@@ -1164,8 +1349,11 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
   };
 
   const mapContainerStyle = useMemo(
-    () => (!isFullscreen ? { height: `${height}px` } : undefined),
-    [isFullscreen, height]
+    () =>
+      !isFullscreen
+        ? { height: `${destination || inspectedPoint ? Math.max(height, 340) : height}px` }
+        : undefined,
+    [isFullscreen, height, destination, inspectedPoint]
   );
 
   const kindBadgeLabel = (kind: InspectedPoint['kind']) => {
@@ -1202,10 +1390,23 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             <div className="flex-1 relative flex items-center bg-gray-100/80 rounded-full border border-gray-200/70 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all shadow-inner">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
+                ref={searchInputRef}
                 type="text"
-                aria-label="Search places"
+                aria-label={searchTargetMode === 'origin' ? 'Search starting point' : 'Search places'}
                 enterKeyHint="search"
-                placeholder={languageCode === 'bn' ? 'স্থান, রাস্তা বা দোকান খুঁজুন…' : 'Search Kadamtala, hospitals, schools, shops...'}
+                placeholder={
+                  searchTargetMode === 'origin'
+                    ? languageCode === 'bn'
+                      ? 'শুরুর স্থান খুঁজুন…'
+                      : 'Search starting point (e.g. Kadamtala, Station)...'
+                    : originPoint && !destination
+                    ? languageCode === 'bn'
+                      ? `${originPoint.name} থেকে গন্তব্য খুঁজুন…`
+                      : `Search destination from ${originPoint.name}...`
+                    : languageCode === 'bn'
+                    ? 'স্থান, রাস্তা বা দোকান খুঁজুন…'
+                    : 'Search Kadamtala, hospitals, schools, shops...'
+                }
                 className="w-full bg-transparent py-2.5 pl-10 pr-20 text-sm font-medium text-gray-900 focus:outline-none"
                 value={fullscreenSearch}
                 onChange={(e) => {
@@ -1319,6 +1520,76 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
             </div>
           )}
 
+          {searchTargetMode === 'origin' && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+              <span className="font-bold text-emerald-900 truncate">
+                Setting custom Start point — search a place below
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {originPoint && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOriginPoint(null);
+                      setSearchTargetMode('destination');
+                      setFullscreenSearch('');
+                      setAutocompleteSuggestions([]);
+                      setSearchResults([]);
+                      if (destination) {
+                        void fetchRouteToDestination(destination, travelMode, null);
+                      }
+                    }}
+                    className="font-extrabold text-[#007AFF] hover:underline cursor-pointer"
+                  >
+                    Use My GPS
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTargetMode('destination');
+                    setFullscreenSearch('');
+                    setAutocompleteSuggestions([]);
+                    setSearchResults([]);
+                  }}
+                  className="font-bold text-gray-600 hover:text-gray-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {originPoint && !destination && searchTargetMode !== 'origin' && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs">
+              <span className="font-bold text-blue-950 truncate">
+                Start A: {originPoint.name} — tap map or search destination
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTargetMode('origin');
+                    searchInputRef.current?.focus();
+                  }}
+                  className="font-extrabold text-[#007AFF] hover:underline cursor-pointer"
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOriginPoint(null);
+                    setOpenInfoTarget(null);
+                  }}
+                  className="font-bold text-gray-500 hover:text-gray-800 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Live Places Autocomplete Suggestions */}
           {autocompleteSuggestions.length > 0 && (
             <div className="max-h-52 overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-lg divide-y divide-gray-100">
@@ -1360,14 +1631,21 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                   key={place.id}
                   onClick={() => {
                     if (place.location) {
-                      void selectDestination({
+                      const picked: DestinationPoint = {
                         placeId: place.id,
                         name: place.displayName?.text || 'Selected Place',
                         address: place.shortFormattedAddress || place.formattedAddress,
                         category: place.primaryTypeDisplayName?.text || 'Place',
                         lat: place.location.latitude,
                         lng: place.location.longitude
-                      });
+                      };
+                      if (searchTargetMode === 'origin') {
+                        suppressNextAutocompleteRef.current = true;
+                        setFullscreenSearch('');
+                        void selectOrigin(picked);
+                      } else {
+                        void selectDestination(picked);
+                      }
                     }
                   }}
                   className="w-full px-3.5 py-2.5 text-left hover:bg-blue-50/60 flex items-start justify-between gap-2 cursor-pointer"
@@ -1488,6 +1766,11 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               className="w-full h-full"
             >
               <MapCameraController command={cameraCommand} viewMode={mapViewMode} />
+              <RoutesLibraryBridge
+                onReady={(lib) => {
+                  routesLibRef.current = lib;
+                }}
+              />
 
               <RemoteTrajectoryOverlay
                 show={!isWithinServiceRegion && !destination}
@@ -1495,8 +1778,38 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                 to={{ lat: JALPAIGURI_SERVICE_REGION.lat, lng: JALPAIGURI_SERVICE_REGION.lng }}
               />
 
+              {destination && routePath.length < 2 && (
+                <RoutePolylineOverlay
+                  path={[
+                    { lat: activeOrigin.lat, lng: activeOrigin.lng },
+                    { lat: destination.lat, lng: destination.lng }
+                  ]}
+                  strokeColor="#1A73E8"
+                  strokeWeight={5}
+                  dashed={true}
+                  fitBounds={true}
+                  fitTrigger={routeFitSeq}
+                  preserve3dTilt={mapViewMode === '3d'}
+                />
+              )}
+
               {routePath.length >= 2 && (
-                <RoutePolylineOverlay path={routePath} strokeColor="#007AFF" strokeWeight={5} fitBounds={true} />
+                <RoutePolylineOverlay
+                  path={routePath}
+                  endpoints={
+                    destination
+                      ? [
+                          { lat: activeOrigin.lat, lng: activeOrigin.lng },
+                          { lat: destination.lat, lng: destination.lng }
+                        ]
+                      : undefined
+                  }
+                  strokeColor="#1A73E8"
+                  strokeWeight={6}
+                  fitBounds={true}
+                  fitTrigger={routeFitSeq}
+                  preserve3dTilt={mapViewMode === '3d'}
+                />
               )}
 
               <GpsAccuracyOverlay lat={safeLat} lng={safeLng} accuracy={isSimulating ? undefined : activeLocation?.accuracy} />
@@ -1516,9 +1829,10 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                 <AdvancedMarker
                   position={{ lat: originPoint.lat, lng: originPoint.lng }}
                   title={`Starting point: ${originPoint.name}`}
-                  onClick={() => setOpenInfoTarget('user')}
+                  onClick={() => setOpenInfoTarget('origin')}
+                  zIndex={55}
                 >
-                  <Pin background="#16A34A" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="A" scale={1.1} />
+                  <Pin background="#16A34A" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="A" scale={1.15} />
                 </AdvancedMarker>
               )}
 
@@ -1537,8 +1851,9 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                   position={{ lat: destination.lat, lng: destination.lng }}
                   title={`Destination: ${destination.name}`}
                   onClick={() => setOpenInfoTarget('dest')}
+                  zIndex={56}
                 >
-                  <Pin background="#DC2626" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="B" scale={1.15} />
+                  <Pin background="#DC2626" borderColor="#FFFFFF" glyphColor="#FFFFFF" glyph="B" scale={1.18} />
                 </AdvancedMarker>
               )}
 
@@ -1578,6 +1893,23 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                     <p className="text-[11px] text-gray-600">
                       {location?.locationSource === 'gps' ? 'Verified device GPS' : 'Active map location'}
                     </p>
+                  </div>
+                </InfoWindow>
+              )}
+
+              {openInfoTarget === 'origin' && originPoint && (
+                <InfoWindow
+                  position={{ lat: originPoint.lat, lng: originPoint.lng }}
+                  onCloseClick={() => setOpenInfoTarget(null)}
+                >
+                  <div className="p-1 font-sans max-w-[210px]">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">
+                      Start Point A
+                    </p>
+                    <p className="text-xs font-extrabold text-gray-900">{originPoint.name}</p>
+                    {originPoint.address && (
+                      <p className="text-[10px] text-gray-600 mt-0.5">{originPoint.address}</p>
+                    )}
                   </div>
                 </InfoWindow>
               )}
@@ -1857,7 +2189,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
 
             <button
               onClick={() => {
-                setOriginPoint({
+                void selectOrigin({
                   placeId: inspectedPoint.placeId,
                   name: inspectedPoint.title,
                   address: inspectedPoint.formattedAddress,
@@ -1865,19 +2197,8 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                   lat: inspectedPoint.lat,
                   lng: inspectedPoint.lng
                 });
-                if (destination) {
-                  void fetchRouteToDestination(destination, travelMode, {
-                    placeId: inspectedPoint.placeId,
-                    name: inspectedPoint.title,
-                    lat: inspectedPoint.lat,
-                    lng: inspectedPoint.lng
-                  });
-                } else {
-                  setActionFeedback(`Origin set to ${inspectedPoint.title}`);
-                  setTimeout(() => setActionFeedback(null), 2500);
-                }
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E8E4DA] text-gray-800 text-xs font-bold hover:bg-gray-100 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-extrabold hover:bg-emerald-100 cursor-pointer"
             >
               Set Start
             </button>
@@ -2011,13 +2332,41 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
                   </span>
                 )}
               </p>
-              <div className="bg-[#FAF8F5] border border-[#E8E4DA] rounded-xl p-2 space-y-1">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-extrabold text-blue-600 shrink-0">Starting point:</span>
-                  <span className="font-bold text-gray-900 truncate">{activeOrigin.name}</span>
+              <div className="bg-[#FAF8F5] border border-[#E8E4DA] rounded-xl p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-extrabold text-emerald-700 shrink-0">Start A:</span>
+                    <span className="font-bold text-gray-900 truncate">{activeOrigin.name}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {originPoint && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOriginPoint(null);
+                          setSearchTargetMode('destination');
+                          setRouteFitSeq((seq) => seq + 1);
+                          void fetchRouteToDestination(destination, travelMode, null);
+                        }}
+                        className="text-[10px] font-extrabold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        GPS
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTargetMode('origin');
+                        searchInputRef.current?.focus();
+                      }}
+                      className="text-[10px] font-extrabold text-[#007AFF] hover:underline cursor-pointer"
+                    >
+                      Change
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-extrabold text-rose-600 shrink-0">Destination:</span>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="font-extrabold text-rose-600 shrink-0">Dest B:</span>
                   <span className="font-bold text-gray-900 truncate">{destination.name}</span>
                 </div>
               </div>
@@ -2026,6 +2375,15 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
               )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setRouteFitSeq((seq) => seq + 1)}
+                className="p-1.5 rounded-lg text-[#007AFF] bg-blue-50 hover:bg-blue-100 cursor-pointer"
+                title="Zoom to Route Street View"
+                aria-label="Zoom to Route Street View"
+              >
+                <RouteIcon className="w-4 h-4" />
+              </button>
               <button
                 onClick={handleSwapOriginAndDestination}
                 className="p-1.5 rounded-lg text-[#007AFF] bg-blue-50 hover:bg-blue-100 cursor-pointer"

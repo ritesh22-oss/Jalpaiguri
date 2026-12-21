@@ -315,37 +315,25 @@ export const AuthView: React.FC = () => {
           <button
             onClick={() => navigate('phone-auth')}
             disabled={loading}
-            className="w-full h-12 rounded-xl bg-[#2563EB] dark:bg-[#3B82F6] text-white font-bold text-sm flex items-center justify-center gap-3 hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+            className="w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 dark:from-sky-400 dark:to-blue-500 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-3 shadow-md hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
           >
-            <Phone className="w-4 h-4" />
+            <Phone className="w-5 h-5" />
             <span>{isBengali ? 'ফোন নম্বর দিয়ে প্রবেশ' : 'Continue with Phone'}</span>
-          </button>
-
-          {/* Admin Divider */}
-          <div className="relative flex items-center pt-4 pb-2">
-            <div className="flex-grow border-t border-gray-200 dark:border-white/10 border-dashed"></div>
-            <span className="flex-shrink mx-3 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
-              {isBengali ? 'অ্যাডমিনিস্ট্রেটর' : 'Administrator'}
-            </span>
-            <div className="flex-grow border-t border-gray-200 dark:border-white/10 border-dashed"></div>
-          </div>
-
-          {/* Admin Google Sign In */}
-          <button
-            onClick={handleAdminGoogleClick}
-            disabled={loading}
-            className="w-full h-12 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700/50 text-gray-700 dark:text-gray-300 font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-gray-100 dark:hover:bg-gray-800 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-          >
-            <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            <span>{isBengali ? 'অ্যাডমিন লগইন (গুগল)' : 'Admin Sign in (Google)'}</span>
           </button>
         </div>
       </div>
 
-      {/* Footer Branding */}
-      <div className="w-full flex flex-col items-center pb-6 z-10">
-        <p className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
-          {isBengali ? 'জলপাইগুড়ি পৌরসভা দ্বারা চালিত' : 'Powered by Jalpaiguri Municipality'}
+      {/* Footer Legal & Privacy Notice */}
+      <div className="w-full flex flex-col items-center pt-6 pb-4 z-10 text-center space-y-1">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          {isBengali ? 'প্রবেশ করে আপনি আমাদের' : 'By continuing, you agree to our'}{' '}
+          <a href="#terms" onClick={(e) => { e.preventDefault(); navigate('faq'); }} className="text-[#007AFF] dark:text-sky-400 underline font-semibold">
+            {isBengali ? 'শর্তাবলী' : 'Terms of Service'}
+          </a>{' '}
+          {isBengali ? 'এবং' : 'and'}{' '}
+          <a href="#privacy" onClick={(e) => { e.preventDefault(); navigate('faq'); }} className="text-[#007AFF] dark:text-sky-400 underline font-semibold">
+            {isBengali ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}
+          </a>
         </p>
       </div>
       </div>

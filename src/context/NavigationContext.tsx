@@ -18,7 +18,12 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     'home': '/home',
     'notifications': '/notifications',
     'admin-notifications': '/admin-notifications',
-    'city-pulse': '/city-pulse'
+    'city-pulse': '/city-pulse',
+    'vehicle-services': '/vehicle-services',
+    'vehicle': '/vehicle-services',
+    'animal-care': '/animal-care',
+    'animal': '/animal-care',
+    'rentals': '/rentals'
   };
 
   if (view === 'city-pulse-detail') {
@@ -28,6 +33,14 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
   if (view === 'admin-dashboard') {
     const section = typeof params?.section === 'string' ? params.section : '';
     return section ? `/admin-dashboard/${encodeURIComponent(section)}` : '/admin-dashboard';
+  }
+  if (view === 'job-detail') {
+    const jobId = typeof params?.jobId === 'string' ? params.jobId.trim() : '';
+    return jobId ? `/jobs/${encodeURIComponent(jobId)}` : '/jobs';
+  }
+  if (view === 'rental-detail') {
+    const rentalId = typeof params?.rentalId === 'string' ? params.rentalId.trim() : '';
+    return rentalId ? `/rentals/${encodeURIComponent(rentalId)}` : '/rentals';
   }
   return pathMapping[view] || `/${view}`;
 };
@@ -47,6 +60,11 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
     notifications: 'notifications',
     'admin-notifications': 'admin-notifications',
     'city-pulse': 'city-pulse',
+    'vehicle-services': 'vehicle-services',
+    vehicle: 'vehicle-services',
+    'animal-care': 'animal-care',
+    animal: 'animal-care',
+    rentals: 'rentals',
     auth: 'auth',
     onboarding: 'onboarding'
   };
@@ -58,6 +76,18 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
   }
   if (head === 'city-pulse') {
     return { view: 'city-pulse' };
+  }
+  if (head === 'jobs' && section) {
+    return {
+      view: 'job-detail',
+      params: { jobId: decodeURIComponent(section) }
+    };
+  }
+  if (head === 'rentals' && section) {
+    return {
+      view: 'rental-detail',
+      params: { rentalId: decodeURIComponent(section) }
+    };
   }
   if (head === 'admin-dashboard') {
     return {

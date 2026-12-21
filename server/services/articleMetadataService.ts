@@ -3,11 +3,13 @@ import net from 'net';
 
 export interface ArticleMetadataResult {
   imageUrl?: string;
-  imageSource?: 'og:image' | 'twitter:image' | 'json-ld';
+  imageSource?: 'og:image' | 'twitter:image' | 'json-ld' | 'rss-media';
   hasVerifiedImage: boolean;
   canonicalUrl?: string;
   publisher?: string;
   publishedAt?: string;
+  publishedTimePrecision?: 'datetime' | 'date';
+  excerptParagraphs?: string[];
   checkedAt: string;
 }
 
@@ -19,8 +21,8 @@ interface CacheEntry {
 const METADATA_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const NEGATIVE_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const MAX_HTML_BYTES = 1.5 * 1024 * 1024; // 1.5 MB
-const REQUEST_TIMEOUT_MS = 5000;
-const MAX_REDIRECTS = 3;
+const REQUEST_TIMEOUT_MS = 6500;
+const MAX_REDIRECTS = 4;
 
 const metadataCache = new Map<string, CacheEntry>();
 
@@ -36,7 +38,9 @@ const BLOCKED_IMAGE_PATTERNS = [
   /placeholder/i,
   /default[-_]?image/i,
   /no[-_]?image/i,
-  /logo[-_]?(small|icon|mini|white|dark)?\.(png|jpg|jpeg|webp)/i,
+  /site[-_]?logo/i,
+  /brand[-_]?logo/i,
+  /logo[-_]?(small|icon|mini|white|dark|header)?\.(png|jpg|jpeg|webp)/i,
   /gravatar\.com/i,
   /doubleclick\.net/i,
   /googlesyndication\.com/i,
@@ -50,20 +54,20 @@ function isPrivateIp(ip: string): boolean {
     if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
     const [a, b] = parts;
     if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    if (a >= 224) return true; // multicast / reserved
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
     return false;
   }
 
   if (net.isIPv6(ip)) {
     const normalized = ip.toLowerCase();
     if (normalized === '::1' || normalized === '::') return true;
-    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // ULA
-    if (normalized.startsWith('fe80:')) return true; // link-local
-    if (normalized.startsWith('ff')) return true; // multicast
+    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
+    if (normalized.startsWith('fe80:')) return true;
+    if (normalized.startsWith('ff')) return true;
     if (normalized.startsWith('::ffff:')) {
       return isPrivateIp(normalized.slice('::ffff:'.length));
     }
@@ -73,7 +77,7 @@ function isPrivateIp(ip: string): boolean {
   return true;
 }
 
-async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
+export async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -119,7 +123,11 @@ async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
-async function safeFetch(rawUrl: string, options: RequestInit, redirects = 0): Promise<Response> {
+export async function safePublicFetch(
+  rawUrl: string,
+  options: RequestInit = {},
+  redirects = 0
+): Promise<Response> {
   const safeUrl = await assertSafePublicUrl(rawUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -136,7 +144,7 @@ async function safeFetch(rawUrl: string, options: RequestInit, redirects = 0): P
         throw new Error('Too many redirects');
       }
       const nextUrl = new URL(response.headers.get('location')!, safeUrl).toString();
-      return safeFetch(nextUrl, options, redirects + 1);
+      return safePublicFetch(nextUrl, options, redirects + 1);
     }
 
     return response;
@@ -145,13 +153,35 @@ async function safeFetch(rawUrl: string, options: RequestInit, redirects = 0): P
   }
 }
 
-function decodeHtmlEntities(value: string): string {
+export function decodeHtmlEntities(value: string): string {
   return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#39;|&apos;|&#x27;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .trim();
+}
+
+export function stripHtmlTags(raw: string): string {
+  return decodeHtmlEntities(
+    raw
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -258,6 +288,31 @@ function extractJsonLdImageAndMeta(html: string): {
   return {};
 }
 
+function extractArticleParagraphs(html: string): string[] {
+  // Focus on <article> or <main> first if present to avoid nav/footer noise
+  const articleMatch = /<article[^>]*>([\s\S]*?)<\/article>/i.exec(html);
+  const targetHtml = articleMatch ? articleMatch[1] : html;
+  const paragraphs: string[] = [];
+  const seen = new Set<string>();
+  const pRegex = /<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = pRegex.exec(targetHtml)) !== null) {
+    const clean = stripHtmlTags(match[1]);
+    if (clean.length < 45 || clean.length > 900) continue;
+    if (/^(subscribe|sign in|log in|advertisement|read more|follow us|copyright|all rights reserved|cookie)/i.test(clean)) {
+      continue;
+    }
+    const key = clean.slice(0, 60).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    paragraphs.push(clean);
+    if (paragraphs.length >= 6) break;
+  }
+
+  return paragraphs;
+}
+
 function normalizeAndFilterImageUrl(candidate: string | undefined, baseUrl: string): string | undefined {
   if (!candidate) return undefined;
   const cleaned = decodeHtmlEntities(candidate);
@@ -274,18 +329,30 @@ function normalizeAndFilterImageUrl(candidate: string | undefined, baseUrl: stri
     return undefined;
   }
 
+  // Upgrade http -> https cleanly when safe; verifyImageReachable confirms reachability
+  if (resolved.protocol === 'http:') {
+    resolved.protocol = 'https:';
+  }
+
   const full = resolved.toString();
   for (const pattern of BLOCKED_IMAGE_PATTERNS) {
     if (pattern.test(full)) return undefined;
   }
 
-  // Upgrade http -> https only when validating image reachability later; keep exact URL if https.
   return full;
 }
 
-async function verifyImageReachable(imageUrl: string): Promise<string | undefined> {
+export async function verifyImageReachable(imageUrl: string): Promise<string | undefined> {
+  if (!imageUrl || !isValidPublicArticleUrl(imageUrl)) return undefined;
+  const normalized = imageUrl.startsWith('http://')
+    ? `https://${imageUrl.slice('http://'.length)}`
+    : imageUrl;
+  for (const pattern of BLOCKED_IMAGE_PATTERNS) {
+    if (pattern.test(normalized)) return undefined;
+  }
+
   try {
-    const res = await safeFetch(imageUrl, {
+    const res = await safePublicFetch(normalized, {
       method: 'HEAD',
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; MYJPG-CityPulse/1.0)',
@@ -298,16 +365,14 @@ async function verifyImageReachable(imageUrl: string): Promise<string | undefine
       const contentLength = Number(res.headers.get('content-length') || 0);
       if (contentType.startsWith('image/') && !contentType.includes('svg')) {
         if (contentLength > 0 && contentLength < 4096) {
-          // Reject tiny icons/tracking images (<4 KB)
           return undefined;
         }
-        return imageUrl;
+        return res.url && res.url.startsWith('https://') ? res.url : normalized;
       }
     }
 
-    // Some news CDNs reject HEAD requests with 403/405; try a minimal Range GET
-    if (res.status === 403 || res.status === 405) {
-      const getRes = await safeFetch(imageUrl, {
+    if (res.status === 403 || res.status === 405 || res.status === 400) {
+      const getRes = await safePublicFetch(normalized, {
         method: 'GET',
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; MYJPG-CityPulse/1.0)',
@@ -318,7 +383,7 @@ async function verifyImageReachable(imageUrl: string): Promise<string | undefine
       if (getRes.ok || getRes.status === 206) {
         const contentType = (getRes.headers.get('content-type') || '').toLowerCase();
         if (contentType.startsWith('image/') && !contentType.includes('svg')) {
-          return imageUrl;
+          return getRes.url && getRes.url.startsWith('https://') ? getRes.url : normalized;
         }
       }
     }
@@ -342,8 +407,11 @@ async function readHtmlWithCap(response: Response, maxBytes: number): Promise<st
       if (done) break;
       total += value.byteLength;
       html += decoder.decode(value, { stream: true });
-      // Stop early once we have passed </head> and have potential JSON-LD
-      if (total > 250_000 && html.toLowerCase().includes('</head>') && !html.includes('application/ld+json')) {
+      if (
+        total > 350_000 &&
+        html.toLowerCase().includes('</article>') &&
+        html.toLowerCase().includes('</head>')
+      ) {
         break;
       }
     }
@@ -385,10 +453,11 @@ export async function extractArticleMetadata(articleUrl: string): Promise<Articl
   let result: ArticleMetadataResult = { hasVerifiedImage: false, checkedAt };
 
   try {
-    const response = await safeFetch(articleUrl, {
+    const response = await safePublicFetch(articleUrl, {
       method: 'GET',
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MYJPG-CityPulse/1.0)',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
       },
     });
@@ -400,6 +469,18 @@ export async function extractArticleMetadata(articleUrl: string): Promise<Articl
         const meta = extractMetaTags(html);
         const jsonLd = extractJsonLdImageAndMeta(html);
         const canonicalUrl = extractCanonicalUrl(html, response.url || articleUrl);
+        const excerptParagraphs = extractArticleParagraphs(html);
+
+        const rawPubDate =
+          meta.get('article:published_time') ||
+          meta.get('og:article:published_time') ||
+          meta.get('publish-date') ||
+          jsonLd.publishedAt;
+        const publishedTimePrecision: 'datetime' | 'date' | undefined = rawPubDate
+          ? /^\d{4}-\d{2}-\d{2}$/.test(rawPubDate.trim())
+            ? 'date'
+            : 'datetime'
+          : undefined;
 
         const candidates: Array<{ url?: string; source: 'og:image' | 'twitter:image' | 'json-ld' }> = [
           { url: meta.get('og:image:secure_url') || meta.get('og:image'), source: 'og:image' },
@@ -416,12 +497,11 @@ export async function extractArticleMetadata(articleUrl: string): Promise<Articl
               imageUrl: verifiedUrl,
               imageSource: candidate.source,
               hasVerifiedImage: true,
-              canonicalUrl,
+              canonicalUrl: canonicalUrl || response.url,
               publisher: meta.get('og:site_name') || jsonLd.publisher,
-              publishedAt:
-                meta.get('article:published_time') ||
-                meta.get('og:article:published_time') ||
-                jsonLd.publishedAt,
+              publishedAt: rawPubDate,
+              publishedTimePrecision,
+              excerptParagraphs,
               checkedAt,
             };
             break;
@@ -431,12 +511,11 @@ export async function extractArticleMetadata(articleUrl: string): Promise<Articl
         if (!result.hasVerifiedImage) {
           result = {
             hasVerifiedImage: false,
-            canonicalUrl,
+            canonicalUrl: canonicalUrl || response.url,
             publisher: meta.get('og:site_name') || jsonLd.publisher,
-            publishedAt:
-              meta.get('article:published_time') ||
-              meta.get('og:article:published_time') ||
-              jsonLd.publishedAt,
+            publishedAt: rawPubDate,
+            publishedTimePrecision,
+            excerptParagraphs,
             checkedAt,
           };
         }
@@ -446,7 +525,6 @@ export async function extractArticleMetadata(articleUrl: string): Promise<Articl
     // Source unreachable or blocked — never substitute fake or stock photos.
   }
 
-  // Keep cache bounded
   if (metadataCache.size > 400) {
     const oldestKey = metadataCache.keys().next().value;
     if (oldestKey) metadataCache.delete(oldestKey);

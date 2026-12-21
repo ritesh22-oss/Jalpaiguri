@@ -26,6 +26,13 @@ export const BottomNav: React.FC = () => {
     currentView === 'discover' ||
     currentView === 'workers' ||
     currentView === 'jobs' ||
+    currentView === 'job-detail' ||
+    currentView === 'job-apply' ||
+    currentView === 'post-job' ||
+    currentView === 'my-applications' ||
+    currentView === 'employer-dashboard' ||
+    currentView === 'job-seeker-profile' ||
+    currentView === 'saved-jobs' ||
     currentView === 'medical' ||
     currentView === 'rentals' ||
     currentView === 'government' ||

@@ -1,0 +1,78 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        (
+          request.auth.token.get('email', null) != null &&
+          request.auth.token.get('email_verified', false) == true &&
+          request.auth.token.email.lower() == 'riteshganguly0911@gmail.com'
+        )
+      );
+    }
+
+    function isAllowedDiningMedia() {
+      return (
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)') &&
+        request.resource.size <= 10 * 1024 * 1024
+      ) || (
+        request.resource.contentType == 'application/pdf' &&
+        request.resource.size <= 15 * 1024 * 1024
+      );
+    }
+
+    function isAllowedHealthcareMedia() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)') &&
+        request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function isAllowedLocalServiceImage() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)') &&
+        request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    match /dining/{establishmentId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isAllowedDiningMedia();
+      allow delete: if isAdmin();
+    }
+
+    match /healthcare/{entityId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isAllowedHealthcareMedia();
+      allow delete: if isAdmin();
+    }
+
+    match /vehicle/{entityId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isAllowedLocalServiceImage();
+      allow delete: if isAdmin();
+    }
+
+    match /animal/{entityId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isAllowedLocalServiceImage();
+      allow delete: if isAdmin();
+    }
+
+    match /rentals/{entityId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isAllowedLocalServiceImage();
+      allow delete: if isAdmin();
+    }
+
+    match /cms/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

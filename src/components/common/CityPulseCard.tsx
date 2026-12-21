@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Newspaper, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Landmark, Newspaper, RefreshCw } from 'lucide-react';
 import {
   cacheArticleSnapshot,
   cityPulseService,
@@ -8,9 +8,15 @@ import {
   loadCarouselIndex,
   saveCarouselIndex,
   saveHomeScrollPosition,
+  subscribeToCityNewsFirestore,
 } from '../../services/cityPulseService';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatRelativeTime, getCategoryLabel } from '../../utils/cityPulseUtils';
+import {
+  formatRelativeTime,
+  getCategoryLabel,
+  getFreshnessTierLabel,
+  getScopeLabel,
+} from '../../utils/cityPulseUtils';
 import { CityPulseBannerMedia } from './CityPulseBannerMedia';
 
 interface CityPulseCardProps {
@@ -21,6 +27,7 @@ const AUTO_SLIDE_MS = 5500;
 const RESUME_AFTER_INTERACTION_MS = 4500;
 const SLIDE_TRANSITION_MS = 600;
 const DRAG_THRESHOLD_PX = 42;
+const MAX_CAROUSEL_ITEMS = 12;
 
 export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
   const { isBengali } = useLanguage();
@@ -33,6 +40,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportWidth, setViewportWidth] = useState(360);
@@ -41,12 +49,18 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
   const didSwipeRef = useRef(false);
   const resumeTimerRef = useRef<number | null>(null);
 
-  const count = items.length;
+  const carouselItems = useMemo(() => items.slice(0, MAX_CAROUSEL_ITEMS), [items]);
+  const count = carouselItems.length;
   const slideWidthRatio = viewportWidth >= 640 ? 0.84 : 0.89;
   const slideGapPx = 12;
   const slideWidthPx = count <= 1 ? viewportWidth : Math.floor(viewportWidth * slideWidthRatio);
 
-  // Respect prefers-reduced-motion
+  // Live 60s ticker so relative timestamps update automatically without page reload
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,7 +70,6 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     return () => mql.removeEventListener?.('change', update);
   }, []);
 
-  // Measure carousel viewport cleanly
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -73,43 +86,58 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  const loadNews = useCallback(async () => {
-    setLoading(true);
+  const loadNews = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const data = await cityPulseService.getNews();
     setItems(data.items);
     setSyncStatus(data.syncStatus || null);
     if (data.items.length > 0) {
+      const cappedLen = Math.min(data.items.length, MAX_CAROUSEL_ITEMS);
       const saved = loadCarouselIndex();
-      setActiveIndex(saved < data.items.length ? saved : 0);
+      setActiveIndex(saved < cappedLen ? saved : 0);
     } else {
       setActiveIndex(0);
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadNews();
+    loadNews(false);
   }, [loadNews]);
 
-  // Persist carousel index so returning from detail page restores position
+  // Real-time background updates from SSE/polling & Firestore
+  useEffect(() => {
+    const onSynced = () => {
+      loadNews(true);
+    };
+    window.addEventListener('myjpg-news-synced', onSynced);
+    const unsubFirestore = subscribeToCityNewsFirestore((fsItems) => {
+      if (fsItems.length > 0) {
+        setItems(fsItems);
+      }
+    });
+    return () => {
+      window.removeEventListener('myjpg-news-synced', onSynced);
+      unsubFirestore();
+    };
+  }, [loadNews]);
+
   useEffect(() => {
     if (count > 0) {
       saveCarouselIndex(activeIndex);
     }
   }, [activeIndex, count]);
 
-  // Preload next banner image when active index changes
   useEffect(() => {
     if (count < 2) return;
-    const nextItem = items[(activeIndex + 1) % count];
+    const nextItem = carouselItems[(activeIndex + 1) % count];
     if (nextItem?.hasVerifiedImage && nextItem.imageUrl) {
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
       img.src = nextItem.imageUrl;
     }
-  }, [activeIndex, count, items]);
+  }, [activeIndex, count, carouselItems]);
 
-  // Pause auto-scroll when app/tab moves to background
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden) setIsPaused(true);
@@ -141,7 +169,6 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     [count]
   );
 
-  // Auto-advance every 5.5s
   useEffect(() => {
     if (count <= 1 || isPaused || isDragging || prefersReducedMotion) return;
     const timer = window.setInterval(() => {
@@ -156,7 +183,8 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     const result = await cityPulseService.refreshNews();
     setItems(result.items);
     if (result.syncStatus) setSyncStatus(result.syncStatus);
-    if (result.items.length > 0 && activeIndex >= result.items.length) {
+    const cappedLen = Math.min(result.items.length, MAX_CAROUSEL_ITEMS);
+    if (cappedLen > 0 && activeIndex >= cappedLen) {
       setActiveIndex(0);
     }
     setRefreshing(false);
@@ -176,7 +204,6 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     [activeIndex, onNavigate]
   );
 
-  // Pointer drag / mobile swipe handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (count <= 1) return;
     pointerStartXRef.current = e.clientX;
@@ -217,7 +244,20 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     return -activeIndex * (slideWidthPx + slideGapPx) + dragOffsetPx;
   }, [activeIndex, count, dragOffsetPx, slideGapPx, slideWidthPx]);
 
-  const isHealthyLive = syncStatus?.status === 'healthy' && count > 0;
+  const officialQuickLinks = [
+    {
+      label: isBengali ? 'জলপাইগুড়ি জেলা পোর্টাল' : 'Jalpaiguri District Portal',
+      url: 'https://jalpaiguri.gov.in/',
+    },
+    {
+      label: isBengali ? 'সরকারি বিজ্ঞপ্তি ও নিয়োগ' : 'Official Notices & Announcements',
+      url: 'https://jalpaiguri.gov.in/notice_category/announcements/',
+    },
+    {
+      label: isBengali ? 'জেলা অনুষ্ঠান ও উৎসব' : 'District Events & Programmes',
+      url: 'https://jalpaiguri.gov.in/events/',
+    },
+  ];
 
   return (
     <section
@@ -239,18 +279,14 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
               <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white tracking-tight truncate">
                 {isBengali ? 'জলপাইগুড়ি সিটি পালস' : 'Jalpaiguri City Pulse'}
               </h2>
-              {isHealthyLive && (
-                <span
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0"
-                  aria-label="Live updates healthy"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>{isBengali ? 'লাইভ' : 'Live'}</span>
+              {count > 0 && (
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                  · {count} {isBengali ? 'টি আপডেট' : 'updates'}
                 </span>
               )}
             </div>
             <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] truncate">
-              {isBengali ? 'আপনার শহর। প্রতিটি আপডেট। এক স্থানে।' : 'Your City. Every Update. One Place.'}
+              {isBengali ? 'আপনার শহর। প্রতিটি যাচাইকৃত আপডেট। এক স্থানে।' : 'Your City. Verified Local News & Notices.'}
             </p>
           </div>
         </div>
@@ -272,22 +308,36 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
         {loading ? (
           <div className="w-full aspect-video rounded-2xl bg-slate-200/80 dark:bg-slate-800/70 animate-pulse" />
         ) : count === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#D8D3C8] dark:border-white/15 bg-[#FAF8F5] dark:bg-[#1E293B]/40 px-5 py-8 text-center space-y-2">
-            <Newspaper className="w-8 h-8 text-[#64748B] dark:text-slate-400 mx-auto" />
-            <p className="text-xs sm:text-sm font-bold text-[#11241C] dark:text-white">
-              {isBengali
-                ? 'গত ২৪ ঘণ্টায় কোনো যাচাইকৃত জলপাইগুড়ি আপডেট পাওয়া যায়নি।'
-                : 'No verified Jalpaiguri updates in the last 24 hours.'}
-            </p>
-            <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] max-w-xs mx-auto leading-relaxed">
-              {syncStatus?.status === 'rate_limited'
-                ? isBengali
-                  ? 'সংবাদ রিফ্রেশের সীমা সাময়িকভাবে পূর্ণ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
-                  : 'Live news refresh quota is temporarily reached. Please check back shortly.'
-                : isBengali
-                  ? 'নতুন যাচাইকৃত খবর বা পৌর বিজ্ঞপ্তি প্রকাশিত হলে আমরা আপনাকে জানাব।'
-                  : 'We will notify you when a new verified update or municipal announcement is published.'}
-            </p>
+          <div className="rounded-2xl border border-[#E8E4DA] dark:border-white/10 bg-[#FAF8F5] dark:bg-[#1E293B]/50 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs sm:text-sm font-extrabold text-[#11241C] dark:text-white">
+                  {isBengali ? 'জলপাইগুড়ি সরকারি ও সংবাদ পোর্টাল' : 'Jalpaiguri Official Portals & Feed'}
+                </p>
+                <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] leading-relaxed">
+                  {syncStatus?.lastErrorMessage
+                    ? syncStatus.lastErrorMessage
+                    : isBengali
+                      ? 'এই মুহূর্তে কোনো নতুন খবর পাওয়া যায়নি। নিচের সরকারি পোর্টালে সরাসরি দেখুন অথবা রিফ্রেশ করুন।'
+                      : 'Check official Jalpaiguri civic portals directly below or refresh for live regional updates.'}
+                </p>
+              </div>
+              <Landmark className="w-5 h-5 text-[#0052CC] dark:text-blue-400 shrink-0 mt-0.5" />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {officialQuickLinks.map((link) => (
+                <a
+                  key={link.url}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#0052CC] dark:text-blue-300 flex items-center justify-between gap-1.5 hover:border-[#007AFF] transition-colors"
+                >
+                  <span className="truncate">{link.label}</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </a>
+              ))}
+            </div>
           </div>
         ) : (
           <>
@@ -309,13 +359,21 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     : `transform ${SLIDE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
               }}
             >
-              {items.map((item, idx) => {
+              {carouselItems.map((item, idx) => {
                 const isActive = idx === activeIndex;
                 const isNext = idx === (activeIndex + 1) % count;
                 const headline = isBengali ? item.titleBn || item.title : item.title;
                 const publisher = item.sources?.[0]?.publisher || '';
-                const relativeTime = formatRelativeTime(item.publishedAt, isBengali);
+                const sourceExtra = item.sources && item.sources.length > 1 ? ` +${item.sources.length - 1}` : '';
+                const relativeTime = formatRelativeTime(
+                  item.publishedAt,
+                  isBengali,
+                  item.publishedTimePrecision || 'datetime',
+                  nowMs
+                );
                 const categoryLabel = getCategoryLabel(item.category, isBengali);
+                const tierLabel = getFreshnessTierLabel(item.freshnessTier, isBengali);
+                const scopeLabel = getScopeLabel(item.scope, isBengali);
 
                 return (
                   <button
@@ -328,22 +386,27 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                   >
                     <CityPulseBannerMedia item={item} isBengali={isBengali} priority={isActive || isNext}>
                       <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/85 truncate tabular-nums">
-                          <span className="text-sky-300 font-bold">{categoryLabel}</span>
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/90 truncate tabular-nums">
+                          <span className="text-sky-300 font-bold">{tierLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-white/80">{scopeLabel}</span>
                           <span aria-hidden="true">·</span>
                           <span className="truncate">{item.locality}</span>
                           {relativeTime && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="shrink-0">{relativeTime}</span>
+                              <span className="shrink-0 text-white">{relativeTime}</span>
                             </>
                           )}
                         </div>
                         <h3 className="text-white font-extrabold text-sm sm:text-[15px] leading-snug line-clamp-2 drop-shadow-sm">
                           {headline}
                         </h3>
-                        <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-white/80">
-                          <span className="truncate">{publisher}</span>
+                        <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-white/85">
+                          <span className="truncate">
+                            {categoryLabel}
+                            {publisher ? ` · ${publisher}${sourceExtra}` : ''}
+                          </span>
                           <span className="font-bold text-sky-300 shrink-0 group-hover:translate-x-0.5 transition-transform">
                             {isBengali ? 'বিস্তারিত পড়ুন →' : 'Read Full Story →'}
                           </span>
@@ -355,7 +418,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
               })}
             </div>
 
-            {/* Prev / Next Controls */}
+            {/* Prev / Next Controls (clean & reachable on both mobile and desktop) */}
             {count > 1 && (
               <>
                 <button
@@ -367,9 +430,9 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     scheduleResume();
                   }}
                   aria-label={isBengali ? 'পূর্ববর্তী সংবাদ' : 'Previous news banner'}
-                  className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#050C1A]/65 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
+                  className="flex absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#050C1A]/60 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
                 <button
                   type="button"
@@ -380,9 +443,9 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     scheduleResume();
                   }}
                   aria-label={isBengali ? 'পরবর্তী সংবাদ' : 'Next news banner'}
-                  className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#050C1A]/65 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
+                  className="flex absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#050C1A]/60 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
               </>
             )}
@@ -393,7 +456,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
       {/* Pagination Indicators */}
       {!loading && count > 1 && (
         <div className="flex items-center justify-center gap-1.5 pt-0.5" role="tablist" aria-label="Banner slides">
-          {items.map((item, idx) => {
+          {carouselItems.map((item, idx) => {
             const active = idx === activeIndex;
             return (
               <button

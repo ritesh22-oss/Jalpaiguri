@@ -115,8 +115,9 @@ const EmergencyView = lazyNamed(() => import('./components/views/EmergencyView')
 const MedicalView = lazyNamed(() => import('./components/views/MedicalView'), 'MedicalView');
 const BloodView = lazyNamed(() => import('./components/views/BloodView'), 'BloodView');
 const JobsView = lazyNamed(() => import('./components/views/JobsView'), 'JobsView');
-const VehicleView = lazyNamed(() => import('./components/views/VehicleView'), 'VehicleView');
-const RentalsView = lazyNamed(() => import('./components/views/RentalsView'), 'RentalsView');
+const VehicleServicesView = lazyNamed(() => import('./components/views/VehicleServicesView'), 'VehicleServicesView');
+const AnimalCareView = lazyNamed(() => import('./components/views/AnimalCareView'), 'AnimalCareView');
+const RentalsMarketplaceView = lazyNamed(() => import('./components/views/RentalsMarketplaceView'), 'RentalsMarketplaceView');
 const GovernmentServicesView = lazyNamed(() => import('./components/views/GovernmentServicesView'), 'GovernmentServicesView');
 const BanksAtmsView = lazyNamed(() => import('./components/views/BanksAtmsView'), 'BanksAtmsView');
 const TransportView = lazyNamed(() => import('./components/transport/TransportView'), 'TransportView');
@@ -450,15 +451,22 @@ const AppContent: React.FC = () => {
       case 'job-detail':
       case 'job-apply':
       case 'post-job':
+      case 'my-applications':
+      case 'employer-dashboard':
+      case 'saved-jobs':
+      case 'job-seeker-profile':
         return <JobsView />;
       case 'vehicle':
+      case 'vehicle-services':
       case 'vehicle-request':
+        return <VehicleServicesView />;
       case 'animal':
-        return <VehicleView />;
+      case 'animal-care':
+        return <AnimalCareView />;
       case 'rentals':
       case 'rental-detail':
       case 'list-property':
-        return <RentalsView />;
+        return <RentalsMarketplaceView />;
 
       case 'dining':
       case 'dining-marketplace':

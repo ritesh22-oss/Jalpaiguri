@@ -20,7 +20,7 @@ import { BloodGroup } from '../../types';
 import { EmptyState } from '../common/EmptyState';
 
 export const BloodView: React.FC = () => {
-  const { navigate } = useNav();
+  const { navigate, params } = useNav();
   const { bloodDonors, bloodRequests, registerBloodDonor, submitBloodRequest } = useApp();
   const { user } = useAuth();
 
@@ -32,7 +32,20 @@ export const BloodView: React.FC = () => {
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(user?.bloodGroup || 'O+');
   const [phone, setPhone] = useState(user?.phone || '');
   const [area, setArea] = useState('Kadamtala, Ward 12');
-  const [selectedSearchGroup, setSelectedSearchGroup] = useState<string>('All');
+  const [selectedSearchGroup, setSelectedSearchGroup] = useState<string>(
+    typeof params?.bloodGroup === 'string' && params.bloodGroup ? params.bloodGroup : 'All'
+  );
+
+  React.useEffect(() => {
+    if (params?.tab === 'donors' || params?.bloodGroup) {
+      setActiveSection('find-donors');
+    } else if (params?.tab === 'request') {
+      setActiveSection('request');
+    }
+    if (typeof params?.bloodGroup === 'string' && params.bloodGroup) {
+      setSelectedSearchGroup(params.bloodGroup);
+    }
+  }, [params?.tab, params?.bloodGroup]);
 
   // Emergency request form state
   const [patientName, setPatientName] = useState('');

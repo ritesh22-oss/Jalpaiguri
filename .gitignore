@@ -24,3 +24,5 @@ local.properties
 functions/.secret.local
 
 **/.kotlin/
+.cache/
+

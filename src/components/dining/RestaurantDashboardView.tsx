@@ -242,18 +242,22 @@ export const RestaurantDashboardView: React.FC = () => {
     setIsExtractingAi(true);
 
     try {
-      const res = await productionFetch('/api/ai/extract-menuItems', {
+      const token = await firebaseUser?.getIdToken?.();
+      const res = await productionFetch('/api/dining/extract-menu', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: importRawText })
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ rawText: importRawText })
       });
 
       if (res.ok) {
         const data = await res.json();
-        setExtractedMenuItems(data.menuItems || []);
+        setExtractedMenuItems(Array.isArray(data.items) ? data.items : Array.isArray(data.menuItems) ? data.menuItems : []);
       }
     } catch (err) {
-      console.error('AI extraction failed:', err);
+      console.error('Menu extraction failed:', err);
     } finally {
       setIsExtractingAi(false);
     }

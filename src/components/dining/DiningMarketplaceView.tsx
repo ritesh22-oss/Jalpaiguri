@@ -1,683 +1,1757 @@
-import { openResidentContact } from '../../lib/developerTestMode';
-import React, { useState, useEffect } from 'react';
+import { openResidentContact, isDeveloperTestMode, isActiveDeveloperTestSession } from '../../lib/developerTestMode';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
   Plus,
   MapPin,
-  Phone,
-  MessageSquare,
   Clock,
   Star,
   CheckCircle2,
-  Truck,
-  Sparkles,
+  Bookmark,
+  Map as MapIcon,
+  LayoutList,
+  SlidersHorizontal,
+  Navigation,
+  ChevronRight,
+  ChevronDown,
   Utensils,
   Coffee,
-  LayoutList,
-  Map as MapIcon,
-  Filter,
+  Flame,
+  Cookie,
+  CakeSlice,
+  Building2,
+  IceCream2,
+  Soup,
+  X,
+  RefreshCw,
+  Loader2,
   Share2,
-  ChevronRight,
-  ExternalLink,
-  ShieldCheck,
-  Package,
+  BookOpen,
   RotateCcw,
-  SlidersHorizontal
+  Store,
+  GitCompareArrows,
+  Phone,
+  ShieldCheck,
+  Leaf,
+  IndianRupee
 } from 'lucide-react';
+import {
+  AdvancedMarker,
+  Map as GoogleMapCanvas,
+  Pin,
+  useMap
+} from '@vis.gl/react-google-maps';
+import { setDoc, doc, deleteDoc, collection, query, where, onSnapshot } from '../../lib/firestore';
+import { db } from '../../lib/firebase';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
-import { Restaurant, RestaurantCategory } from '../../types';
+import { useLocation } from '../../context/LocationContext';
+import { useTheme } from '../../context/ThemeContext';
+import { Restaurant } from '../../types';
+import {
+  DINING_CATEGORIES,
+  getPrimaryCategoryMeta,
+  matchesDiningCategory
+} from '../../utils/diningCategories';
+import {
+  DiningSyncState,
+  buildRecommendationSections,
+  fetchDiscoveredDining,
+  getLocalSavedRestaurantIds,
+  getRecentlyViewedRestaurantIds,
+  getSandboxRestaurants,
+  mergeAndDedupeRestaurants,
+  pushRecentlyViewedRestaurantId,
+  saveSandboxRestaurant,
+  setLocalSavedRestaurantIds
+} from '../../utils/diningDiscoveryClient';
+import {
+  DEFAULT_GOOGLE_MAP_ID,
+  GMP_SOLUTION_CHANNEL,
+  JALPAIGURI_CORE_CENTER,
+  MyJpgMapsProvider,
+  useGoogleMapsApiKey
+} from '../../utils/googleMapsHelpers';
+import { DiningEditorialOverride, applyDiningOverride } from '../../utils/diningOverrides';
+import { DiningPhoto } from './DiningPhoto';
 
-const CATEGORIES: { key: string; labelEn: string; labelBn: string; icon: string }[] = [
-  { key: 'All', labelEn: 'All Dining', labelBn: 'সব', icon: '🍽️' },
-  { key: 'Cafe', labelEn: 'Cafés & Coffee', labelBn: 'ক্যাফে', icon: '☕' },
-  { key: 'Restaurant', labelEn: 'Restaurants', labelBn: 'রেস্তোরাঁ', icon: '🍛' },
-  { key: 'Fast Food', labelEn: 'Fast Food', labelBn: 'ফাস্ট ফুড', icon: '🍔' },
-  { key: 'Street Food', labelEn: 'Street Food', labelBn: 'রাস্তার খাবার', icon: '🥙' },
-  { key: 'Bakery & Sweets', labelEn: 'Bakery & Sweets', labelBn: 'মিষ্টি ও বেকারি', icon: '🍰' },
-  { key: 'Cloud Kitchen', labelEn: 'Cloud Kitchen', labelBn: 'ক্লাউড কিচেন', icon: '📦' },
-  { key: 'Dhaba', labelEn: 'Dhaba', labelBn: 'ধাবা', icon: '🍲' },
-  { key: 'Other', labelEn: 'Other', labelBn: 'অন্যান্য', icon: '🍴' }
-];
+function getCategoryIcon(key: string) {
+  switch (key) {
+    case 'All Dining':
+      return Utensils;
+    case 'Restaurants':
+      return Utensils;
+    case 'Cafés & Coffee Shops':
+      return Coffee;
+    case 'Dhaba':
+      return Flame;
+    case 'Bakeries':
+      return CakeSlice;
+    case 'Sweets & Mishti Shops':
+      return Cookie;
+    case 'Street Food':
+      return Flame;
+    case 'Fast Food':
+      return Flame;
+    case 'Hotels & Dining':
+      return Building2;
+    case 'Ice Cream & Desserts':
+      return IceCream2;
+    case 'Tea & Snacks':
+      return Coffee;
+    case 'Biryani & Rolls':
+      return Soup;
+    case 'Chinese & Momos':
+      return Soup;
+    default:
+      return Utensils;
+  }
+}
+
+const DiningMapBoundsFitter: React.FC<{
+  spots: Restaurant[];
+  userLat: number;
+  userLng: number;
+  selectedSpot: Restaurant | null;
+}> = ({ spots, userLat, userLng, selectedSpot }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || typeof google === 'undefined' || !google.maps?.LatLngBounds) return;
+    if (selectedSpot) {
+      map.panTo({ lat: selectedSpot.lat, lng: selectedSpot.lng });
+      if ((map.getZoom() || 13) < 15) map.setZoom(15);
+      return;
+    }
+    if (spots.length === 0) {
+      map.panTo({ lat: userLat, lng: userLng });
+      map.setZoom(14);
+      return;
+    }
+    const bounds = new google.maps.LatLngBounds();
+    bounds.extend({ lat: userLat, lng: userLng });
+    spots.slice(0, 40).forEach((s) => bounds.extend({ lat: s.lat, lng: s.lng }));
+    map.fitBounds(bounds, { top: 44, right: 40, bottom: 56, left: 40 });
+  }, [map, spots, userLat, userLng, selectedSpot]);
+
+  return null;
+};
 
 export const DiningMarketplaceView: React.FC = () => {
-  const { navigate, goBack } = useNav();
-  const { user } = useAuth();
+  const { navigate, goBack, navParams } = useNav();
+  const { firebaseUser } = useAuth();
   const { language } = useLanguage();
-  const { restaurants } = useApp();
+  const isBengali = language === 'bn';
+  const { restaurants: firestoreRestaurants } = useApp();
+  const { location, setIsLocationSelectorOpen } = useLocation();
+  const { isDarkMode } = useTheme();
+  const { apiKey: mapsApiKey, isLoading: isMapsKeyLoading } = useGoogleMapsApiKey();
+  const isSandbox = isDeveloperTestMode() || isActiveDeveloperTestSession();
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState(() => {
-    try {
-      return sessionStorage.getItem('jpg_marketplace_search_query') || '';
-    } catch {
-      return '';
-    }
-  });
+  // Separate real GPS from simulated location (handled via useLocation mode)
+  const userLat =
+    typeof location?.lat === 'number' && Number.isFinite(location.lat)
+      ? location.lat
+      : JALPAIGURI_CORE_CENTER.lat;
+  const userLng =
+    typeof location?.lng === 'number' && Number.isFinite(location.lng)
+      ? location.lng
+      : JALPAIGURI_CORE_CENTER.lng;
+  const localityLabel =
+    location?.locality || location?.addressDetails?.neighbourhood || location?.city || 'Jalpaiguri';
 
-  const handleSearchChange = (val: string) => {
-    setSearchQuery(val);
-    try {
-      sessionStorage.setItem('jpg_marketplace_search_query', val);
-    } catch {}
-  };
+  // Discovery state
+  const [discovered, setDiscovered] = useState<Restaurant[]>([]);
+  const [syncState, setSyncState] = useState<DiningSyncState | null>(null);
+  const [isLoadingDiscovery, setIsLoadingDiscovery] = useState(true);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+  const [sandboxItems, setSandboxItems] = useState<Restaurant[]>(() =>
+    isSandbox ? getSandboxRestaurants() : []
+  );
 
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  // Controls
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All Dining');
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Filters
+  useEffect(() => {
+    if (typeof navParams?.category === 'string' && navParams.category.trim()) {
+      setSelectedCategory(navParams.category.trim());
+    }
+    if (typeof navParams?.query === 'string' && navParams.query.trim()) {
+      setSearchInput(navParams.query.trim());
+      setSearchQuery(navParams.query.trim());
+    }
+  }, [navParams?.category, navParams?.query]);
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
+  const [showSavedDrawer, setShowSavedDrawer] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
+  const [selectedMapSpot, setSelectedMapSpot] = useState<Restaurant | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(18);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Filter values
+  const [radiusKm, setRadiusKm] = useState<number>(0); // 0 = Any inside Jalpaiguri
   const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [minRating, setMinRating] = useState<number>(0);
+  const [maxPriceLevel, setMaxPriceLevel] = useState<number>(0);
+  const [vegOnly, setVegOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [deliveryOnly, setDeliveryOnly] = useState(false);
-  const [minRating4, setMinRating4] = useState(false);
-  const [selectedLocality, setSelectedLocality] = useState<string>('All');
 
-  // Filter logic: match restaurant name, bengali name, category, menuItems, locality, address, landmark, pincode
-  const filteredRestaurants = (restaurants || []).filter((restaurant) => {
-    if (selectedCategory !== 'All' && restaurant.category !== selectedCategory) {
-      return false;
-    }
-    if (openNowOnly && !restaurant.isOpen) {
-      return false;
-    }
-    if (verifiedOnly && !restaurant.isVerified) {
-      return false;
-    }
-    if (deliveryOnly && !restaurant.deliveryAvailable) {
-      return false;
-    }
-    if (minRating4 && restaurant.rating < 4.5) {
-      return false;
-    }
-    if (selectedLocality !== 'All' && !restaurant.locality.toLowerCase().includes(selectedLocality.toLowerCase())) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchName = (restaurant.name || '').toLowerCase().includes(q);
-      const matchBn = (restaurant.nameBengali || '').toLowerCase().includes(q);
-      const matchLoc = (restaurant.locality || '').toLowerCase().includes(q);
-      const matchAddr = (restaurant.address || '').toLowerCase().includes(q);
-      const matchLandmark = ((restaurant as any).landmark || '').toLowerCase().includes(q);
-      const matchPin = ((restaurant as any).pincode || '').toString().includes(q);
-      const matchCat = (restaurant.category || '').toLowerCase().includes(q);
-      const matchSub = (restaurant.subcategories || []).some(s => s.toLowerCase().includes(q));
-      const matchDesc = (restaurant.description || '').toLowerCase().includes(q);
-      
-      // Match items if restaurant has menuItem list or specialties
-      const matchMenuItem = ((restaurant as any).menuItems || []).some((p: any) =>
-        (p.name || '').toLowerCase().includes(q) ||
-        (p.nameBengali || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q)
-      );
+  // Saved, recently viewed, compare
+  const [savedIds, setSavedIds] = useState<string[]>(() => getLocalSavedRestaurantIds());
+  const [recentIds, setRecentIds] = useState<string[]>(() => getRecentlyViewedRestaurantIds());
+  const [compareIds, setCompareIds] = useState<string[]>([]);
 
-      if (!matchName && !matchBn && !matchLoc && !matchAddr && !matchLandmark && !matchPin && !matchCat && !matchSub && !matchDesc && !matchMenuItem) {
-        return false;
-      }
-    }
-    return true;
+  // Missing place form
+  const [missingForm, setMissingForm] = useState({
+    name: '',
+    category: 'Restaurants',
+    locality: localityLabel,
+    address: '',
+    phone: '',
+    description: ''
   });
+  const [submittingMissing, setSubmittingMissing] = useState(false);
 
-  // Calculate restaurant count per category
-  const getCategoryCount = (categoryKey: string) => {
-    if (categoryKey === 'All') return (restaurants || []).length;
-    return (restaurants || []).filter(s => s.category === categoryKey).length;
-  };
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2600);
+  }, []);
 
-  const handleResetFilters = () => {
-    handleSearchChange('');
-    setSelectedCategory('All');
+  // Debounced search
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setVisibleLimit(18);
+    }, 220);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // Reset pagination on filter/category change
+  useEffect(() => {
+    setVisibleLimit(18);
+  }, [selectedCategory, radiusKm, openNowOnly, minRating, maxPriceLevel, vegOnly, verifiedOnly]);
+
+  // Load multi-source Jalpaiguri food discovery directory
+  const loadDiscovery = useCallback(
+    async (force = false, signal?: AbortSignal) => {
+      setIsLoadingDiscovery(true);
+      setDiscoveryError(null);
+      try {
+        const res = await fetchDiscoveredDining({ force, signal });
+        setDiscovered(res.businesses || []);
+        setSyncState(res.syncState);
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        setDiscoveryError(
+          isBengali
+            ? 'ডিসকভারি সার্ভার থেকে নতুন তথ্য লোড করা যায়নি; সংরক্ষিত তালিকা দেখানো হচ্ছে।'
+            : 'Unable to refresh online dining directory right now. Showing available verified listings.'
+        );
+      } finally {
+        setIsLoadingDiscovery(false);
+      }
+    },
+    [isBengali]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadDiscovery(false, controller.signal);
+    return () => controller.abort();
+  }, [loadDiscovery]);
+
+  // Sync saved restaurants with Firestore for authenticated residents (isolated from sandbox)
+  useEffect(() => {
+    if (!firebaseUser || isSandbox) return;
+    const q = query(collection(db, 'savedRestaurants'), where('userId', '==', firebaseUser.uid));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const ids = snap.docs.map((d) => String(d.data().restaurantId || d.id));
+        setSavedIds(ids);
+        setLocalSavedRestaurantIds(ids);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [firebaseUser, isSandbox]);
+
+  // Real-time admin editorial overrides (highest content priority; never overwritten by refreshes)
+  const [overridesMap, setOverridesMap] = useState<Record<string, DiningEditorialOverride>>({});
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'dining_overrides'),
+      (snap) => {
+        const next: Record<string, DiningEditorialOverride> = {};
+        snap.docs.forEach((d) => {
+          next[d.id] = { id: d.id, ...(d.data() as any) };
+        });
+        setOverridesMap(next);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, []);
+
+  // Combined, deduplicated directory with admin editorial overrides applied
+  const allBusinesses = useMemo(() => {
+    const localItems = isSandbox ? [...sandboxItems, ...(firestoreRestaurants || [])] : firestoreRestaurants || [];
+    return mergeAndDedupeRestaurants(localItems, discovered, userLat, userLng)
+      .map((item) => applyDiningOverride(item, overridesMap[item.id]))
+      .filter((item) => !item._isHidden && !item._isArchived);
+  }, [firestoreRestaurants, discovered, sandboxItems, isSandbox, userLat, userLng, overridesMap]);
+
+  // Category counts for chips
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { 'All Dining': allBusinesses.length };
+    for (const cat of DINING_CATEGORIES) {
+      if (cat.key === 'All Dining') continue;
+      counts[cat.key] = allBusinesses.filter((b) => matchesDiningCategory(b, cat.key)).length;
+    }
+    return counts;
+  }, [allBusinesses]);
+
+  // Filtered businesses driving list, search, counts & map pins immediately
+  const filteredBusinesses = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return allBusinesses
+      .filter((b) => {
+        if (!matchesDiningCategory(b, selectedCategory)) return false;
+        if (radiusKm > 0 && (b.distanceKm ?? 999) > radiusKm) return false;
+        if (openNowOnly && b.isOpen !== true) return false;
+        if (minRating > 0 && (b.rating || 0) < minRating) return false;
+        if (maxPriceLevel > 0 && (b.priceLevel || 99) > maxPriceLevel) return false;
+        if (vegOnly && !b.facilities?.vegOptions && !matchesDiningCategory(b, 'Sweets & Mishti Shops')) return false;
+        if (verifiedOnly && b.source !== 'myjpg' && !b.isVerified) return false;
+
+        if (q) {
+          const hay = [
+            b.name,
+            b.nameBengali,
+            b.locality,
+            b.address,
+            b.category,
+            ...(b.categories || []),
+            ...(b.cuisineTypes || []),
+            b.description,
+            ...(b.menuItems || []).map((m) => m.name)
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
+  }, [allBusinesses, selectedCategory, radiusKm, openNowOnly, minRating, maxPriceLevel, vegOnly, verifiedOnly, searchQuery]);
+
+  // Dynamic GPS-aware recommendation carousels
+  const recommendationSections = useMemo(
+    () => buildRecommendationSections(filteredBusinesses, selectedCategory),
+    [filteredBusinesses, selectedCategory]
+  );
+
+  // Saved & Recently Viewed lists
+  const savedBusinesses = useMemo(
+    () => allBusinesses.filter((b) => savedIds.includes(b.id) || (b.placeId && savedIds.includes(b.placeId))),
+    [allBusinesses, savedIds]
+  );
+  const recentBusinesses = useMemo(
+    () =>
+      recentIds
+        .map((id) => allBusinesses.find((b) => b.id === id))
+        .filter((x): x is Restaurant => Boolean(x))
+        .slice(0, 8),
+    [recentIds, allBusinesses]
+  );
+  const compareBusinesses = useMemo(
+    () => compareIds.map((id) => allBusinesses.find((b) => b.id === id)).filter((x): x is Restaurant => Boolean(x)),
+    [compareIds, allBusinesses]
+  );
+
+  const activeFilterCount =
+    (radiusKm > 0 ? 1 : 0) +
+    (openNowOnly ? 1 : 0) +
+    (minRating > 0 ? 1 : 0) +
+    (maxPriceLevel > 0 ? 1 : 0) +
+    (vegOnly ? 1 : 0) +
+    (verifiedOnly ? 1 : 0);
+
+  const handleResetAll = () => {
+    setSelectedCategory('All Dining');
+    setSearchInput('');
+    setSearchQuery('');
+    setRadiusKm(0);
     setOpenNowOnly(false);
+    setMinRating(0);
+    setMaxPriceLevel(0);
+    setVegOnly(false);
     setVerifiedOnly(false);
-    setDeliveryOnly(false);
-    setMinRating4(false);
-    setSelectedLocality('All');
   };
 
-  const handleShareRestaurant = (restaurant: Restaurant, e: React.MouseEvent) => {
+  const handleToggleSave = async (item: Restaurant, e: React.MouseEvent) => {
     e.stopPropagation();
-    const phone = restaurant.phone || (restaurant as any).ownerPhone || '';
-    if (navigator.share) {
-      navigator.share({
-        title: `${restaurant.name} - MYJPG`,
-        text: `Check out ${restaurant.name} in ${restaurant.locality}, Jalpaiguri on MYJPG! Contact: ${phone}`,
-        url: window.location.href
-      }).catch(() => {});
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${restaurant.name}, ${restaurant.locality}, Jalpaiguri. Contact: ${phone}`);
-      setToastMessage(language === 'bn' ? 'দোকানের বিবরণ কপি করা হয়েছে!' : 'Restaurant details copied to clipboard!');
-      setTimeout(() => setToastMessage(null), 3000);
+    const id = item.id;
+    const exists = savedIds.includes(id);
+    const next = exists ? savedIds.filter((x) => x !== id) : [id, ...savedIds];
+    setSavedIds(next);
+    setLocalSavedRestaurantIds(next);
+    showToast(
+      exists
+        ? isBengali
+          ? 'সংরক্ষিত তালিকা থেকে সরানো হয়েছে'
+          : 'Removed from saved'
+        : isBengali
+        ? 'সংরক্ষিত তালিকায় যুক্ত হয়েছে'
+        : 'Saved to your favourites'
+    );
+
+    if (firebaseUser && !isSandbox) {
+      const docId = `${firebaseUser.uid}_${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      try {
+        if (exists) {
+          await deleteDoc(doc(db, 'savedRestaurants', docId));
+        } else {
+          await setDoc(doc(db, 'savedRestaurants', docId), {
+            userId: firebaseUser.uid,
+            restaurantId: id,
+            name: item.name,
+            category: item.category,
+            locality: item.locality,
+            savedAt: new Date().toISOString()
+          });
+        }
+      } catch {}
     }
   };
+
+  const handleToggleCompare = (item: Restaurant, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCompareIds((prev) => {
+      if (prev.includes(item.id)) return prev.filter((x) => x !== item.id);
+      if (prev.length >= 3) {
+        showToast(isBengali ? 'সর্বাধিক ৩টি তুলনা করা যাবে' : 'Compare up to 3 places at a time');
+        return prev;
+      }
+      return [...prev, item.id];
+    });
+  };
+
+  const handleOpenDetails = (item: Restaurant) => {
+    pushRecentlyViewedRestaurantId(item.id);
+    setRecentIds(getRecentlyViewedRestaurantIds());
+    navigate('restaurant-detail', { restaurantId: item.id, restaurantData: item });
+  };
+
+  const handleDirections = (item: Restaurant, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    navigate('maps-explorer', {
+      viewMode: 'map',
+      autoRoute: true,
+      targetPlace: {
+        id: item.id,
+        placeId: item.placeId || item.id,
+        name: item.name,
+        category: 'Cafés & Dining',
+        subcategory: item.category,
+        formattedAddress: item.address || item.locality,
+        lat: item.lat,
+        lng: item.lng,
+        phone: item.phone,
+        distanceText: item.distanceText
+      }
+    });
+  };
+
+  const handleShare = (item: Restaurant, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const text = `${item.name} — ${item.locality}, Jalpaiguri${item.rating ? ` (${item.rating}★)` : ''}`;
+    if (navigator.share) {
+      navigator.share({ title: `${item.name} • MYJPG`, text, url: window.location.href }).catch(() => {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      showToast(isBengali ? 'বিবরণ কপি হয়েছে!' : 'Copied to clipboard!');
+    }
+  };
+
+  const handleSubmitMissing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!missingForm.name.trim() || !missingForm.locality.trim()) {
+      showToast(isBengali ? 'নাম ও এলাকা লিখুন' : 'Enter business name and locality.');
+      return;
+    }
+    setSubmittingMissing(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const newId = `user_food_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const record: Restaurant = {
+        id: newId,
+        ownerId: firebaseUser?.uid || 'community_submitter',
+        ownerName: firebaseUser?.displayName || 'Community Member',
+        ownerPhone: missingForm.phone.trim(),
+        phone: missingForm.phone.trim() || undefined,
+        name: missingForm.name.trim(),
+        category: missingForm.category,
+        categories: [missingForm.category],
+        cuisineTypes: [],
+        description: missingForm.description.trim() || `${missingForm.category} in ${missingForm.locality}, Jalpaiguri.`,
+        locality: missingForm.locality.trim(),
+        address: missingForm.address.trim() || `${missingForm.locality.trim()}, Jalpaiguri`,
+        pincode: '735101',
+        lat: userLat,
+        lng: userLng,
+        paymentMethods: [],
+        isVerified: false,
+        status: isSandbox ? 'verified' : 'pending',
+        verificationStatus: isSandbox ? 'verified' : 'pending',
+        source: 'user_submitted',
+        sourceAttribution: 'MYJPG Community Submission',
+        lastVerifiedAt: nowIso,
+        claimStatus: 'unclaimed',
+        isOpen: undefined,
+        rating: 0,
+        reviewCount: 0,
+        subscriptionPlan: 'free',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      if (isSandbox) {
+        saveSandboxRestaurant(record);
+        setSandboxItems(getSandboxRestaurants());
+        showToast('Added in Developer Test Sandbox (not saved to production).');
+      } else {
+        if (!firebaseUser) {
+          showToast(isBengali ? 'সাবমিট করতে সাইন ইন করুন' : 'Please sign in to submit a missing place.');
+          navigate('auth');
+          return;
+        }
+        await setDoc(doc(db, 'restaurants', newId), record);
+        showToast(
+          isBengali
+            ? 'সাবমিট হয়েছে! অ্যাডমিন অনুমোদনের পর দেখা যাবে।'
+            : 'Submitted for admin verification! Thank you.'
+        );
+      }
+
+      setMissingForm({ name: '', category: 'Restaurants', locality: localityLabel, address: '', phone: '', description: '' });
+      setShowAddModal(false);
+    } catch {
+      showToast(isBengali ? 'সাবমিট করা যায়নি' : 'Could not submit right now. Please try again.');
+    } finally {
+      setSubmittingMissing(false);
+    }
+  };
+
+  // Pick spotlight recommendation carousel vs full listing grid
+  const showCarousels = !searchQuery && activeFilterCount === 0 && viewMode === 'list';
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] pb-28 max-w-md mx-auto select-none transition-colors relative">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 dark:bg-[#0B132B]/95 backdrop-blur-md px-4 pt-3 pb-2.5 border-b border-[#E8E4DA]/60 dark:border-white/10 transition-colors">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+    <div className="min-h-full bg-gradient-to-b from-[#EFF6FF] via-[#F7FBFF] to-white dark:from-[#060E1F] dark:via-[#0B152B] dark:to-[#091224] pb-28 max-w-md mx-auto w-full select-none overflow-x-clip">
+      {/* Compact Two-Row Header — Full Untruncated "Cafés & Dining" Title, MYJPG Light Blue Gradient */}
+      <header className="sticky top-0 z-30 bg-gradient-to-br from-[#DBEAFE]/95 via-[#EFF6FF]/95 to-[#F8FCFF]/95 dark:from-[#0B1D3B]/95 dark:via-[#0D1A33]/95 dark:to-[#091224]/95 backdrop-blur-lg px-4 pt-4 pb-3 border-b border-sky-200/80 dark:border-sky-800/40 shadow-xs">
+        {/* Row 1: Back + Full Title & Locality + Saved / Map Toggle */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5 min-w-0">
             <button
+              type="button"
               onClick={goBack}
-              className="w-10 h-10 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
+              className="mt-0.5 w-9 h-9 shrink-0 rounded-full bg-white/95 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center text-slate-800 dark:text-sky-100 shadow-xs hover:bg-sky-50 active:scale-95 transition-all cursor-pointer"
               aria-label="Go Back"
             >
-              <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+              <ArrowLeft className="w-4 h-4 stroke-[2.4]" />
             </button>
-            <div>
-              <h1 className="text-lg font-black text-[#11241C] dark:text-white leading-tight flex items-center gap-1.5">
-                <span>{language === 'bn' ? 'জলপাইগুড়ি বাজার' : 'Jalpaiguri Restaurants'}</span>
-                <span className="text-[10px] font-bold bg-[#eff6ff] dark:bg-blue-950/80 text-[#007AFF] dark:text-blue-300 px-2 py-0.5 rounded-full border border-blue-200/50 dark:border-blue-800/40">
-                  {filteredRestaurants.length}
-                </span>
+
+            <div className="min-w-0">
+              <h1 className="text-[19px] font-black text-slate-900 dark:text-white leading-tight whitespace-nowrap">
+                {isBengali ? 'ক্যাফে ও রেস্তোরাঁ' : 'Cafés & Dining'}
               </h1>
-              <p className="text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA]">
-                {language === 'bn' ? 'স্থানীয় বিশ্বস্ত ব্যবসায়ী ও দোকান' : 'Local verified restaurantOwners & stores'}
-              </p>
+              <button
+                type="button"
+                onClick={() => setIsLocationSelectorOpen(true)}
+                className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] font-bold text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-sky-200 cursor-pointer"
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-sky-500" />
+                <span className="truncate max-w-[180px]">{localityLabel}, Jalpaiguri</span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-75" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* Upgrade Plan Button for restaurantOwners */}
+          <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
             <button
-              onClick={() => navigate('restaurantOwner-dashboard')}
-              className="p-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/50 text-amber-700 dark:text-amber-400 shadow-2xs hover:bg-amber-200 dark:hover:bg-amber-900 transition-all cursor-pointer"
-              title={language === 'bn' ? 'মার্চেন্ট প্ল্যান আপগ্রেড করুন' : 'Upgrade RestaurantOwner Plan'}
+              type="button"
+              onClick={() => setShowSavedDrawer(true)}
+              className="relative w-9 h-9 rounded-xl bg-white/95 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center text-slate-700 dark:text-sky-100 hover:border-sky-400 active:scale-95 transition-all cursor-pointer"
+              title={isBengali ? 'সংরক্ষিত' : 'Saved'}
+              aria-label="Saved restaurants"
             >
-              <Sparkles className="w-5 h-5" />
+              <Bookmark className={`w-4 h-4 ${savedIds.length > 0 ? 'fill-sky-500 text-sky-500' : ''}`} />
+              {savedIds.length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-sky-600 text-white text-[9px] font-black flex items-center justify-center">
+                  {savedIds.length}
+                </span>
+              )}
             </button>
-            
-            {/* View Mode Toggle: List / Map */}
-            <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 p-0.5 rounded-xl flex items-center shadow-2xs">
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-[#007AFF] text-white shadow-xs'
-                    : 'text-[#55685F] dark:text-[#A2B3AA] hover:text-[#11241C]'
-                }`}
-                title="List View"
-              >
-                <LayoutList className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('map')}
-                className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'map'
-                    ? 'bg-[#007AFF] text-white shadow-xs'
-                    : 'text-[#55685F] dark:text-[#A2B3AA] hover:text-[#11241C]'
-                }`}
-                title="Map View"
-              >
-                <MapIcon className="w-4 h-4" />
-              </button>
-            </div>
 
-            {/* Quick Add Restaurant button in header */}
             <button
-              id="btn-header-add-restaurant"
-              onClick={() => navigate('add-restaurant')}
-              className="px-3 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1 shadow-xs active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-              title="Register Your Restaurant"
+              type="button"
+              onClick={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
+              className={`h-9 px-2.5 rounded-xl border flex items-center gap-1 text-[11px] font-extrabold transition-all active:scale-95 cursor-pointer ${
+                viewMode === 'map'
+                  ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white border-transparent shadow-sm shadow-sky-500/25'
+                  : 'bg-white/95 dark:bg-[#132342] border-sky-200 dark:border-sky-700/50 text-slate-700 dark:text-sky-100'
+              }`}
+              title={viewMode === 'map' ? 'List View' : 'Map View'}
             >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">{language === 'bn' ? 'দোকান যোগ' : 'Add Restaurant'}</span>
+              {viewMode === 'map' ? <LayoutList className="w-4 h-4" /> : <MapIcon className="w-4 h-4" />}
+              <span className="hidden xs:inline">{viewMode === 'map' ? 'List' : 'Map'}</span>
             </button>
           </div>
         </div>
 
-        {/* Toast Alert */}
-        {toastMessage && (
-          <div className="mt-2 bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl shadow-md text-center animate-fade-in flex items-center justify-center gap-2">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
-        {/* Top-Level Search Bar for Restaurants, Categories & MenuItems */}
-        <div className="mt-3 relative">
-          <Search className="w-4 h-4 text-[#55685F] dark:text-[#A2B3AA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            id="restaurant-marketplace-search-input"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder={language === 'bn' ? 'দোকান, পণ্য (চাল, মিষ্টি, ওষুধ) বা এলাকা খুঁজুন...' : 'Search restaurants, menuItems (rice, sweets, medicine) or area...'}
-            className="w-full pl-9.5 pr-8 py-2.5 bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-2xl text-xs font-semibold text-[#11241C] dark:text-white placeholder:text-[#8A9A92] dark:placeholder:text-[#657970] focus:outline-none focus:border-[#007AFF] dark:focus:border-blue-500 shadow-2xs transition-colors"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => handleSearchChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-300 flex items-center justify-center text-[10px] font-black cursor-pointer"
-              title="Clear search"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        {/* Category Filter Cards */}
-        <div className="mt-3">
-          <div className="flex items-center justify-between mb-1.5 px-0.5">
-            <span className="text-[11px] font-bold text-[#55685F] dark:text-[#A2B3AA] flex items-center gap-1">
-              <SlidersHorizontal className="w-3 h-3" />
-              <span>{language === 'bn' ? 'দোকানের ক্যাটাগরি' : 'Restaurant Categories'}</span>
-            </span>
-            {selectedCategory !== 'All' && (
+        {/* Row 2: Full-Width Search Bar + Filter Button */}
+        <div className="mt-3 flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-sky-600 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="dining-search-input"
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={
+                isBengali
+                  ? 'রেস্তোরাঁ, ক্যাফে, এলাকা বা খাবার খুঁজুন...'
+                  : 'Search restaurants, cafés or food...'
+              }
+              className="w-full pl-10 pr-8 py-2.5 bg-white dark:bg-[#132342] border border-sky-200/90 dark:border-sky-700/50 rounded-2xl text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-sky-300/50 focus:outline-none focus:ring-2 focus:ring-sky-400/40 focus:border-sky-500 shadow-xs"
+            />
+            {searchInput && (
               <button
-                onClick={() => setSelectedCategory('All')}
-                className="text-[10px] font-extrabold text-[#007AFF] dark:text-blue-400 hover:underline cursor-pointer"
+                type="button"
+                onClick={() => setSearchInput('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-200 flex items-center justify-center cursor-pointer"
+                aria-label="Clear search"
               >
-                {language === 'bn' ? 'সব দেখুন' : 'Show All'}
+                <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
-          <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pt-0.5 no-scrollbar">
-            {CATEGORIES.map((cat) => {
-              const isSelected = selectedCategory === cat.key;
-              const count = getCategoryCount(cat.key);
-              return (
-                <button
-                  key={cat.key}
-                  id={`cat-card-${cat.key.replace(/\s+/g, '-').toLowerCase()}`}
-                  onClick={() => setSelectedCategory(cat.key)}
-                  className={`px-3 py-2 rounded-2xl shrink-0 transition-all cursor-pointer flex flex-col justify-between text-left min-w-[112px] border ${
-                    isSelected
-                      ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-sm ring-2 ring-[#007AFF]/20'
-                      : 'bg-white dark:bg-[#0F172A] border-[#E8E4DA] dark:border-white/10 text-[#44554E] dark:text-[#C5D5CC] hover:border-[#007AFF]/40 shadow-2xs'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 w-full">
-                    <span className="text-base">{cat.icon}</span>
-                    <span
-                      className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${
-                        isSelected
-                          ? 'bg-white/20 text-white'
-                          : 'bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </div>
-                  <div className="mt-1.5">
-                    <p className="text-[11px] font-black leading-tight line-clamp-1">
-                      {language === 'bn' ? cat.labelBn : cat.labelEn}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowFiltersModal(true)}
+            className={`relative w-10 h-10 shrink-0 rounded-2xl border flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              activeFilterCount > 0
+                ? 'bg-gradient-to-br from-sky-500 to-blue-600 text-white border-transparent shadow-sm'
+                : 'bg-white dark:bg-[#132342] border-sky-200/90 dark:border-sky-700/50 text-sky-700 dark:text-sky-200'
+            }`}
+            aria-label="Filters"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-slate-900 text-white text-[9px] font-black flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
+
+        {/* Toast */}
+        {toastMsg && (
+          <div className="mt-2 bg-gradient-to-r from-sky-600 to-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl shadow-md text-center animate-fade-up flex items-center justify-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+        )}
       </header>
 
-      <div className="p-4 space-y-4">
-        {/* Quick Action Portals Banner Strip */}
-        <div className="grid grid-cols-2 gap-2.5">
-          {/* Smart Item Finder Banner */}
-          <div
-            id="banner-smart-menuItem-search"
-            onClick={() => navigate('smart-dining-search')}
-            className="bg-gradient-to-br from-[#eff6ff] to-[#dbeafe] dark:from-[#132B22] dark:to-[#0C1E18] p-3 rounded-2xl border border-blue-200/60 dark:border-blue-800/40 cursor-pointer shadow-2xs hover:border-blue-400 transition-all active:scale-98"
-          >
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-white dark:bg-blue-900/60 flex items-center justify-center text-blue-800 dark:text-blue-300 shadow-2xs">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wide text-blue-800 dark:text-blue-300">
-                {language === 'bn' ? 'স্মার্ট খোঁজ' : 'Smart Search'}
-              </span>
-            </div>
-            <h4 className="mt-2 text-xs font-black text-[#11241C] dark:text-white leading-tight">
-              {language === 'bn' ? 'পণ্যটি কোথায় পাবেন?' : 'Find Item in Stock'}
-            </h4>
-            <p className="text-[10px] font-semibold text-[#44554E] dark:text-[#A2B3AA] mt-0.5">
-              {language === 'bn' ? 'ওষুধ, চাল বা সামগ্রীর দাম ও দোকান' : 'Search specific items across Jalpaiguri'}
-            </p>
-          </div>
-
-          {/* RestaurantOwner Portal Banner */}
-          <div
-            id="banner-restaurantOwner-dashboard"
-            onClick={() => navigate('restaurantOwner-dashboard')}
-            className="bg-gradient-to-br from-[#F5EBE1] to-[#EBDCCE] dark:from-[#251E18] dark:to-[#1C1612] p-3 rounded-2xl border border-amber-200/60 dark:border-amber-800/40 cursor-pointer shadow-2xs hover:border-amber-400 transition-all active:scale-98"
-          >
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-white dark:bg-amber-900/60 flex items-center justify-center text-amber-800 dark:text-amber-300 shadow-2xs">
-                <Coffee className="w-4 h-4" />
-              </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-                {language === 'bn' ? 'দোকানদার ড্যাশবোর্ড' : 'RestaurantOwner Hub'}
-              </span>
-            </div>
-            <h4 className="mt-2 text-xs font-black text-[#11241C] dark:text-white leading-tight">
-              {language === 'bn' ? 'নিজের দোকান পরিচালনা' : 'Manage Your Restaurant'}
-            </h4>
-            <p className="text-[10px] font-semibold text-[#44554E] dark:text-[#A2B3AA] mt-0.5">
-              {language === 'bn' ? 'স্টক, দাম আপডেট ও অফার' : 'MenuItems, quick price edit & orders'}
-            </p>
-          </div>
-        </div>
-
-        {/* Filter Chips Bar (Open Now, Verified, Delivery, 4.5+ Rating) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px] font-bold">
-          <button
-            onClick={() => setOpenNowOnly(!openNowOnly)}
-            className={`px-3 py-1.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-              openNowOnly
-                ? 'bg-[#007AFF] text-white border-[#007AFF]'
-                : 'bg-white dark:bg-[#0F172A] border-[#E8E4DA] dark:border-white/10 text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <Clock className="w-3 h-3" />
-            <span>{language === 'bn' ? 'এখন খোলা' : 'Open Now'}</span>
-          </button>
-
-          <button
-            onClick={() => setVerifiedOnly(!verifiedOnly)}
-            className={`px-3 py-1.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-              verifiedOnly
-                ? 'bg-[#007AFF] text-white border-[#007AFF]'
-                : 'bg-white dark:bg-[#0F172A] border-[#E8E4DA] dark:border-white/10 text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <ShieldCheck className="w-3 h-3" />
-            <span>{language === 'bn' ? 'যাচাইকৃত দোকান' : 'Verified'}</span>
-          </button>
-
-          <button
-            onClick={() => setDeliveryOnly(!deliveryOnly)}
-            className={`px-3 py-1.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-              deliveryOnly
-                ? 'bg-[#007AFF] text-white border-[#007AFF]'
-                : 'bg-white dark:bg-[#0F172A] border-[#E8E4DA] dark:border-white/10 text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <Truck className="w-3 h-3" />
-            <span>{language === 'bn' ? 'হোম ডেলিভারি' : 'Home Delivery'}</span>
-          </button>
-
-          <button
-            onClick={() => setMinRating4(!minRating4)}
-            className={`px-3 py-1.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
-              minRating4
-                ? 'bg-[#007AFF] text-white border-[#007AFF]'
-                : 'bg-white dark:bg-[#0F172A] border-[#E8E4DA] dark:border-white/10 text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-            <span>★ 4.5+</span>
-          </button>
-        </div>
-
-        {/* MAP VIEW */}
-        {viewMode === 'map' && (
-          <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#11241C] dark:text-white flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#007AFF] dark:text-blue-400" />
-                <span>{language === 'bn' ? 'জলপাইগুড়ির মানচিত্রে দোকান' : 'Jalpaiguri Local Restaurant Map'}</span>
-              </span>
-              <span className="text-[10px] font-semibold text-[#55685F] dark:text-[#A2B3AA]">
-                Interactive Map
-              </span>
-            </div>
-
-            {/* Custom Interactive SVG Jalpaiguri Map with Pins */}
-            <div className="relative w-full h-56 bg-[#f1f5f9] dark:bg-[#0B1713] rounded-2xl overflow-hidden border border-blue-900/10 dark:border-white/10 p-3 flex flex-col justify-between">
-              {/* Map background illustration of Teesta River & Jalpaiguri Grid */}
-              <svg className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M 10 180 Q 80 120 140 140 T 260 90 T 360 40" fill="none" stroke="#2B7A68" strokeWidth="12" />
-                <path d="M 0 50 L 380 50 M 0 110 L 380 110 M 0 170 L 380 170" stroke="#7CB3A1" strokeWidth="1" strokeDasharray="4 4" />
-                <path d="M 80 0 L 80 240 M 180 0 L 180 240 M 280 0 L 280 240" stroke="#7CB3A1" strokeWidth="1" strokeDasharray="4 4" />
-              </svg>
-
-              {/* River label */}
-              <span className="relative z-10 text-[9px] font-bold text-teal-800 dark:text-teal-400 tracking-wider">
-                Teesta River Basin (তিস্তা নদী)
-              </span>
-
-              {/* Plot Pins for restaurants */}
-              <div className="relative z-10 grid grid-cols-3 gap-2 my-auto">
-                {filteredRestaurants.slice(0, 6).map((restaurant) => (
-                  <button
-                    key={restaurant.id}
-                    onClick={() => navigate('restaurant-detail', { restaurantId: restaurant.id })}
-                    className="bg-white/95 dark:bg-[#0F172A]/95 border border-[#007AFF]/30 dark:border-blue-500/40 rounded-xl p-2 text-left shadow-md hover:scale-105 transition-all cursor-pointer backdrop-blur-xs"
-                  >
-                    <div className="flex items-center gap-1 text-[10px] font-extrabold text-[#007AFF] dark:text-blue-300 truncate">
-                      <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
-                      <span className="truncate">{restaurant.name}</span>
-                    </div>
-                    <div className="text-[9px] font-semibold text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                      {restaurant.locality}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="relative z-10 flex items-center justify-between text-[10px] font-bold text-[#55685F] dark:text-[#A2B3AA] bg-white/80 dark:bg-black/40 px-2 py-1 rounded-lg backdrop-blur-xs">
-                <span>📍 Kadamtala • Dinbazar • DBC Road</span>
-                <span>{filteredRestaurants.length} restaurants pinned</span>
-              </div>
-            </div>
+      <div className="px-4 pt-3.5 space-y-5">
+        {isSandbox && (
+          <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 dark:border-amber-700/50 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+            <span>Developer Test Mode — simulated location active; new submissions stay local.</span>
           </div>
         )}
 
-        {/* SHOP LIST VIEW */}
-        {filteredRestaurants.length === 0 ? (
-          /* Smart Empty State conforming strictly to Rule 34 */
-          <div className="py-10 text-center bg-white dark:bg-[#0F172A] rounded-3xl border border-[#E8E4DA] dark:border-white/10 p-6 space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-[#eff6ff] dark:bg-blue-950/50 flex items-center justify-center mx-auto text-[#007AFF] dark:text-blue-300 shadow-2xs">
-              <Coffee className="w-7 h-7" />
+        {/* Horizontally Scrollable 13 Food Category Cards */}
+        <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 no-scrollbar snap-x snap-mandatory scroll-smooth touch-pan-x -mx-4 px-4">
+          {DINING_CATEGORIES.map((cat) => {
+            const Icon = getCategoryIcon(cat.key);
+            const isSelected = selectedCategory === cat.key;
+            const count = categoryCounts[cat.key] ?? 0;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                id={`dining-cat-${cat.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                onClick={() => setSelectedCategory(cat.key)}
+                className={`snap-start shrink-0 min-w-[78px] px-2.5 py-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all duration-200 active:scale-95 cursor-pointer ${
+                  isSelected
+                    ? 'bg-gradient-to-br from-[#38BDF8] via-[#0EA5E9] to-[#0284C7] text-white border-sky-400 shadow-md shadow-sky-500/25'
+                    : 'bg-white dark:bg-[#11203B] border-sky-200/80 dark:border-sky-800/50 text-slate-700 dark:text-sky-100 hover:border-sky-400 shadow-xs'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${isSelected ? 'text-white' : 'text-sky-600 dark:text-sky-300'}`} />
+                <span className="text-[11px] font-extrabold leading-tight whitespace-nowrap">
+                  {isBengali ? cat.labelBn.split(' ')[0] : cat.shortEn}
+                </span>
+                <span
+                  className={`text-[9px] font-black px-1.5 py-0.2 rounded-full leading-tight ${
+                    isSelected
+                      ? 'bg-white/25 text-white'
+                      : 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Two-Column Hero Cards: Explore Nearby & Owner Hub */}
+        <div className="grid grid-cols-2 gap-3 animate-fade-up">
+          <button
+            type="button"
+            onClick={() => setViewMode(viewMode === 'map' ? 'list' : 'map')}
+            className="text-left rounded-3xl p-4 bg-gradient-to-br from-[#38BDF8] via-[#0EA5E9] to-[#0284C7] border border-sky-300/60 shadow-md shadow-sky-500/20 hover:shadow-lg active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-white/25 flex items-center justify-center text-white">
+              <MapPin className="w-4 h-4" />
             </div>
-            <h3 className="font-extrabold text-sm text-[#11241C] dark:text-white">
-              {language === 'bn' ? 'জলপাইগুড়ি কানেক্টে নতুন দোকান যুক্ত হচ্ছে।' : 'New restaurants are joining MYJPG.'}
-            </h3>
-            <p className="text-xs font-semibold text-[#55685F] dark:text-[#A2B3AA] max-w-xs mx-auto">
-              {language === 'bn'
-                ? 'এই ক্যাটাগরিতে এখনও কোনো দোকান যুক্ত হয়নি বা সার্চের সাথে মেলেনি। আপনি কি এই এলাকার দোকানদার? আজই যুক্ত করুন!'
-                : 'No stores currently match this query. Are you a local restaurantOwner in Jalpaiguri? Register your restaurant now.'}
+            <h2 className="mt-2.5 text-[14px] font-black text-white leading-tight">
+              {viewMode === 'map'
+                ? isBengali
+                  ? 'লিস্টে ফিরুন'
+                  : 'View All List'
+                : isBengali
+                ? 'আশেপাশে দেখুন'
+                : 'Explore Nearby'}
+            </h2>
+            <p className="mt-0.5 text-[11px] font-semibold text-sky-50/90">
+              {isBengali ? 'আপনার আশেপাশের খাবার' : 'Discover food around you'}
             </p>
-            <div className="pt-2 flex items-center justify-center gap-2">
-              <button
-                onClick={handleResetFilters}
-                className="px-4 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-[#11241C] dark:text-white hover:bg-gray-100 flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{language === 'bn' ? 'ফিল্টার মুছুন' : 'Reset Filters'}</span>
-              </button>
-              <button
-                onClick={() => navigate('add-restaurant')}
-                className="px-4 py-2.5 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all shadow-xs"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{language === 'bn' ? '+ আপনার দোকান যোগ করুন' : '+ I Own a Café/Restaurant'}</span>
-              </button>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('restaurant-dashboard')}
+            className="text-left rounded-3xl p-4 bg-gradient-to-br from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#122645] dark:via-[#10203B] dark:to-[#0C182D] border border-sky-200/90 dark:border-sky-700/50 shadow-xs hover:border-sky-400 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-900/70 flex items-center justify-center text-sky-700 dark:text-sky-300">
+              <Store className="w-4 h-4" />
             </div>
+            <h2 className="mt-2.5 text-[14px] font-black text-slate-900 dark:text-white leading-tight">
+              {isBengali ? 'ওনার হাব' : 'Owner Hub'}
+            </h2>
+            <p className="mt-0.5 text-[11px] font-semibold text-slate-600 dark:text-sky-200/75">
+              {isBengali ? 'দোকান ও মেনু পরিচালনা' : 'Manage your restaurant'}
+            </p>
+          </button>
+        </div>
+
+        {/* Refresh / Coverage Meta Strip */}
+        <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-slate-500 dark:text-sky-300/75 px-0.5">
+          <div className="min-w-0 truncate">
+            {isLoadingDiscovery ? (
+              <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                {isBengali ? 'জলপাইগুড়ির খাবার খোঁজা হচ্ছে...' : 'Discovering Jalpaiguri food spots...'}
+              </span>
+            ) : syncState?.lastRefreshedAt ? (
+              <span>
+                {filteredBusinesses.length} {isBengali ? 'টি স্থান' : 'places'} • Updated{' '}
+                {new Date(syncState.lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            ) : (
+              <span>{filteredBusinesses.length} {isBengali ? 'টি স্থান' : 'places listed'}</span>
+            )}
           </div>
-        ) : (
-          <div className="space-y-3.5">
-            {filteredRestaurants.map((restaurant) => (
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="text-sky-700 dark:text-sky-300 font-extrabold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{isBengali ? 'যোগ করুন' : 'Add Missing'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadDiscovery(true)}
+              disabled={isLoadingDiscovery}
+              className="p-1 rounded-lg bg-sky-50 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 disabled:opacity-50 cursor-pointer"
+              title="Refresh directory"
+              aria-label="Refresh directory"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDiscovery ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {discoveryError && (
+          <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/50 rounded-2xl px-3.5 py-2.5">
+            {discoveryError}
+          </div>
+        )}
+
+        {/* LIVE FOOD DISCOVERY MAP */}
+        {viewMode === 'map' && (
+          <section className="animate-fade-up bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 rounded-3xl p-3 shadow-sm space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <div className="min-w-0">
+                <h2 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-sky-600" />
+                  <span className="truncate">
+                    {selectedCategory === 'All Dining' ? 'All Food Spots' : selectedCategory} • {filteredBusinesses.length}
+                  </span>
+                </h2>
+                <p className="text-[10px] font-semibold text-slate-500 dark:text-sky-300/70">
+                  {isBengali ? 'পিন ট্যাপ করুন বিস্তারিত দেখতে' : 'Tap any marker for details & directions'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {[0, 1, 3, 5].map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    onClick={() => setRadiusKm(km)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                      radiusKm === km
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-sky-50 dark:bg-sky-900/40 text-sky-700 dark:text-sky-200'
+                    }`}
+                  >
+                    {km === 0 ? 'All' : `${km}km`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative w-full h-96 rounded-2xl overflow-hidden border border-sky-200/80 dark:border-sky-800/50 bg-sky-50 dark:bg-[#0B162C]">
+              {isMapsKeyLoading ? (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-300">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Loading Google Maps...</span>
+                </div>
+              ) : !mapsApiKey ? (
+                <div className="w-full h-full flex items-center justify-center p-4 text-center text-xs font-bold text-slate-600 dark:text-sky-200">
+                  Google Maps API key is required for the live food map.
+                </div>
+              ) : (
+                <MyJpgMapsProvider apiKey={mapsApiKey}>
+                  <GoogleMapCanvas
+                    mapId={DEFAULT_GOOGLE_MAP_ID}
+                    defaultCenter={{ lat: userLat, lng: userLng }}
+                    defaultZoom={14}
+                    colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
+                    gestureHandling="greedy"
+                    streetViewControl={false}
+                    mapTypeControl={false}
+                    internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
+                    className="w-full h-full"
+                  >
+                    <DiningMapBoundsFitter
+                      spots={filteredBusinesses}
+                      userLat={userLat}
+                      userLng={userLng}
+                      selectedSpot={selectedMapSpot}
+                    />
+                    <AdvancedMarker position={{ lat: userLat, lng: userLng }} title="Your Location">
+                      <div className="relative flex items-center justify-center">
+                        <span className="absolute w-7 h-7 rounded-full bg-sky-500/35 animate-ping-slow" />
+                        <span className="w-4 h-4 rounded-full bg-[#0284C7] border-[2.5px] border-white shadow-md" />
+                      </div>
+                    </AdvancedMarker>
+                    {filteredBusinesses.map((item) => {
+                      const meta = getPrimaryCategoryMeta(item.category);
+                      const isSel = selectedMapSpot?.id === item.id;
+                      return (
+                        <AdvancedMarker
+                          key={item.id}
+                          position={{ lat: item.lat, lng: item.lng }}
+                          title={`${item.name} (${item.distanceText})`}
+                          onClick={() => setSelectedMapSpot(item)}
+                        >
+                          <Pin
+                            background={isSel ? '#0F172A' : meta.markerColor}
+                            borderColor="#FFFFFF"
+                            glyphColor="#FFFFFF"
+                            scale={isSel ? 1.25 : 0.92}
+                          />
+                        </AdvancedMarker>
+                      );
+                    })}
+                  </GoogleMapCanvas>
+                </MyJpgMapsProvider>
+              )}
+            </div>
+
+            {selectedMapSpot && (
               <div
-                key={restaurant.id}
-                onClick={() => navigate('restaurant-detail', { restaurantId: restaurant.id })}
-                className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl overflow-hidden shadow-xs hover:border-[#007AFF] dark:hover:border-blue-500 transition-all cursor-pointer group"
+                onClick={() => handleOpenDetails(selectedMapSpot)}
+                className="animate-fade-up bg-gradient-to-br from-[#EFF6FF] to-white dark:from-[#132544] dark:to-[#0E1C36] border border-sky-300/80 dark:border-sky-700/60 rounded-2xl overflow-hidden shadow-md cursor-pointer"
               >
-                {/* Restaurant Cover & Status Badges */}
-                <div className="relative h-36 w-full overflow-hidden bg-gray-100 dark:bg-gray-800">
-                  <img
-                    src={restaurant.photoUrl || 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=600&auto=format&fit=crop&q=80'}
-                    alt={restaurant.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-
-                  {/* Gradient Overlay for contrast */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30 pointer-events-none" />
-
-                  {/* Top Bar Badges */}
-                  <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
-                    <span className="bg-black/60 backdrop-blur-md text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full border border-white/20 flex items-center gap-1">
-                      <span>{restaurant.category}</span>
-                    </span>
-
-                    <div className="flex items-center gap-1.5 pointer-events-auto">
-                      <button
-                        onClick={(e) => handleShareRestaurant(restaurant, e)}
-                        className="w-7 h-7 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/80 transition-colors cursor-pointer"
-                        title="Share Restaurant"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
+                <div className="flex gap-3 p-3">
+                  <div className="w-24 h-20 rounded-xl overflow-hidden shrink-0 bg-sky-100">
+                    <DiningPhoto
+                      src={selectedMapSpot.photoUrl}
+                      placeId={selectedMapSpot.placeId}
+                      photoRef={selectedMapSpot.photoRef}
+                      category={selectedMapSpot.category}
+                      alt={selectedMapSpot.name}
+                      width={320}
+                      height={240}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-black text-slate-900 dark:text-white leading-snug">
+                      {selectedMapSpot.name}
+                    </h3>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-300/75 truncate">
+                      {selectedMapSpot.category} • {selectedMapSpot.locality}
+                    </p>
+                    <div className="mt-1 flex items-center gap-2.5 text-[11px] font-bold">
+                      {selectedMapSpot.rating > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-slate-800 dark:text-white">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                          {selectedMapSpot.rating.toFixed(1)}
+                        </span>
+                      )}
+                      <span className="text-sky-700 dark:text-sky-300">{selectedMapSpot.distanceText}</span>
                     </div>
                   </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 pb-3">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenDetails(selectedMapSpot);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>View Menu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDirections(selectedMapSpot, e)}
+                    className="flex-1 py-2 rounded-xl bg-white dark:bg-[#132342] border border-sky-300/70 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>Directions</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
-                  {/* Bottom Bar on Photo: Open/Closed & Verified Badge */}
-                  <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-white text-xs font-bold">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1 ${
-                          restaurant.isOpen
-                            ? 'bg-blue-500/90 text-white'
-                            : 'bg-rose-500/90 text-white'
-                        }`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                        <span>{restaurant.isOpen ? (language === 'bn' ? 'এখন খোলা' : 'Open') : (language === 'bn' ? 'এখন বন্ধ' : 'Closed')}</span>
-                      </span>
+        {/* DYNAMIC LOCATION-AWARE RECOMMENDATION CAROUSELS (matches user's attached screenshots!) */}
+        {showCarousels && recommendationSections.slice(0, 6).map((section) => (
+          <section key={section.id} className="space-y-2.5 animate-fade-up">
+            <div className="flex items-center justify-between px-0.5">
+              <div>
+                <h2 className="text-[15.5px] font-black text-slate-900 dark:text-white leading-tight">
+                  {isBengali ? section.titleBn : section.titleEn}
+                </h2>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-300/70">
+                  {isBengali ? section.subtitleBn : section.subtitleEn}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('dining-all-results');
+                  el?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="text-xs font-extrabold text-sky-700 dark:text-sky-300 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+              >
+                <span>{isBengali ? 'সব দেখুন' : 'See all'}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-                      {restaurant.isVerified && (
-                        <span className="bg-[#007AFF]/90 text-blue-300 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 border border-blue-400/40">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Verified on MYJPG</span>
+            <div className="flex items-stretch gap-3 overflow-x-auto pb-1.5 no-scrollbar snap-x snap-mandatory scroll-smooth touch-pan-x -mx-4 px-4">
+              {section.items.map((item) => {
+                const isSaved = savedIds.includes(item.id);
+                return (
+                  <article
+                    key={`${section.id}-${item.id}`}
+                    onClick={() => handleOpenDetails(item)}
+                    className="snap-start shrink-0 w-[290px] bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 rounded-3xl overflow-hidden shadow-xs hover:shadow-md hover:border-sky-400 transition-all duration-200 cursor-pointer flex flex-col"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-sky-50 dark:bg-slate-800">
+                      <DiningPhoto
+                        src={item.photoUrl}
+                        placeId={item.placeId}
+                        photoRef={item.photoRef}
+                        category={item.category}
+                        alt={item.name}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20 pointer-events-none" />
+                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => handleShare(item, e)}
+                          className="w-7 h-7 rounded-full bg-slate-950/50 backdrop-blur-md text-white flex items-center justify-center cursor-pointer"
+                          aria-label="Share"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleSave(item, e)}
+                          className="w-7 h-7 rounded-full bg-slate-950/50 backdrop-blur-md text-white flex items-center justify-center cursor-pointer"
+                          aria-label="Save"
+                        >
+                          <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-sky-400 text-sky-400' : ''}`} />
+                        </button>
+                      </div>
+                      {typeof item.isOpen === 'boolean' && (
+                        <span
+                          className={`absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-black text-white ${
+                            item.isOpen ? 'bg-sky-500/95' : 'bg-rose-500/95'
+                          }`}
+                        >
+                          {item.isOpen ? (isBengali ? 'খোলা' : 'Open Now') : isBengali ? 'বন্ধ' : 'Closed'}
                         </span>
                       )}
                     </div>
 
-                    {restaurant.isFeatured && (
-                      <span className="bg-amber-400 text-amber-950 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
-                        <Sparkles className="w-3 h-3 fill-amber-950" />
-                        <span>Featured</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Restaurant Details */}
-                <div className="p-3.5 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-black text-[#11241C] dark:text-white leading-snug group-hover:text-[#007AFF] dark:group-hover:text-blue-400 transition-colors">
-                        {restaurant.name}
-                      </h3>
-                      {restaurant.nameBengali && (
-                        <p className="text-[11px] font-bold text-[#55685F] dark:text-[#A2B3AA]">
-                          {restaurant.nameBengali}
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <h3 className="text-[14px] font-black text-slate-900 dark:text-white leading-snug">
+                          {item.name}
+                        </h3>
+                        <p className="mt-0.5 text-[11px] font-semibold text-slate-600 dark:text-sky-200/75 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-sky-500 shrink-0" />
+                          <span>{item.locality}, Jalpaiguri</span>
                         </p>
-                      )}
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span className="text-[10px] font-bold text-[#55685F] dark:text-[#A2B3AA] block">
-                        📍 {restaurant.locality}
-                      </span>
-                      <span className="text-[10px] text-gray-400 dark:text-gray-500">
-                        {restaurant.address.slice(0, 26)}...
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Highlights row: Delivery & Opening Hours */}
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA] pt-0.5">
-                    <div className="flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-gray-400" />
-                      <span>
-                        {restaurant.openingHours?.open || (restaurant as any).openingTime || '08:00 AM'} - {restaurant.openingHours?.close || (restaurant as any).closingTime || '09:00 PM'}
-                      </span>
-                    </div>
-
-                    {(restaurant.deliveryAvailable ?? (restaurant as any).homeDelivery ?? true) ? (
-                      <div className="flex items-center gap-1 text-blue-800 dark:text-blue-300 font-bold">
-                        <Truck className="w-3 h-3 text-blue-600" />
-                        <span>{language === 'bn' ? 'হোম ডেলিভারি আছে' : 'Home Delivery'}</span>
+                        <div className="mt-1.5 flex items-center justify-between text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1 text-slate-800 dark:text-white">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            <span>
+                              {item.rating > 0 ? item.rating.toFixed(1) : 'New'}
+                              {item.reviewCount > 0 ? ` (${item.reviewCount})` : ''}
+                            </span>
+                          </span>
+                          <span className="text-sky-700 dark:text-sky-300">{item.distanceText}</span>
+                        </div>
                       </div>
-                    ) : (
-                      <span className="text-gray-400">{language === 'bn' ? 'দোকানে এসে সংগ্রহ' : 'In-Store Pickup'}</span>
-                    )}
-                  </div>
 
-                  {/* Rating and Actions Row */}
-                  <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/10 flex items-center justify-between gap-2">
-                    {/* Rating */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <div className="flex items-center gap-0.5 bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 px-2 py-0.5 rounded-lg">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                        <span className="text-xs font-black text-[#11241C] dark:text-white">{restaurant.rating || 4.8}</span>
-                        <span className="text-[10px] text-[#73827B] dark:text-[#A2B3AA]">({restaurant.reviewCount || 20})</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenDetails(item);
+                          }}
+                          className="py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>View Menu</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDirections(item, e)}
+                          className="py-2 rounded-xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-extrabold flex items-center justify-center gap-1 hover:bg-sky-50 cursor-pointer active:scale-95 transition-all"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          <span>Directions</span>
+                        </button>
                       </div>
                     </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ))}
 
-                    {/* Action Buttons: Call & WhatsApp & View Restaurant */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const ph = restaurant.phone || (restaurant as any).ownerPhone || '+919832011094';
-                          openResidentContact(`tel:${ph.replace(/\s+/g, '')}`);
-                        }}
-                        className="p-2 rounded-xl bg-[#dbeafe] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 hover:bg-[#C2E4D5] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer border border-blue-200/50 dark:border-blue-800/40"
-                        title="Call Restaurant"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </button>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const msg = encodeURIComponent(`Nomoshkar! I found your restaurant ${restaurant.name} on MYJPG. Are you open right now?`);
-                          const waPhone = (restaurant.whatsappNumber || restaurant.phone || (restaurant as any).ownerPhone || '9832011094').replace(/\D/g, '');
-                          openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${msg}`, '_blank');
-                        }}
-                        className="p-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-2xs"
-                        title="Chat on WhatsApp"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                      </button>
-
-                      <button
-                        onClick={() => navigate('restaurant-detail', { restaurantId: restaurant.id })}
-                        className="px-3 py-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all"
-                      >
-                        <span>{language === 'bn' ? 'পণ্য দেখুন' : 'View Restaurant'}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+        {/* Recently Viewed Horizontal Strip */}
+        {recentBusinesses.length > 0 && showCarousels && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-black text-slate-900 dark:text-white px-0.5">
+              {isBengali ? 'সম্প্রতি দেখা হয়েছে' : 'Recently Viewed'}
+            </h2>
+            <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 no-scrollbar snap-x -mx-4 px-4">
+              {recentBusinesses.map((item) => (
+                <button
+                  key={`recent-${item.id}`}
+                  type="button"
+                  onClick={() => handleOpenDetails(item)}
+                  className="snap-start shrink-0 w-44 text-left bg-white dark:bg-[#0F1C36] border border-sky-200/70 dark:border-sky-800/40 rounded-2xl p-2 shadow-xs cursor-pointer"
+                >
+                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-sky-50 mb-1.5">
+                    <DiningPhoto
+                      src={item.photoUrl}
+                      placeId={item.placeId}
+                      photoRef={item.photoRef}
+                      category={item.category}
+                      alt={item.name}
+                      width={320}
+                      height={180}
+                    />
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                  <p className="text-xs font-black text-slate-900 dark:text-white leading-tight line-clamp-1">
+                    {item.name}
+                  </p>
+                  <p className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
+                    {item.distanceText}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
+
+        {/* FULL-WIDTH VERTICAL RESULTS LIST */}
+        <section id="dining-all-results" className="space-y-3.5 pt-1">
+          <div className="flex items-center justify-between px-0.5">
+            <div>
+              <h2 className="text-[16px] font-black text-slate-900 dark:text-white">
+                {selectedCategory === 'All Dining'
+                  ? isBengali
+                    ? 'সকল খাবার স্থান'
+                    : 'All Food Establishments'
+                  : selectedCategory}
+              </h2>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-300/70">
+                {filteredBusinesses.length} {isBengali ? 'টি ফলাফল' : 'verified results'} near {localityLabel}
+              </p>
+            </div>
+            {(activeFilterCount > 0 || searchQuery || selectedCategory !== 'All Dining') && (
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="text-xs font-extrabold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+
+          {isLoadingDiscovery && filteredBusinesses.length === 0 ? (
+            <div className="space-y-3.5">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="rounded-3xl bg-sky-100/70 dark:bg-[#0F1C36] border border-sky-200/60 dark:border-sky-800/40 h-72 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredBusinesses.length === 0 ? (
+            <div className="py-10 px-5 text-center bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 rounded-3xl space-y-3 shadow-xs">
+              <Coffee className="w-9 h-9 text-sky-500 mx-auto" />
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                {isBengali ? 'কোনো স্থান পাওয়া যায়নি' : 'No matching food spots found'}
+              </h3>
+              <p className="text-xs font-semibold text-slate-500 dark:text-sky-200/75 max-w-xs mx-auto">
+                {isBengali
+                  ? 'ফিল্টার পরিবর্তন করে দেখুন অথবা একটি নতুন স্থান যোগ করুন।'
+                  : 'Try clearing filters or submit a missing Jalpaiguri café, stall, or restaurant.'}
+              </p>
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="px-4 py-2 rounded-xl bg-sky-50 dark:bg-sky-900/40 text-sky-700 dark:text-sky-200 text-xs font-extrabold cursor-pointer"
+                >
+                  Clear Filters
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(true)}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  + Add Missing Place
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-4">
+                {filteredBusinesses.slice(0, visibleLimit).map((item) => {
+                  const isSaved = savedIds.includes(item.id);
+                  const isComparing = compareIds.includes(item.id);
+                  const cats = (item.categories && item.categories.length > 0 ? item.categories : [item.category]).slice(0, 3);
+                  return (
+                    <article
+                      key={`card-${item.id}`}
+                      onClick={() => handleOpenDetails(item)}
+                      className="animate-fade-up bg-white dark:bg-[#0F1C36] border border-sky-200/85 dark:border-sky-800/50 rounded-3xl overflow-hidden shadow-xs hover:shadow-lg hover:border-sky-400 transition-all duration-200 cursor-pointer"
+                    >
+                      {/* Large 16:9 Landscape Photograph */}
+                      <div className="relative aspect-video w-full overflow-hidden bg-sky-50 dark:bg-slate-800">
+                        <DiningPhoto
+                          src={item.photoUrl}
+                          placeId={item.placeId}
+                          photoRef={item.photoRef}
+                          category={item.category}
+                          alt={item.name}
+                          width={900}
+                          height={506}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/20 pointer-events-none" />
+
+                        <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap max-w-[75%]">
+                          {cats.map((c) => (
+                            <span
+                              key={c}
+                              className="bg-slate-950/60 backdrop-blur-md text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-white/15"
+                            >
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleCompare(item, e)}
+                            className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center cursor-pointer transition-all ${
+                              isComparing ? 'bg-sky-500 text-white' : 'bg-slate-950/50 text-white'
+                            }`}
+                            title="Compare"
+                            aria-label="Compare"
+                          >
+                            <GitCompareArrows className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleSave(item, e)}
+                            className="w-8 h-8 rounded-full bg-slate-950/50 backdrop-blur-md text-white flex items-center justify-center cursor-pointer"
+                            title="Save"
+                            aria-label="Save"
+                          >
+                            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-sky-400 text-sky-400' : ''}`} />
+                          </button>
+                        </div>
+
+                        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
+                          <div className="flex items-center gap-1.5">
+                            {typeof item.isOpen === 'boolean' && (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black inline-flex items-center gap-1 ${
+                                  item.isOpen ? 'bg-sky-500' : 'bg-rose-500'
+                                }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                {item.isOpen ? 'Open' : 'Closed'}
+                              </span>
+                            )}
+                            {item.isVerified && item.source === 'myjpg' && (
+                              <span className="bg-white/95 text-sky-700 text-[10px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Verified
+                              </span>
+                            )}
+                          </div>
+                          {item.priceRangeText && (
+                            <span className="bg-slate-950/65 backdrop-blur-xs text-[11px] font-black px-2 py-0.5 rounded-full">
+                              {item.priceRangeText}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Complete Untruncated Restaurant Details */}
+                      <div className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-[16px] font-black text-slate-900 dark:text-white leading-snug">
+                              {item.name}
+                            </h3>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-sky-200/80 flex items-start gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
+                              <span>{item.locality}, Jalpaiguri</span>
+                            </p>
+                          </div>
+
+                          <div className="shrink-0 text-right">
+                            {item.rating > 0 ? (
+                              <div className="inline-flex items-center gap-1 bg-sky-50 dark:bg-sky-900/50 border border-sky-200/70 dark:border-sky-700/50 px-2.5 py-1 rounded-xl">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                <span className="text-xs font-black text-slate-900 dark:text-white">
+                                  {item.rating.toFixed(1)}
+                                </span>
+                                {item.reviewCount > 0 && (
+                                  <span className="text-[10px] font-semibold text-slate-500 dark:text-sky-300/75">
+                                    ({item.reviewCount})
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-bold text-slate-400">No ratings yet</span>
+                            )}
+                            <p className="mt-1 text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
+                              {item.distanceText} away
+                            </p>
+                          </div>
+                        </div>
+
+                        {item.openingHours?.open && item.openingHours?.close && (
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-200/75 flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-sky-500" />
+                            <span>
+                              {item.openingHours.open} – {item.openingHours.close}
+                            </span>
+                          </p>
+                        )}
+
+                        {item.facilities && (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {item.facilities.dineIn && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200">
+                                Dine-in
+                              </span>
+                            )}
+                            {item.facilities.takeaway && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200">
+                                Takeaway
+                              </span>
+                            )}
+                            {(item.facilities.delivery || item.deliveryAvailable) && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200">
+                                Delivery
+                              </span>
+                            )}
+                            {item.facilities.vegOptions && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-0.5">
+                                <Leaf className="w-2.5 h-2.5" />
+                                Veg options
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Action Row */}
+                        <div className="pt-2 border-t border-sky-100 dark:border-sky-800/40 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDetails(item);
+                            }}
+                            className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm shadow-sky-500/20 active:scale-95 transition-all cursor-pointer"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>View Menu</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleDirections(item, e)}
+                            className="flex-1 py-2.5 rounded-2xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 hover:bg-sky-50 active:scale-95 transition-all cursor-pointer"
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            <span>Directions</span>
+                          </button>
+
+                          {item.phone && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openResidentContact(`tel:${item.phone!.replace(/\s+/g, '')}`);
+                              }}
+                              className="w-10 h-10 shrink-0 rounded-2xl bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-200 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                              aria-label="Call"
+                            >
+                              <Phone className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {filteredBusinesses.length > visibleLimit && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((prev) => prev + 18)}
+                  className="w-full py-3 rounded-2xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-xs font-black hover:bg-sky-100 transition-all cursor-pointer"
+                >
+                  Load More ({filteredBusinesses.length - visibleLimit} remaining)
+                </button>
+              )}
+
+              <p className="text-[10px] font-medium text-slate-400 dark:text-sky-300/60 text-center px-3 pt-1">
+                Data sourced from Google Places API (New) and MYJPG owner/community listings. Some small local stalls may not be listed online yet — use &ldquo;Add Missing&rdquo; to submit them.
+              </p>
+            </>
+          )}
+        </section>
       </div>
 
-      {/* Floating 'Add Your Restaurant' Button - Fixed at bottom-right */}
-      <button
-        id="btn-floating-add-restaurant"
-        onClick={() => navigate('add-restaurant')}
-        className="fixed bottom-20 right-4 z-40 sm:bottom-6 sm:right-6 bg-[#007AFF] hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-4 py-3 rounded-full shadow-xl hover:shadow-2xl flex items-center gap-2 font-black text-xs cursor-pointer active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all group border-2 border-white/20 backdrop-blur-xs"
-        title="Register Your Restaurant on MYJPG"
-      >
-        <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
-          <Plus className="w-4 h-4 text-white stroke-[2.8]" />
+      {/* Floating Compare Bar */}
+      {compareIds.length >= 2 && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-[410px] bg-slate-900 text-white rounded-2xl px-4 py-2.5 shadow-xl flex items-center justify-between gap-2 animate-fade-up">
+          <span className="text-xs font-bold">{compareIds.length} selected to compare</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCompareIds([])}
+              className="text-[11px] font-semibold text-slate-300 cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCompareModal(true)}
+              className="px-3 py-1.5 rounded-xl bg-sky-500 text-white text-xs font-black cursor-pointer"
+            >
+              Compare
+            </button>
+          </div>
         </div>
-        <span className="whitespace-nowrap font-black">
-          {language === 'bn' ? '+ আপনার দোকান যোগ করুন' : '+ I Own a Café/Restaurant'}
-        </span>
-      </button>
+      )}
+
+      {/* Advanced Filters Modal */}
+      {showFiltersModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 border border-sky-200 dark:border-sky-800/50 animate-fade-up">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Filter Dining</h3>
+              <button type="button" onClick={() => setShowFiltersModal(false)} className="p-1.5 rounded-full bg-slate-100 dark:bg-sky-900/50 cursor-pointer">
+                <X className="w-4 h-4 text-slate-700 dark:text-white" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="font-bold text-slate-700 dark:text-sky-200 mb-1.5">Nearby Radius</p>
+                <div className="flex flex-wrap gap-2">
+                  {[0, 1, 3, 5, 10].map((km) => (
+                    <button
+                      key={km}
+                      type="button"
+                      onClick={() => setRadiusKm(km)}
+                      className={`px-3 py-1.5 rounded-xl font-bold border cursor-pointer ${
+                        radiusKm === km
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                      }`}
+                    >
+                      {km === 0 ? 'Any Distance' : `${km} km`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="font-bold text-slate-700 dark:text-sky-200 mb-1.5">Minimum Rating</p>
+                <div className="flex flex-wrap gap-2">
+                  {[0, 3.5, 4.0, 4.5].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setMinRating(r)}
+                      className={`px-3 py-1.5 rounded-xl font-bold border cursor-pointer ${
+                        minRating === r
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                      }`}
+                    >
+                      {r === 0 ? 'Any' : `${r}★+`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="font-bold text-slate-700 dark:text-sky-200 mb-1.5">Price Range</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { val: 0, label: 'Any' },
+                    { val: 1, label: '₹ Budget' },
+                    { val: 2, label: '₹₹ Moderate' },
+                    { val: 3, label: '₹₹₹ Fine' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setMaxPriceLevel(opt.val)}
+                      className={`px-3 py-1.5 rounded-xl font-bold border cursor-pointer inline-flex items-center gap-1 ${
+                        maxPriceLevel === opt.val
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                      }`}
+                    >
+                      <IndianRupee className="w-3 h-3" />
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setOpenNowOnly(!openNowOnly)}
+                  className={`px-3 py-2 rounded-xl font-bold border cursor-pointer inline-flex items-center gap-1.5 ${
+                    openNowOnly
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  Open Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVegOnly(!vegOnly)}
+                  className={`px-3 py-2 rounded-xl font-bold border cursor-pointer inline-flex items-center gap-1.5 ${
+                    vegOnly
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                  }`}
+                >
+                  <Leaf className="w-3.5 h-3.5" />
+                  Veg Options
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifiedOnly(!verifiedOnly)}
+                  className={`px-3 py-2 rounded-xl font-bold border cursor-pointer inline-flex items-center gap-1.5 ${
+                    verifiedOnly
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-sky-50 dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  MYJPG Verified
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="flex-1 py-2.5 rounded-2xl bg-slate-100 dark:bg-sky-900/40 text-slate-700 dark:text-sky-100 text-xs font-black cursor-pointer"
+              >
+                Clear All
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFiltersModal(false)}
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-black cursor-pointer"
+              >
+                Show {filteredBusinesses.length} Places
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Saved Restaurants Drawer */}
+      {showSavedDrawer && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center">
+          <div className="w-full max-w-md max-h-[80vh] flex flex-col bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 border border-sky-200 dark:border-sky-800/50 animate-fade-up">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Saved Places ({savedBusinesses.length})
+              </h3>
+              <button type="button" onClick={() => setShowSavedDrawer(false)} className="p-1.5 rounded-full bg-slate-100 dark:bg-sky-900/50 cursor-pointer">
+                <X className="w-4 h-4 text-slate-700 dark:text-white" />
+              </button>
+            </div>
+            {savedBusinesses.length === 0 ? (
+              <p className="text-xs font-semibold text-slate-500 dark:text-sky-200/75 text-center py-8">
+                Bookmark cafés & restaurants to find them quickly here.
+              </p>
+            ) : (
+              <div className="overflow-y-auto space-y-2.5">
+                {savedBusinesses.map((item) => (
+                  <div
+                    key={`saved-${item.id}`}
+                    onClick={() => {
+                      setShowSavedDrawer(false);
+                      handleOpenDetails(item);
+                    }}
+                    className="flex items-center gap-3 p-2.5 rounded-2xl border border-sky-200/70 dark:border-sky-800/50 cursor-pointer"
+                  >
+                    <div className="w-16 h-14 rounded-xl overflow-hidden shrink-0 bg-sky-50">
+                      <DiningPhoto
+                        src={item.photoUrl}
+                        placeId={item.placeId}
+                        photoRef={item.photoRef}
+                        category={item.category}
+                        alt={item.name}
+                        width={200}
+                        height={150}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">{item.name}</p>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-300/75 truncate">
+                        {item.category} • {item.locality}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => handleToggleSave(item, e)}
+                      className="p-1.5 text-sky-600 cursor-pointer"
+                    >
+                      <Bookmark className="w-4 h-4 fill-sky-500" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Compare Modal */}
+      {showCompareModal && compareBusinesses.length >= 2 && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 space-y-3 border border-sky-200 dark:border-sky-800/50 animate-fade-up">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Compare Places</h3>
+              <button type="button" onClick={() => setShowCompareModal(false)} className="p-1.5 rounded-full bg-slate-100 dark:bg-sky-900/50 cursor-pointer">
+                <X className="w-4 h-4 text-slate-700 dark:text-white" />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px] text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-sky-100 dark:border-sky-800/50">
+                    <th className="py-2 pr-2 font-bold text-slate-400">Field</th>
+                    {compareBusinesses.map((b) => (
+                      <th key={b.id} className="py-2 px-2 font-black text-slate-900 dark:text-white min-w-[110px]">
+                        {b.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sky-100 dark:divide-sky-800/40 font-semibold text-slate-700 dark:text-sky-100">
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-400">Category</td>
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.category}</td>)}
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-400">Rating</td>
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.rating > 0 ? `${b.rating.toFixed(1)}★ (${b.reviewCount})` : '—'}</td>)}
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-400">Distance</td>
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.distanceText}</td>)}
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-400">Locality</td>
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.locality}</td>)}
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-400">Price</td>
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.priceRangeText || '—'}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Suggest Missing Place / Add Business Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form
+            onSubmit={handleSubmitMissing}
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 space-y-3 border border-sky-200 dark:border-sky-800/50 animate-fade-up"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Add Missing Food Spot</h3>
+              <button type="button" onClick={() => setShowAddModal(false)} className="p-1.5 rounded-full bg-slate-100 dark:bg-sky-900/50 cursor-pointer">
+                <X className="w-4 h-4 text-slate-700 dark:text-white" />
+              </button>
+            </div>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-200/75">
+              Help complete Jalpaiguri&apos;s food guide. Submissions are reviewed before going live.
+            </p>
+            <input
+              type="text"
+              required
+              placeholder="Business / stall name *"
+              value={missingForm.name}
+              onChange={(e) => setMissingForm({ ...missingForm, name: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <select
+              value={missingForm.category}
+              onChange={(e) => setMissingForm({ ...missingForm, category: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              {DINING_CATEGORIES.filter((c) => c.key !== 'All Dining').map((c) => (
+                <option key={c.key} value={c.key}>{c.labelEn}</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Locality / Road (e.g. Kadamtala, DBC Road) *"
+              value={missingForm.locality}
+              onChange={(e) => setMissingForm({ ...missingForm, locality: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <input
+              type="text"
+              placeholder="Full address / landmark"
+              value={missingForm.address}
+              onChange={(e) => setMissingForm({ ...missingForm, address: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <input
+              type="tel"
+              placeholder="Phone number (optional)"
+              value={missingForm.phone}
+              onChange={(e) => setMissingForm({ ...missingForm, phone: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <textarea
+              rows={2}
+              placeholder="Popular items or short note (optional)"
+              value={missingForm.description}
+              onChange={(e) => setMissingForm({ ...missingForm, description: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/70 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddModal(false);
+                  navigate('add-restaurant');
+                }}
+                className="flex-1 py-2.5 rounded-2xl bg-sky-50 dark:bg-sky-900/40 text-sky-700 dark:text-sky-200 text-xs font-black cursor-pointer"
+              >
+                I&apos;m the Owner
+              </button>
+              <button
+                type="submit"
+                disabled={submittingMissing}
+                className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+              >
+                {submittingMissing ? 'Submitting...' : 'Submit Place'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

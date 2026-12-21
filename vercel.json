@@ -73,5 +73,11 @@
     "api/index.ts": {
       "includeFiles": "build/server.cjs"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/internal/news/sync",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }

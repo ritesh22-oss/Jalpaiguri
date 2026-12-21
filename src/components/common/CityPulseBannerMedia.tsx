@@ -7,6 +7,10 @@ import {
   ShieldAlert,
   Wrench,
   GraduationCap,
+  Sparkles,
+  Trophy,
+  Hammer,
+  Store,
 } from 'lucide-react';
 import { CityNewsCategory, CityNewsItem } from '../../services/cityPulseService';
 import { CITY_PULSE_CATEGORY_META, getCategoryLabel } from '../../utils/cityPulseUtils';
@@ -34,6 +38,14 @@ function CategoryGlyph({ category, className }: { category: CityNewsCategory; cl
       return <Wrench className={className} />;
     case 'Education':
       return <GraduationCap className={className} />;
+    case 'Culture':
+      return <Sparkles className={className} />;
+    case 'Sports':
+      return <Trophy className={className} />;
+    case 'Development':
+      return <Hammer className={className} />;
+    case 'Business':
+      return <Store className={className} />;
     default:
       return <Newspaper className={className} />;
   }

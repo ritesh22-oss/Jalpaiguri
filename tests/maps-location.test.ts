@@ -4,7 +4,13 @@ import express from 'express';
 import type { Server } from 'node:http';
 import { createMapsLocationRouter } from '../server/mapsLocation';
 import { apiKeyService } from '../server/apiKeyService';
-import { initialLocationCamera, cameraLocationKey } from '../src/utils/mapCamera';
+import {
+  initialLocationCamera,
+  cameraLocationKey,
+  computeAdaptiveRoutePadding,
+  computePointsSpanMeters,
+  clampRouteFitZoom
+} from '../src/utils/mapCamera';
 import { startupLocationGate } from '../src/utils/startupLocation';
 import { isReadOnlyApiRequest } from '../src/utils/apiOperations';
 let server: Server, base: string;
@@ -105,3 +111,25 @@ test('simulation permits read-only map/search POSTs while blocking resident muta
   assert.equal(isReadOnlyApiRequest('POST', '/api/emergency/sos'), false);
   assert.equal(isReadOnlyApiRequest('POST', '/api/notifications/dispatch'), false);
 });
+test('route camera padding adapts to compact inline and fullscreen viewports and clamps street zoom cleanly', () => {
+  const compact = computeAdaptiveRoutePadding(360, 200);
+  assert.ok(compact.top + compact.bottom < 200 * 0.5);
+  assert.ok(compact.left + compact.right < 360 * 0.5);
+  assert.ok(compact.top >= 12 && compact.left >= 12);
+
+  const large = computeAdaptiveRoutePadding(1024, 720);
+  assert.equal(large.top, 44);
+  assert.equal(large.left, 44);
+
+  const shortSpan = computePointsSpanMeters([
+    { lat: 26.5228, lng: 88.7245 },
+    { lat: 26.5232, lng: 88.7249 }
+  ]);
+  assert.ok(shortSpan > 40 && shortSpan < 100);
+  assert.equal(clampRouteFitZoom(21, shortSpan), 18);
+
+  assert.equal(clampRouteFitZoom(19.5, 600), 18.5);
+  assert.equal(clampRouteFitZoom(14, 700), 16);
+  assert.equal(clampRouteFitZoom(13.5, 4500), 13.5);
+});
+

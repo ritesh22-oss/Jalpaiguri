@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, Check, ChevronRight, MapPin, Newspaper, RefreshCw, Search } from 'lucide-react';
+import { Calendar, Check, ChevronRight, ExternalLink, Landmark, MapPin, RefreshCw, Search } from 'lucide-react';
 import {
   cacheArticleSnapshot,
   cityPulseService,
   CityNewsCategory,
   CityNewsItem,
   CityPulseSyncStatus,
+  FreshnessTier,
+  GeoScope,
+  subscribeToCityNewsFirestore,
 } from '../../services/cityPulseService';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -14,6 +17,8 @@ import {
   formatKolkataDateTime,
   formatRelativeTime,
   getCategoryLabel,
+  getFreshnessTierLabel,
+  getScopeLabel,
 } from '../../utils/cityPulseUtils';
 import { Header } from '../common/Header';
 import { CityPulseBannerMedia } from '../common/CityPulseBannerMedia';
@@ -32,7 +37,14 @@ const CATEGORIES: Array<'All' | CityNewsCategory> = [
   'Safety',
   'Utilities',
   'Education',
+  'Development',
+  'Culture',
+  'Sports',
+  'Business',
 ];
+
+const TIERS: Array<'all' | FreshnessTier> = ['all', 'latest', 'recent', 'highlight', 'event'];
+const SCOPES: Array<'all' | GeoScope> = ['all', 'city', 'district'];
 
 export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate }) => {
   const { isBengali } = useLanguage();
@@ -43,11 +55,19 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
   const [syncing, setSyncing] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<'All' | CityNewsCategory>('All');
+  const [selectedTier, setSelectedTier] = useState<'all' | FreshnessTier>('all');
+  const [selectedScope, setSelectedScope] = useState<'all' | GeoScope>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedEventId, setSavedEventId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const [newsRes, evtRes] = await Promise.all([
       cityPulseService.getNews(),
       cityPulseService.getEvents(),
@@ -55,11 +75,23 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
     setNews(newsRes.items);
     setEvents(evtRes.events);
     setSyncStatus(newsRes.syncStatus || evtRes.syncStatus || null);
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(false);
+    const onSynced = () => loadData(true);
+    window.addEventListener('myjpg-news-synced', onSynced);
+    const unsubFirestore = subscribeToCityNewsFirestore((fsItems) => {
+      if (fsItems.length > 0) {
+        setNews(fsItems);
+        setEvents(fsItems.filter((i) => i.isEvent || i.category === 'Events' || Boolean(i.eventStartAt)));
+      }
+    });
+    return () => {
+      window.removeEventListener('myjpg-news-synced', onSynced);
+      unsubFirestore();
+    };
   }, [loadData]);
 
   const handleRefresh = async () => {
@@ -70,13 +102,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
     setNews(res.items);
     setEvents(res.items.filter((i) => i.isEvent || i.category === 'Events' || Boolean(i.eventStartAt)));
     if (res.syncStatus) setSyncStatus(res.syncStatus);
-    if (res.syncStatus?.status === 'rate_limited') {
-      setStatusNotice(
-        isBengali
-          ? 'লাইভ আপডেটের সীমা সাময়িকভাবে পূর্ণ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
-          : 'Live refresh quota is temporarily reached. Please try again shortly.'
-      );
-    } else if (res.skipped && res.retryAfterSec) {
+    if (res.skipped && res.retryAfterSec) {
       setStatusNotice(
         isBengali
           ? `সম্প্রতি আপডেট হয়েছে। ${res.retryAfterSec} সেকেন্ড পর আবার রিফ্রেশ করুন।`
@@ -96,17 +122,26 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
     const matchesCategory =
       selectedCategory === 'All' ||
       item.category === selectedCategory ||
-      (selectedCategory === 'Latest' && item.priority === 'important');
+      (selectedCategory === 'Latest' && (item.freshnessTier === 'latest' || item.priority === 'important'));
+    const matchesTier = selectedTier === 'all' || (item.freshnessTier || 'recent') === selectedTier;
+    const matchesScope = selectedScope === 'all' || (item.scope || 'city') === selectedScope;
     const matchesQuery =
       !normalizedQuery ||
       item.title.toLowerCase().includes(normalizedQuery) ||
       (item.titleBn || '').toLowerCase().includes(normalizedQuery) ||
       item.summary.toLowerCase().includes(normalizedQuery) ||
-      item.locality.toLowerCase().includes(normalizedQuery);
-    return matchesCategory && matchesQuery;
+      item.locality.toLowerCase().includes(normalizedQuery) ||
+      item.sources.some((s) => s.publisher.toLowerCase().includes(normalizedQuery));
+    return matchesCategory && matchesTier && matchesScope && matchesQuery;
   });
 
-  const isHealthyLive = syncStatus?.status === 'healthy' && news.length > 0;
+  const activeWindowLabel = (() => {
+    const h = syncStatus?.activeWindowHours || 24;
+    if (h <= 24) return isBengali ? 'গত ২৪ ঘণ্টা ও আসন্ন অনুষ্ঠান' : 'Latest 24h & Upcoming Events';
+    if (h <= 48) return isBengali ? 'গত ৪৮ ঘণ্টার আপডেট' : 'Latest 48h Updates';
+    if (h <= 168) return isBengali ? 'গত ৭ দিনের আপডেট' : 'Last 7 Days Coverage';
+    return isBengali ? 'গত ৩০ দিনের শহরের হাইলাইট' : '30-Day Verified City Highlights';
+  })();
 
   return (
     <div className="w-full min-h-full bg-[#FAF8F5] dark:bg-[#020617] text-[#11241C] dark:text-[#F8FAFC] flex flex-col transition-colors pb-28">
@@ -115,36 +150,32 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
         showBack={true}
       />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {/* Clean Editorial Header */}
         <section className="bg-gradient-to-br from-[#0A2540] via-[#0D3B66] to-[#0052CC] text-white rounded-3xl p-5 sm:p-7 shadow-md space-y-3 relative overflow-hidden">
-          <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
-            {isHealthyLive && (
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-sky-200 tabular-nums">
+            <span>{activeWindowLabel}</span>
+            {syncStatus?.lastSuccessAt && (
               <>
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>{isBengali ? 'লাইভ যাচাইকৃত' : 'Live Verified'}</span>
                 <span aria-hidden="true">·</span>
+                <span>
+                  {isBengali ? 'শেষ আপডেট' : 'Synced'}{' '}
+                  {formatRelativeTime(syncStatus.lastSuccessAt, isBengali, 'datetime', nowMs)}
+                </span>
               </>
             )}
-            <span>
-              {syncStatus?.lastSuccessAt
-                ? `${isBengali ? 'শেষ আপডেট' : 'Updated'} ${formatRelativeTime(syncStatus.lastSuccessAt, isBengali)}`
-                : isBengali
-                  ? 'জলপাইগুড়ি শহর'
-                  : 'Jalpaiguri Municipal Area'}
-            </span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
             {isBengali
-              ? 'আপনার শহর। প্রতিটি আপডেট। এক স্থানে।'
-              : 'Your City. Every Update. One Place.'}
+              ? 'জলপাইগুড়ি শহর ও জেলার প্রতিটি যাচাইকৃত আপডেট'
+              : 'Your City. Verified News, Notices & Events.'}
           </h1>
 
           <p className="text-xs sm:text-sm text-blue-100/90 max-w-xl leading-relaxed">
             {isBengali
-              ? 'গত ২৪ ঘণ্টায় প্রকাশিত জলপাইগুড়ি শহর ও পৌর এলাকার যাচাইকৃত খবর, সরকারি বিজ্ঞপ্তি, ট্রাফিক তথ্য এবং আসন্ন অনুষ্ঠানসমূহ।'
-              : 'Verified Jalpaiguri news, municipal notices, traffic updates, safety alerts, and upcoming public events from the last 24 hours.'}
+              ? 'আঞ্চলিক সংবাদমাধ্যম, জেলা প্রশাসন ও নির্ভরযোগ্য সূত্র থেকে সংগৃহীত জলপাইগুড়ি শহর ও জেলার সর্বশেষ খবর, সরকারি ঘোষণা, ট্রাফিক তথ্য ও অনুষ্ঠান।'
+              : 'Continuous multi-source coverage in English and Bengali from regional publications and official Jalpaiguri portals.'}
           </p>
 
           <div className="pt-1 flex flex-wrap items-center gap-3">
@@ -159,7 +190,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                 {syncing
                   ? isBengali
                     ? 'আপডেট খোঁজা হচ্ছে...'
-                    : 'Checking Live Updates...'
+                    : 'Syncing Live Sources...'
                   : isBengali
                     ? 'লাইভ আপডেট রিফ্রেশ করুন'
                     : 'Refresh Live Updates'}
@@ -174,8 +205,8 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
           )}
         </section>
 
-        {/* Search & Category Tabs */}
-        <div className="space-y-3.5">
+        {/* Search, Freshness Tier & City/District Scope Controls */}
+        <div className="space-y-3">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input
@@ -184,20 +215,76 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
                 isBengali
-                  ? 'খবর, এলাকা বা বিজ্ঞপ্তি অনুসন্ধান করুন...'
-                  : 'Search verified updates, localities, notices...'
+                  ? 'খবর, এলাকা, সংবাদমাধ্যম বা বিজ্ঞপ্তি অনুসন্ধান করুন...'
+                  : 'Search updates, localities, publishers, notices...'
               }
               className="w-full min-h-[44px] pl-11 pr-4 py-2.5 bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-2xl text-xs sm:text-sm text-[#11241C] dark:text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#007AFF] transition-colors"
             />
           </div>
 
+          {/* Freshness & Scope Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              {TIERS.map((tier) => {
+                const active = selectedTier === tier;
+                const label =
+                  tier === 'all'
+                    ? isBengali
+                      ? 'সব সময়'
+                      : 'All Updates'
+                    : getFreshnessTierLabel(tier, isBengali);
+                return (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={() => setSelectedTier(tier)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#11241C] dark:bg-white text-white dark:text-[#0F172A]'
+                        : 'bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[#475569] dark:text-[#A2B3AA] hover:border-[#007AFF]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-xl p-1">
+              {SCOPES.map((sc) => {
+                const active = selectedScope === sc;
+                const label =
+                  sc === 'all'
+                    ? isBengali
+                      ? 'সব এলাকা'
+                      : 'City + District'
+                    : getScopeLabel(sc, isBengali);
+                return (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setSelectedScope(sc)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0052CC] text-white'
+                        : 'text-[#55685F] dark:text-[#A2B3AA] hover:text-[#11241C] dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Category Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
             {CATEGORIES.map((cat) => {
               const active = selectedCategory === cat;
               const label =
                 cat === 'All'
                   ? isBengali
-                    ? 'সব'
+                    ? 'সব বিভাগ'
                     : 'All'
                   : getCategoryLabel(cat, isBengali);
               return (
@@ -205,7 +292,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#0052CC] text-white'
                       : 'bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[#475569] dark:text-[#A2B3AA] hover:border-[#007AFF]'
@@ -222,7 +309,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-extrabold text-[#11241C] dark:text-white tracking-tight">
-              {isBengali ? 'যাচাইকৃত শহরের আপডেট' : 'Verified City Updates'}
+              {isBengali ? 'যাচাইকৃত শহরের আপডেট' : 'Verified Updates'}
               <span className="ml-2 text-xs font-semibold text-[#55685F] dark:text-[#A2B3AA] tabular-nums">
                 ({filteredNews.length})
               </span>
@@ -231,7 +318,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
 
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[0, 1].map((n) => (
+              {[0, 1, 2, 3].map((n) => (
                 <div
                   key={n}
                   className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl overflow-hidden"
@@ -246,22 +333,65 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
               ))}
             </div>
           ) : filteredNews.length === 0 ? (
-            <div className="bg-white dark:bg-[#0F172A] border border-dashed border-[#D8D3C8] dark:border-white/15 rounded-3xl p-8 text-center space-y-3">
-              <Newspaper className="w-10 h-10 text-[#64748B] dark:text-slate-400 mx-auto" />
-              <p className="text-sm font-bold text-[#11241C] dark:text-white">
-                {isBengali
-                  ? 'গত ২৪ ঘণ্টায় কোনো যাচাইকৃত জলপাইগুড়ি আপডেট নেই।'
-                  : 'No verified Jalpaiguri updates in the last 24 hours.'}
-              </p>
-              <p className="text-xs text-[#55685F] dark:text-[#A2B3AA] max-w-sm mx-auto leading-relaxed">
-                {syncStatus?.status === 'rate_limited'
-                  ? isBengali
-                    ? 'লাইভ সংবাদ যাচাইয়ের সীমা সাময়িকভাবে পূর্ণ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।'
-                    : 'Live refresh quota is temporarily reached. Please check back shortly.'
-                  : isBengali
-                    ? 'নতুন যাচাইকৃত খবর বা পৌর বিজ্ঞপ্তি প্রকাশিত হলে এখানে দেখা যাবে।'
-                    : 'We will notify you when something new and verified happens in Jalpaiguri.'}
-              </p>
+            <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <Landmark className="w-6 h-6 text-[#0052CC] dark:text-blue-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-extrabold text-[#11241C] dark:text-white">
+                    {news.length > 0
+                      ? isBengali
+                        ? 'এই ফিল্টার অনুযায়ী কোনো আপডেট মেলেনি'
+                        : 'No updates match your active filters'
+                      : isBengali
+                        ? 'সরকারি ও যাচাইকৃত সূত্র পোর্টালসমূহ'
+                        : 'Official Jalpaiguri Information Portals'}
+                  </p>
+                  <p className="text-xs text-[#55685F] dark:text-[#A2B3AA] leading-relaxed">
+                    {news.length > 0
+                      ? isBengali
+                        ? 'সব খবর দেখতে ফিল্টার পরিবর্তন করুন অথবা পুনরায় অনুসন্ধান করুন।'
+                        : 'Reset filters to browse all verified city updates and district notices.'
+                      : isBengali
+                        ? 'সরাসরি জেলা প্রশাসন ও সরকারি পোর্টাল থেকে সর্বশেষ বিজ্ঞপ্তি দেখুন অথবা উপরে রিফ্রেশ করুন।'
+                        : 'Browse official Jalpaiguri District announcements directly or click Refresh Live Updates above.'}
+                  </p>
+                </div>
+              </div>
+
+              {news.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('All');
+                    setSelectedTier('all');
+                    setSelectedScope('all');
+                    setSearchQuery('');
+                  }}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
+                >
+                  {isBengali ? 'সব ফিল্টার রিসেট করুন' : 'Show All Updates'}
+                </button>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    { label: 'Jalpaiguri District Portal (jalpaiguri.gov.in)', url: 'https://jalpaiguri.gov.in/' },
+                    { label: 'District Notices & Announcements', url: 'https://jalpaiguri.gov.in/notice_category/announcements/' },
+                    { label: 'District Events & Programmes', url: 'https://jalpaiguri.gov.in/events/' },
+                    { label: 'West Bengal State Portal', url: 'https://wb.gov.in/' },
+                  ].map((item) => (
+                    <a
+                      key={item.url}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-[#FAF8F5] dark:bg-slate-800/60 border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-[#0052CC] dark:text-blue-300 flex items-center justify-between gap-2 hover:border-[#007AFF]"
+                    >
+                      <span className="truncate">{item.label}</span>
+                      <ExternalLink className="w-4 h-4 shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -269,6 +399,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                 const headline = isBengali ? item.titleBn || item.title : item.title;
                 const summary = isBengali ? item.summaryBn || item.summary : item.summary;
                 const publisher = item.sources?.[0]?.publisher || '';
+                const sourceExtra = item.sources && item.sources.length > 1 ? ` +${item.sources.length - 1}` : '';
 
                 return (
                   <button
@@ -286,12 +417,19 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                       <div className="space-y-1.5">
                         <p className="text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA] truncate tabular-nums">
                           <span className="font-bold text-[#0052CC] dark:text-blue-400">
-                            {getCategoryLabel(item.category, isBengali)}
+                            {getFreshnessTierLabel(item.freshnessTier, isBengali)}
                           </span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
-                          <span>{item.locality}</span>
+                          <span>{getScopeLabel(item.scope, isBengali)}</span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
-                          <span>{formatRelativeTime(item.publishedAt, isBengali)}</span>
+                          <span>
+                            {formatRelativeTime(
+                              item.publishedAt,
+                              isBengali,
+                              item.publishedTimePrecision || 'datetime',
+                              nowMs
+                            )}
+                          </span>
                         </p>
                         <h3 className="text-sm sm:text-[15px] font-extrabold text-[#11241C] dark:text-white group-hover:text-[#0052CC] dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2">
                           {headline}
@@ -303,7 +441,8 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
 
                       <div className="pt-2 border-t border-[#F1EFE9] dark:border-white/5 flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-[#64748B] dark:text-slate-400 truncate pr-2">
-                          {publisher}
+                          {getCategoryLabel(item.category, isBengali)} · {item.locality}
+                          {publisher ? ` · ${publisher}${sourceExtra}` : ''}
                         </span>
                         <span className="font-bold text-[#0052CC] dark:text-blue-400 inline-flex items-center gap-0.5 shrink-0">
                           <span>{isBengali ? 'বিস্তারিত' : 'Read'}</span>
@@ -350,7 +489,11 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                         {evt.eventStartAt && (
                           <p className="text-[11px] font-bold text-[#0052CC] dark:text-blue-400 tabular-nums">
                             {formatKolkataDateOnly(evt.eventStartAt, isBengali)} ·{' '}
-                            {formatKolkataDateTime(evt.eventStartAt, isBengali)}
+                            {formatKolkataDateTime(
+                              evt.eventStartAt,
+                              isBengali,
+                              evt.publishedTimePrecision || 'datetime'
+                            )}
                           </p>
                         )}
                         <h3 className="text-sm font-extrabold text-[#11241C] dark:text-white group-hover:text-[#0052CC] transition-colors line-clamp-2">

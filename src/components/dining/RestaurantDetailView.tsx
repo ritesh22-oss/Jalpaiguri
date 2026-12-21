@@ -1,8 +1,7 @@
-import { apiUrl } from '../../lib/apiUrl';
-import { openResidentContact } from '../../lib/developerTestMode';
-import React, { useState, useEffect } from 'react';
+import { openResidentContact, isDeveloperTestMode, isActiveDeveloperTestSession } from '../../lib/developerTestMode';
+import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../../lib/firebase';
-import { query, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, onSnapshot } from '../../lib/firestore';
 import {
   ArrowLeft,
   Share2,
@@ -12,739 +11,1067 @@ import {
   Clock,
   Star,
   CheckCircle2,
-  Truck,
-  QrCode,
-  Sparkles,
-  Utensils,
-  ExternalLink,
-  ChevronRight,
-  ShieldCheck,
-  CreditCard,
+  Globe,
+  Bookmark,
+  Navigation,
+  Flag,
   Search,
-  Check,
   X,
-  Camera
+  ExternalLink,
+  BookOpen,
+  FileText,
+  ZoomIn,
+  ShieldCheck,
+  Leaf,
+  Utensils,
+  Store,
+  Loader2,
+  Instagram,
+  Facebook
 } from 'lucide-react';
+import { AdvancedMarker, Map as GoogleMapCanvas, Pin } from '@vis.gl/react-google-maps';
 import { useNav } from '../../context/NavigationContext';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useLocation } from '../../context/LocationContext';
+import { useTheme } from '../../context/ThemeContext';
 import { Restaurant, MenuItem } from '../../types';
-import { FALLBACK_JALPAIGURI_RESTAURANTS } from '../../data/jalpaiguriRestaurantsFallback';
-import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
+import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
+import {
+  fetchDiscoveredPlaceById,
+  getLocalSavedRestaurantIds,
+  pushRecentlyViewedRestaurantId,
+  setLocalSavedRestaurantIds
+} from '../../utils/diningDiscoveryClient';
+import {
+  DEFAULT_GOOGLE_MAP_ID,
+  GMP_SOLUTION_CHANNEL,
+  JALPAIGURI_CORE_CENTER,
+  MyJpgMapsProvider,
+  useGoogleMapsApiKey
+} from '../../utils/googleMapsHelpers';
+import { DiningPhoto } from './DiningPhoto';
+import { DiningEditorialOverride, applyDiningOverride } from '../../utils/diningOverrides';
 
 export const RestaurantDetailView: React.FC = () => {
   const { navParams, goBack, navigate } = useNav();
+  const { firebaseUser, user } = useAuth();
   const { language } = useLanguage();
-  const restaurantId = navParams.restaurantId as string;
+  const isBengali = language === 'bn';
+  const { location } = useLocation();
+  const { isDarkMode } = useTheme();
+  const { apiKey: mapsApiKey } = useGoogleMapsApiKey();
+  const isSandbox = isDeveloperTestMode() || isActiveDeveloperTestSession();
 
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(() => {
-    return FALLBACK_JALPAIGURI_RESTAURANTS.find(s => s.id === restaurantId) || null;
-  });
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'catalog' | 'info' | 'reviews'>('catalog');
-  const [menuItemSearch, setMenuItemSearch] = useState('');
-  const [selectedMenuItemCategory, setSelectedMenuItemCategory] = useState<string>('All');
-  const [showUpiModal, setShowUpiModal] = useState(false);
-  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
-  const [customPhoto, setCustomPhoto] = useState<string | null>(() => {
-    try {
-      const thumbs = JSON.parse(localStorage.getItem('jpg_custom_thumbnails') || '{}');
-      return thumbs[restaurantId] || null;
-    } catch {
-      return null;
-    }
-  });
+  const restaurantId = String(navParams?.restaurantId || '');
+  const passedData = (navParams?.restaurantData as Restaurant | undefined) || null;
+
+  const [rawRestaurant, setRawRestaurant] = useState<Restaurant | null>(passedData);
+  const [rawMenuItems, setRawMenuItems] = useState<MenuItem[]>([]);
+  const [overrideDoc, setOverrideDoc] = useState<DiningEditorialOverride | null>(null);
+  const [loading, setLoading] = useState(!passedData);
+  const [activeTab, setActiveTab] = useState<'menu' | 'info' | 'photos'>('menu');
+  const [menuSearch, setMenuSearch] = useState('');
+  const [selectedMenuCat, setSelectedMenuCat] = useState('All');
+  const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [savedIds, setSavedIds] = useState<string[]>(() => getLocalSavedRestaurantIds());
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportReason, setReportReason] = useState('Incorrect info / address');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+
+  const [showClaimModal, setShowClaimModal] = useState(false);
+  const [claimPhone, setClaimPhone] = useState(user?.phone || '');
+  const [claimNotes, setClaimNotes] = useState('');
+  const [submittingClaim, setSubmittingClaim] = useState(false);
+  const [menuRequested, setMenuRequested] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2600);
+  };
 
   useEffect(() => {
-    const fetchRestaurantAndMenuItems = async () => {
+    if (!restaurantId) return;
+    pushRecentlyViewedRestaurantId(restaurantId);
+
+    let cancelled = false;
+    const load = async () => {
+      if (!passedData) setLoading(true);
       try {
-        if (!restaurantId) return;
+        let found: Restaurant | null = passedData;
 
-        
-        const [restaurantRes, prodRes] = await Promise.all([
-          fetch(apiUrl(`/api/restaurants/${restaurantId}`)).catch(() => null),
-          fetch(apiUrl(`/api/restaurants/${restaurantId}/menuItems`)).catch(() => null)
-        ]);
-        
-        let foundRestaurant: any = null;
-        let foundMenuItems: any[] = [];
-        
-        try {
-          // Fetch from Firebase directly for menu items
-          const q = query(collection(db, 'restaurants', restaurantId, 'menuItems'));
-          const querySnapshot = await getDocs(q);
-          querySnapshot.forEach((doc) => {
-            foundMenuItems.push({ id: doc.id, ...doc.data() });
-          });
-        } catch (e) {
-          console.error("Error fetching menu items from firebase", e);
+        // 1. Check Firestore `restaurants/{id}` for owner-managed data
+        if (!restaurantId.startsWith('gp_')) {
+          try {
+            const snap = await getDoc(doc(db, 'restaurants', restaurantId));
+            if (snap.exists()) {
+              found = { id: snap.id, ...(snap.data() as any) } as Restaurant;
+            }
+          } catch {}
         }
 
-
-        if (restaurantRes && restaurantRes.ok) {
-          const restaurantData = await restaurantRes.json();
-          foundRestaurant = restaurantData.restaurant ? { ...restaurantData.restaurant, ...restaurantData } : restaurantData;
-          if (restaurantData.menuItems && Array.isArray(restaurantData.menuItems) && restaurantData.menuItems.length > 0) {
-            foundMenuItems = restaurantData.menuItems;
-          }
-        }
-        if (prodRes && prodRes.ok) {
-          const prodData = await prodRes.json();
-          if (Array.isArray(prodData) && prodData.length > 0) {
-            foundMenuItems = prodData;
-          }
+        // 2. Fallback to discovered backend cache
+        if (!found) {
+          found = await fetchDiscoveredPlaceById(restaurantId);
         }
 
-        if (foundRestaurant) {
-          setRestaurant(foundRestaurant);
-        } else if (!restaurant) {
-          const fallback = FALLBACK_JALPAIGURI_RESTAURANTS.find(s => s.id === restaurantId);
-          if (fallback) setRestaurant(fallback);
+        if (!cancelled && found) {
+          setRawRestaurant(found);
         }
 
-        if (foundMenuItems.length > 0) {
-          setMenuItems(foundMenuItems);
+        // 3. Load real structured digital menu from Firestore subcollection
+        if (!restaurantId.startsWith('gp_')) {
+          try {
+            const q = query(collection(db, 'restaurants', restaurantId, 'menuItems'));
+            const menuSnap = await getDocs(q);
+            const items = menuSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as MenuItem));
+            if (!cancelled) setRawMenuItems(items);
+          } catch {}
         }
-      } catch (err) {
-        console.error('Error fetching restaurant detail:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurantId, passedData]);
 
-    fetchRestaurantAndMenuItems();
+  // Live subscription to admin editorial overrides (never overwritten by discovery refresh)
+  useEffect(() => {
+    if (!restaurantId) return;
+    const unsub = onSnapshot(
+      doc(db, 'dining_overrides', restaurantId),
+      (snap) => {
+        if (snap.exists()) {
+          setOverrideDoc({ id: snap.id, ...(snap.data() as any) } as DiningEditorialOverride);
+        } else {
+          setOverrideDoc(null);
+        }
+      },
+      () => {
+        setOverrideDoc(null);
+      }
+    );
+    return () => unsub();
   }, [restaurantId]);
+
+  const restaurant = useMemo(
+    () => (rawRestaurant ? applyDiningOverride(rawRestaurant, overrideDoc) : null),
+    [rawRestaurant, overrideDoc]
+  );
+
+  const menuItems = useMemo(() => {
+    if (overrideDoc?.menuPublished && Array.isArray(overrideDoc.menuItems) && overrideDoc.menuItems.length > 0) {
+      return overrideDoc.menuItems;
+    }
+    return rawMenuItems;
+  }, [overrideDoc, rawMenuItems]);
+
+  const userLat =
+    typeof location?.lat === 'number' && Number.isFinite(location.lat)
+      ? location.lat
+      : JALPAIGURI_CORE_CENTER.lat;
+  const userLng =
+    typeof location?.lng === 'number' && Number.isFinite(location.lng)
+      ? location.lng
+      : JALPAIGURI_CORE_CENTER.lng;
+
+  const distanceText = useMemo(() => {
+    if (!restaurant) return '';
+    if (typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number') {
+      const km = calculateHaversineDistance(userLat, userLng, restaurant.lat, restaurant.lng);
+      return formatDistanceString(km);
+    }
+    return restaurant.distanceText || '';
+  }, [restaurant, userLat, userLng]);
+
+  const menuCategories = useMemo(
+    () => ['All', ...Array.from(new Set(menuItems.map((m) => m.category || 'General')))],
+    [menuItems]
+  );
+
+  const filteredMenu = useMemo(() => {
+    const q = menuSearch.toLowerCase().trim();
+    return menuItems.filter((item) => {
+      if (selectedMenuCat !== 'All' && (item.category || 'General') !== selectedMenuCat) return false;
+      if (q && !item.name.toLowerCase().includes(q) && !(item.description || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [menuItems, selectedMenuCat, menuSearch]);
+
+  const galleryImages = useMemo(() => {
+    if (!restaurant) return [];
+    const list: string[] = [];
+    if (restaurant.photoUrl) list.push(restaurant.photoUrl);
+    if (restaurant.insidePhotoUrl) list.push(restaurant.insidePhotoUrl);
+    if (Array.isArray(restaurant.photos)) {
+      restaurant.photos.forEach((p) => {
+        if (p && !list.includes(p)) list.push(p);
+      });
+    }
+    return list;
+  }, [restaurant]);
+
+  const menuImages = useMemo(() => {
+    if (!restaurant) return [];
+    const list: string[] = [];
+    if (restaurant.menuPhotoUrl) list.push(restaurant.menuPhotoUrl);
+    if (Array.isArray(restaurant.menuImages)) {
+      restaurant.menuImages.forEach((p) => {
+        if (p && !list.includes(p)) list.push(p);
+      });
+    }
+    return list;
+  }, [restaurant]);
+
+  const isSaved = restaurant ? savedIds.includes(restaurant.id) : false;
+
+  const handleToggleSave = async () => {
+    if (!restaurant) return;
+    const next = isSaved ? savedIds.filter((x) => x !== restaurant.id) : [restaurant.id, ...savedIds];
+    setSavedIds(next);
+    setLocalSavedRestaurantIds(next);
+    showToast(isSaved ? 'Removed from saved places' : 'Saved to favourites');
+
+    if (firebaseUser && !isSandbox) {
+      const docId = `${firebaseUser.uid}_${restaurant.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      try {
+        if (isSaved) {
+          await deleteDoc(doc(db, 'savedRestaurants', docId));
+        } else {
+          await setDoc(doc(db, 'savedRestaurants', docId), {
+            userId: firebaseUser.uid,
+            restaurantId: restaurant.id,
+            name: restaurant.name,
+            category: restaurant.category,
+            locality: restaurant.locality,
+            savedAt: new Date().toISOString()
+          });
+        }
+      } catch {}
+    }
+  };
+
+  const handleDirections = () => {
+    if (!restaurant) return;
+    navigate('maps-explorer', {
+      viewMode: 'map',
+      autoRoute: true,
+      targetPlace: {
+        id: restaurant.id,
+        placeId: restaurant.placeId || restaurant.id,
+        name: restaurant.name,
+        category: 'Cafés & Dining',
+        subcategory: restaurant.category,
+        formattedAddress: restaurant.address || restaurant.locality,
+        lat: restaurant.lat,
+        lng: restaurant.lng,
+        phone: restaurant.phone,
+        distanceText
+      }
+    });
+  };
+
+  const handleShare = () => {
+    if (!restaurant) return;
+    const text = `${restaurant.name} — ${restaurant.address || restaurant.locality}, Jalpaiguri`;
+    if (navigator.share) {
+      navigator.share({ title: `${restaurant.name} • MYJPG`, text, url: window.location.href }).catch(() => {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      showToast('Details copied to clipboard!');
+    }
+  };
+
+  const handleRequestMenu = async () => {
+    if (!restaurant || menuRequested) return;
+    if (isSandbox) {
+      setMenuRequested(true);
+      showToast('Menu request recorded in sandbox mode.');
+      return;
+    }
+    if (!firebaseUser) {
+      showToast('Sign in to request a menu.');
+      navigate('auth');
+      return;
+    }
+    try {
+      const reqId = `menureq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await setDoc(doc(db, 'menuRequests', reqId), {
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        locality: restaurant.locality,
+        requestedByUid: firebaseUser.uid,
+        requestedByName: user?.name || firebaseUser.displayName || 'Citizen',
+        status: 'open',
+        createdAt: new Date().toISOString()
+      });
+      setMenuRequested(true);
+      showToast('Menu request sent! Owners & admins have been notified.');
+    } catch {
+      showToast('Could not submit request right now.');
+    }
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restaurant) return;
+    if (isSandbox) {
+      setShowReportModal(false);
+      showToast('Report recorded in sandbox mode.');
+      return;
+    }
+    if (!firebaseUser) {
+      showToast('Please sign in to report an issue.');
+      navigate('auth');
+      return;
+    }
+    setSubmittingReport(true);
+    try {
+      const repId = `foodrep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await setDoc(doc(db, 'restaurantReports', repId), {
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        reporterUid: firebaseUser.uid,
+        reason: reportReason,
+        details: reportDetails.trim(),
+        status: 'open',
+        createdAt: new Date().toISOString()
+      });
+      setShowReportModal(false);
+      setReportDetails('');
+      showToast('Report submitted for admin review.');
+    } catch {
+      showToast('Failed to submit report.');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const handleSubmitClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restaurant) return;
+    if (isSandbox) {
+      setShowClaimModal(false);
+      showToast('Claim recorded in sandbox mode.');
+      return;
+    }
+    if (!firebaseUser) {
+      showToast('Please sign in to claim this listing.');
+      navigate('auth');
+      return;
+    }
+    setSubmittingClaim(true);
+    try {
+      const claimId = `claim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await setDoc(doc(db, 'restaurantClaims', claimId), {
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        claimantUid: firebaseUser.uid,
+        claimantName: user?.name || firebaseUser.displayName || 'Owner',
+        claimantPhone: claimPhone.trim(),
+        notes: claimNotes.trim(),
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      });
+      setShowClaimModal(false);
+      setClaimNotes('');
+      showToast('Claim request submitted! Verification required before control is granted.');
+    } catch {
+      showToast('Failed to submit claim request.');
+    } finally {
+      setSubmittingClaim(false);
+    }
+  };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] flex flex-col items-center justify-center p-6 space-y-3">
-        <div className="w-10 h-10 border-4 border-[#007AFF] border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs font-bold text-[#55685F] dark:text-[#A2B3AA]">
-          {language === 'bn' ? 'দোকানের বিবরণ লোড হচ্ছে...' : 'Loading restaurant catalog...'}
-        </p>
+      <div className="min-h-full max-w-md mx-auto bg-gradient-to-b from-[#EFF6FF] to-white dark:from-[#060E1F] dark:to-[#0B132B] p-4 space-y-4">
+        <div className="h-56 rounded-3xl bg-sky-100/80 dark:bg-[#0F1C36] animate-pulse" />
+        <div className="h-7 w-2/3 rounded-xl bg-sky-100/80 dark:bg-[#0F1C36] animate-pulse" />
+        <div className="h-4 w-1/2 rounded-lg bg-sky-100/80 dark:bg-[#0F1C36] animate-pulse" />
+        <div className="flex items-center justify-center pt-6 text-xs font-bold text-sky-700 dark:text-sky-300 gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Loading dining details...</span>
+        </div>
       </div>
     );
   }
 
   if (!restaurant) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] p-6 text-center space-y-4">
+      <div className="min-h-full max-w-md mx-auto bg-gradient-to-b from-[#EFF6FF] to-white dark:from-[#060E1F] dark:to-[#0B132B] p-6 text-center space-y-4">
         <button
+          type="button"
           onClick={goBack}
-          className="p-2 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10"
+          className="w-10 h-10 rounded-full bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center cursor-pointer"
         >
-          <ArrowLeft className="w-5 h-5 text-gray-700 dark:text-white" />
+          <ArrowLeft className="w-5 h-5 text-slate-800 dark:text-white" />
         </button>
-        <h2 className="text-base font-bold text-[#11241C] dark:text-white">Restaurant Not Found</h2>
-        <p className="text-xs text-gray-500">The requested store profile could not be loaded.</p>
+        <h2 className="text-base font-black text-slate-900 dark:text-white">Place Not Found</h2>
+        <p className="text-xs font-semibold text-slate-500 dark:text-sky-200/75">
+          This listing may have been removed or is not yet cached.
+        </p>
       </div>
     );
   }
 
-  // Filter menuItems
-  const menuItemCategories = ['All', ...Array.from(new Set(menuItems.map(p => p.category)))];
-
-  const filteredMenuItems = menuItems.filter(p => {
-    if (selectedMenuItemCategory !== 'All' && p.category !== selectedMenuItemCategory) {
-      return false;
-    }
-    if (menuItemSearch.trim()) {
-      const q = menuItemSearch.toLowerCase();
-      const matchName = p.name.toLowerCase().includes(q);
-      const matchBn = (p.nameBengali || '').toLowerCase().includes(q);
-      const matchCat = p.category.toLowerCase().includes(q);
-      if (!matchName && !matchBn && !matchCat) return false;
-    }
-    return true;
-  });
-
-  const handleShare = () => {
-    if (!restaurant) return;
-    const phone = restaurant.phone || (restaurant as any).ownerPhone || '';
-    if (navigator.share) {
-      navigator.share({
-        title: `${restaurant.name} - MYJPG`,
-        text: `Check out ${restaurant.name} in ${restaurant.locality}, Jalpaiguri! Contact: ${phone}`,
-        url: window.location.href
-      }).catch(() => {});
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
-      setToastMessage(language === 'bn' ? 'লিঙ্ক কপি করা হয়েছে!' : 'Restaurant link copied to clipboard!');
-      setTimeout(() => setToastMessage(null), 3000);
-    }
-  };
-
-  const handleMenuItemOrder = (menuItem: MenuItem) => {
-    if (!restaurant) return;
-    const text = `Nomoshkar ${restaurant.name}! I want to order/inquire about "${menuItem.name}" (Price: ₹${menuItem.price}/${menuItem.unit}) which I saw on MYJPG. Is this available right now?`;
-    const waPhone = (restaurant.whatsappNumber || restaurant.phone || (restaurant as any).ownerPhone || '9832011094').replace(/\D/g, '');
-    openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
-  };
+  const facilities = restaurant.facilities || {};
+  const hasAnyFacility =
+    facilities.dineIn ||
+    facilities.takeaway ||
+    facilities.delivery ||
+    restaurant.deliveryAvailable ||
+    facilities.parking ||
+    facilities.ac ||
+    facilities.outdoorSeating ||
+    facilities.vegOptions;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] pb-28 max-w-md mx-auto select-none transition-colors">
-      {/* Top Floating Action Bar */}
-      <div className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#0B132B]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between border-b border-[#E8E4DA]/60 dark:border-white/10">
+    <div className="min-h-full bg-gradient-to-b from-[#EFF6FF] via-[#F7FBFF] to-white dark:from-[#060E1F] dark:via-[#0B152B] dark:to-[#091224] pb-28 max-w-md mx-auto w-full select-none overflow-x-clip">
+      {/* Top Action Header */}
+      <header className="sticky top-0 z-30 bg-gradient-to-br from-[#DBEAFE]/95 via-[#EFF6FF]/95 to-white/95 dark:from-[#0B1D3B]/95 dark:via-[#0D1A33]/95 dark:to-[#091224]/95 backdrop-blur-lg px-4 py-3 flex items-center justify-between gap-2 border-b border-sky-200/80 dark:border-sky-800/40">
         <button
+          type="button"
           onClick={goBack}
-          className="w-10 h-10 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
+          className="w-9 h-9 shrink-0 rounded-full bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center text-slate-800 dark:text-white cursor-pointer active:scale-95 transition-all"
+          aria-label="Go Back"
         >
-          <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+          <ArrowLeft className="w-4 h-4 stroke-[2.4]" />
         </button>
 
-        <span className="font-extrabold text-sm text-[#11241C] dark:text-white truncate max-w-[200px]">
+        <span className="font-black text-sm text-slate-900 dark:text-white truncate flex-1 text-center">
           {restaurant.name}
         </span>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
+            type="button"
+            onClick={handleToggleSave}
+            className="w-9 h-9 rounded-full bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+            aria-label="Save"
+          >
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-sky-500 text-sky-500' : 'text-slate-700 dark:text-white'}`} />
+          </button>
+          <button
+            type="button"
             onClick={handleShare}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-white shadow-xs hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-            title="Share"
+            className="w-9 h-9 rounded-full bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center text-slate-700 dark:text-white cursor-pointer active:scale-95 transition-all"
+            aria-label="Share"
           >
             <Share2 className="w-4 h-4" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {toastMessage && (
-        <div className="mx-4 mt-2 bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl shadow-md text-center flex items-center justify-center gap-2 animate-fade-in">
+      {toastMsg && (
+        <div className="mx-4 mt-2.5 bg-gradient-to-r from-sky-600 to-blue-700 text-white text-xs font-bold py-2 px-3 rounded-xl shadow-md text-center animate-fade-up flex items-center justify-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>{toastMessage}</span>
+          <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* Hero Banner Image */}
-      <div className="relative h-56 w-full bg-gray-200 dark:bg-gray-800">
-        <img
-          src={customPhoto || restaurant.photoUrl || 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=800&auto=format&fit=crop&q=80'}
+      {/* Hero 16:9 Photo */}
+      <div className="relative aspect-video w-full bg-sky-100 dark:bg-[#0F1C36] overflow-hidden">
+        <DiningPhoto
+          src={restaurant.photoUrl}
+          placeId={restaurant.placeId}
+          photoRef={restaurant.photoRef}
+          category={restaurant.category}
           alt={restaurant.name}
-          className="w-full h-full object-cover"
+          width={1000}
+          height={560}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
-
-        {/* Upload Photo Button in Banner */}
-        <button
-          onClick={() => setIsPhotoModalOpen(true)}
-          className="absolute top-4 right-4 px-3 py-1.5 bg-black/50 hover:bg-black/70 backdrop-blur-md rounded-full text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer border border-white/20 z-10"
-          title="Upload restaurant photo"
-        >
-          <Camera className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Upload Photo</span>
-        </button>
-
-        <div className="absolute bottom-4 left-4 right-4 text-white">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            {(restaurant.isFeatured || (restaurant as any).featured) && (
-              <span className="bg-amber-400 text-amber-950 font-black text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider flex items-center gap-1">
-                <Sparkles className="w-2.5 h-2.5 fill-amber-950" />
-                <span>Featured</span>
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent pointer-events-none" />
+        <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2 text-white">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {restaurant.isVerified && (restaurant.source === 'myjpg' || restaurant._hasAdminOverride) && (
+              <span className="bg-sky-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" />
+                {restaurant.source === 'myjpg' ? 'Verified Partner' : 'Verified'}
               </span>
             )}
-            {(restaurant.isVerified || (restaurant as any).status === 'verified') && (
-              <span className="bg-blue-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-md flex items-center gap-1">
-                <CheckCircle2 className="w-2.5 h-2.5 text-blue-200" />
-                <span>Verified RestaurantOwner</span>
+            {restaurant.isClosed ? (
+              <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-rose-600">
+                Closed
+              </span>
+            ) : typeof restaurant.isOpen === 'boolean' ? (
+              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${restaurant.isOpen ? 'bg-sky-500' : 'bg-rose-500'}`}>
+                {restaurant.isOpen ? 'Open Now' : 'Closed'}
+              </span>
+            ) : null}
+            {restaurant.priceRangeText && (
+              <span className="bg-slate-950/60 backdrop-blur-xs text-[10px] font-black px-2 py-0.5 rounded-full">
+                {restaurant.priceRangeText}
               </span>
             )}
-            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
-              restaurant.isOpen ? 'bg-blue-500 text-white' : 'bg-rose-500 text-white'
-            }`}>
-              {restaurant.isOpen ? (language === 'bn' ? 'এখন খোলা' : 'Open Now') : (language === 'bn' ? 'বন্ধ' : 'Closed')}
-            </span>
           </div>
-
-          <h1 className="text-xl font-black text-white leading-tight">
-            {restaurant.name}
-          </h1>
-          {(restaurant.nameBengali || (restaurant as any).nameBn) && (
-            <p className="text-xs font-bold text-blue-300">
-              {restaurant.nameBengali || (restaurant as any).nameBn}
-            </p>
-          )}
         </div>
       </div>
 
+      {/* Identity & Primary Actions */}
       <div className="p-4 space-y-4">
-        {/* Core Metadata Card */}
-        <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-3">
-          {/* Category & Rating */}
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-[#007AFF] dark:text-blue-400 bg-[#E6F4EA] dark:bg-blue-950/60 px-2.5 py-1 rounded-xl border border-blue-200/50 dark:border-blue-800/40">
-              {restaurant.category}
-            </span>
-
-            <div className="flex items-center gap-1 bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 px-2.5 py-1 rounded-xl">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-black text-[#11241C] dark:text-white">{restaurant.rating || 4.8}</span>
-              <span className="text-[10px] text-[#73827B] dark:text-[#A2B3AA]">({restaurant.reviewCount || 20} reviews)</span>
-            </div>
-          </div>
-
-          {/* Locality & Address */}
-          <div className="space-y-1 text-xs">
-            <div className="flex items-start gap-2 text-[#11241C] dark:text-white font-semibold">
-              <MapPin className="w-4 h-4 text-[#007AFF] dark:text-blue-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">{restaurant.address}, {restaurant.locality}</p>
-                {restaurant.landmark && (
-                  <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">Near {restaurant.landmark}</p>
-                )}
-                <p className="text-[11px] text-gray-500">PIN: {restaurant.pincode} • Jalpaiguri, WB</p>
-              </div>
-            </div>
-
-            {/* Operating Hours */}
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-[#55685F] dark:text-[#A2B3AA] pt-1">
-              <Clock className="w-4 h-4 text-[#007AFF] dark:text-blue-400 shrink-0" />
-              <span>
-                {restaurant.openingHours?.open || (restaurant as any).openingTime || '08:00 AM'} to {restaurant.openingHours?.close || (restaurant as any).closingTime || '09:00 PM'}
-              </span>
-              {(restaurant.openingHours?.weeklyOff || (restaurant as any).weeklyOff) && (restaurant.openingHours?.weeklyOff !== 'None' && (restaurant as any).weeklyOff !== 'None') && (
-                <span className="text-rose-600 dark:text-rose-400 font-bold">
-                  (Closed: {restaurant.openingHours?.weeklyOff || (restaurant as any).weeklyOff})
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Delivery & UPI Badges */}
-          <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/10 flex items-center justify-between text-xs flex-wrap gap-2">
-            {(restaurant.deliveryAvailable ?? (restaurant as any).homeDelivery ?? true) ? (
-              <div className="flex items-center gap-1.5 text-blue-800 dark:text-blue-300 font-bold bg-[#E6F4EA] dark:bg-blue-950/60 px-2.5 py-1 rounded-xl">
-                <Truck className="w-3.5 h-3.5 text-blue-600" />
-                <span>{language === 'bn' ? 'হোম ডেলিভারি উপলব্ধ' : 'Home Delivery Available'}</span>
-              </div>
-            ) : (
-              <span className="text-[11px] text-gray-500 font-semibold">{language === 'bn' ? 'দোকানে এসে সংগ্রহ' : 'In-Store Pickup Only'}</span>
-            )}
-
-            {restaurant.paymentMethods?.includes('UPI') && (
-              <button
-                onClick={() => setShowUpiModal(true)}
-                className="flex items-center gap-1.5 text-[#007AFF] dark:text-blue-300 font-bold bg-[#D2EBE0] dark:bg-blue-950/70 px-2.5 py-1 rounded-xl hover:bg-[#C2E4D5] cursor-pointer transition-colors"
+        <div className="animate-fade-up space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {(restaurant.categories && restaurant.categories.length > 0 ? restaurant.categories : [restaurant.category]).map((c) => (
+              <span
+                key={c}
+                className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300"
               >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>{language === 'bn' ? 'UPI পেমেন্ট QR' : 'Pay via UPI'}</span>
+                {c}
+              </span>
+            ))}
+          </div>
+
+          <h1 className="text-xl font-black text-slate-900 dark:text-white leading-tight">
+            {restaurant.name}
+          </h1>
+          {restaurant.nameBengali && (
+            <p className="text-xs font-bold text-slate-500 dark:text-sky-200/75">{restaurant.nameBengali}</p>
+          )}
+
+          <div className="flex items-center gap-3 flex-wrap text-xs font-bold pt-0.5">
+            {restaurant.rating > 0 ? (
+              <span className="inline-flex items-center gap-1 bg-sky-50 dark:bg-sky-900/50 px-2.5 py-1 rounded-xl border border-sky-200/70 dark:border-sky-700/50 text-slate-900 dark:text-white">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                {restaurant.rating.toFixed(1)}
+                {restaurant.reviewCount > 0 && (
+                  <span className="text-slate-500 dark:text-sky-300/75 font-semibold">
+                    ({restaurant.reviewCount} reviews)
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-slate-400 font-semibold">No verified ratings yet</span>
+            )}
+            {distanceText && (
+              <span className="text-sky-700 dark:text-sky-300 inline-flex items-center gap-1">
+                <Navigation className="w-3.5 h-3.5" />
+                {distanceText} away
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs font-semibold text-slate-600 dark:text-sky-200/80 flex items-start gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
+            <span>{restaurant.address || `${restaurant.locality}, Jalpaiguri`}</span>
+          </p>
+
+          {restaurant.specialOffer && (
+            <div className="rounded-2xl bg-gradient-to-r from-amber-50 to-sky-50 dark:from-amber-950/40 dark:to-sky-950/40 border border-amber-200/70 dark:border-amber-700/40 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+              Offer: {restaurant.specialOffer}
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <button
+              type="button"
+              onClick={handleDirections}
+              className="py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm shadow-sky-500/20 active:scale-95 transition-all cursor-pointer"
+            >
+              <Navigation className="w-4 h-4" />
+              <span>Directions</span>
+            </button>
+
+            {restaurant.phone ? (
+              <button
+                type="button"
+                onClick={() => openResidentContact(`tel:${restaurant.phone!.replace(/\s+/g, '')}`)}
+                className="py-2.5 rounded-2xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+              >
+                <Phone className="w-4 h-4" />
+                <span>Call Now</span>
+              </button>
+            ) : restaurant.website ? (
+              <button
+                type="button"
+                onClick={() => openResidentContact(restaurant.website!, '_blank')}
+                className="py-2.5 rounded-2xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+              >
+                <Globe className="w-4 h-4" />
+                <span>Website</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="py-2.5 rounded-2xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/60 text-sky-700 dark:text-sky-200 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            {restaurant.whatsappNumber && (
+              <button
+                type="button"
+                onClick={() => {
+                  const clean = restaurant.whatsappNumber!.replace(/\D/g, '');
+                  openResidentContact(
+                    `https://wa.me/91${clean.slice(-10)}?text=${encodeURIComponent(`Nomoshkar! Found ${restaurant.name} on MYJPG.`)}`,
+                    '_blank'
+                  );
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                WhatsApp
+              </button>
+            )}
+            {restaurant.website && (
+              <button
+                type="button"
+                onClick={() => openResidentContact(restaurant.website!, '_blank')}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Website
+              </button>
+            )}
+            {restaurant.instagramUrl && (
+              <button
+                type="button"
+                onClick={() => openResidentContact(restaurant.instagramUrl!, '_blank')}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Instagram className="w-3.5 h-3.5" />
+                Instagram
+              </button>
+            )}
+            {restaurant.facebookUrl && (
+              <button
+                type="button"
+                onClick={() => openResidentContact(restaurant.facebookUrl!, '_blank')}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Facebook className="w-3.5 h-3.5" />
+                Facebook
               </button>
             )}
           </div>
         </div>
 
-        {/* Instant Action Bar: Call, WhatsApp, Directions */}
-        <div className="grid grid-cols-3 gap-2">
-          {/* Call */}
-          <button
-            onClick={() => {
-              const ph = restaurant.phone || (restaurant as any).ownerPhone || '+919832011094';
-              openResidentContact(`tel:${ph.replace(/\s+/g, '')}`);
-            }}
-            className="py-3 px-3 rounded-2xl bg-[#D2EBE0] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 font-bold text-xs flex flex-col items-center justify-center gap-1 hover:bg-[#C2E4D5] active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer border border-blue-200/50 dark:border-blue-800/40"
-          >
-            <Phone className="w-4 h-4" />
-            <span>{language === 'bn' ? 'কল করুন' : 'Call Restaurant'}</span>
-          </button>
-
-          {/* WhatsApp */}
-          <button
-            onClick={() => {
-              const text = `Nomoshkar ${restaurant.name}! I am contacting you from MYJPG app regarding your menuItems.`;
-              const waPhone = (restaurant.whatsappNumber || restaurant.phone || (restaurant as any).ownerPhone || '9832011094').replace(/\D/g, '');
-              openResidentContact(`https://wa.me/91${waPhone.slice(-10)}?text=${encodeURIComponent(text)}`, '_blank');
-            }}
-            className="py-3 px-3 rounded-2xl bg-blue-600 text-white font-bold text-xs flex flex-col items-center justify-center gap-1 hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-xs"
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span>{language === 'bn' ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
-          </button>
-
-          {/* Directions */}
-          <button
-            onClick={() => {
-              const q = encodeURIComponent(`${restaurant.name}, ${restaurant.locality}, Jalpaiguri, West Bengal`);
-              window.open(`https://www.google.com/maps/search/?api=1&query=${q}`, '_blank');
-            }}
-            className="py-3 px-3 rounded-2xl bg-[#007AFF] dark:bg-blue-700 text-white font-bold text-xs flex flex-col items-center justify-center gap-1 hover:bg-blue-700 active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer shadow-xs"
-          >
-            <MapPin className="w-4 h-4" />
-            <span>{language === 'bn' ? 'লোকেশন' : 'Directions'}</span>
-          </button>
+        {/* Section Tabs: Menu / Info & Map / Gallery */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#101F3A] border border-sky-200/70 dark:border-sky-800/40">
+          {([
+            { id: 'menu', label: isBengali ? 'মেনু' : 'Menu', icon: BookOpen },
+            { id: 'info', label: isBengali ? 'তথ্য ও ম্যাপ' : 'Info & Map', icon: MapPin },
+            { id: 'photos', label: isBengali ? 'ছবি' : 'Gallery', icon: Utensils }
+          ] as const).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-sky-200/75'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Tab Navigation: MenuItems, Info, Reviews */}
-        <div className="flex border-b border-[#E8E4DA] dark:border-white/10 text-xs font-bold">
-          <button
-            onClick={() => setActiveTab('catalog')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
-              activeTab === 'catalog'
-                ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
-                : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <Utensils className="w-4 h-4" />
-            <span>{language === 'bn' ? 'পণ্য তালিকা' : 'MenuItem Catalog'}</span>
-            <span className="text-[10px] bg-gray-200 dark:bg-gray-800 px-1.5 py-0.2 rounded-full">
-              {menuItems.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('info')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
-              activeTab === 'info'
-                ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
-                : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <span>{language === 'bn' ? 'দোকানের বিবরণ' : 'About & Delivery'}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('reviews')}
-            className={`flex-1 py-2.5 text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 border-b-2 ${
-              activeTab === 'reviews'
-                ? 'border-[#007AFF] text-[#007AFF] dark:border-blue-400 dark:text-blue-400 font-black'
-                : 'border-transparent text-[#55685F] dark:text-[#A2B3AA]'
-            }`}
-          >
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span>{language === 'bn' ? 'মতামত' : 'Reviews'}</span>
-          </button>
-        </div>
-
-        {/* TAB 1: PRODUCT CATALOG */}
-        {activeTab === 'catalog' && (
-          <div className="space-y-3">
-            {/* Search within catalog */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#55685F] dark:text-[#A2B3AA] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={menuItemSearch}
-                onChange={(e) => setMenuItemSearch(e.target.value)}
-                placeholder={language === 'bn' ? 'দোকানের মধ্যে পণ্য খুঁজুন...' : 'Search items in this store...'}
-                className="w-full pl-9 pr-4 py-2 bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-xl text-xs font-semibold text-[#11241C] dark:text-white placeholder:text-gray-400 focus:outline-none focus:border-[#007AFF]"
-              />
-            </div>
-
-            {/* Category pills */}
-            {menuItemCategories.length > 2 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-                {menuItemCategories.map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedMenuItemCategory(cat)}
-                    className={`px-3 py-1 rounded-lg font-bold shrink-0 transition-all cursor-pointer ${
-                      selectedMenuItemCategory === cat
-                        ? 'bg-[#007AFF] text-white'
-                        : 'bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-gray-700 dark:text-gray-300'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+        {/* MENU TAB */}
+        {activeTab === 'menu' && (
+          <section className="space-y-3 animate-fade-up">
+            {/* Uploaded Menu Photos & PDFs */}
+            {(menuImages.length > 0 || restaurant.menuPdfUrl) && (
+              <div className="space-y-2">
+                <p className="text-xs font-black text-slate-900 dark:text-white">Official Menu Sheets</p>
+                <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                  {menuImages.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setZoomedImage(imgUrl)}
+                      className="relative shrink-0 w-36 h-48 rounded-2xl overflow-hidden border border-sky-200 dark:border-sky-800/50 cursor-pointer"
+                    >
+                      <img src={imgUrl} alt={`Menu page ${idx + 1}`} className="w-full h-full object-cover" />
+                      <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-slate-950/65 text-white flex items-center justify-center">
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
+                  ))}
+                  {restaurant.menuPdfUrl && (
+                    <button
+                      type="button"
+                      onClick={() => openResidentContact(restaurant.menuPdfUrl!, '_blank')}
+                      className="shrink-0 w-36 h-48 rounded-2xl border border-dashed border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-[#132342] flex flex-col items-center justify-center gap-2 text-sky-700 dark:text-sky-200 text-xs font-bold p-3 cursor-pointer"
+                    >
+                      <FileText className="w-8 h-8" />
+                      <span>Open Menu PDF</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
-            {/* MenuItem items list */}
-            {filteredMenuItems.length === 0 ? (
-              <div className="py-8 text-center bg-white dark:bg-[#0F172A] rounded-2xl border border-[#E8E4DA] dark:border-white/10 p-6 space-y-2">
-                <Utensils className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto" />
-                <p className="text-xs font-bold text-[#11241C] dark:text-white">
-                  {language === 'bn' ? 'কোনো পণ্য পাওয়া যায়নি' : 'No items match your search'}
-                </p>
-                <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">
-                  {language === 'bn' ? 'সরাসরি হোয়াটসঅ্যাপে দোকানদারকে জিজ্ঞেস করতে পারেন।' : 'You can message the restaurantOwner directly on WhatsApp to ask about inventory.'}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                {filteredMenuItems.map((menuItem) => (
-                  <div
-                    key={menuItem.id}
-                    className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-2xl overflow-hidden p-2.5 flex flex-col justify-between shadow-2xs hover:border-[#007AFF] transition-colors"
-                  >
-                    <div>
-                      {/* MenuItem Image */}
-                      {menuItem.photoUrl && (
-                        <div className="h-28 w-full rounded-xl overflow-hidden mb-2 bg-gray-100 dark:bg-gray-800">
-                          <img
-                            src={menuItem.photoUrl}
-                            alt={menuItem.name}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
+            {/* Digital Menu */}
+            {menuItems.length > 0 ? (
+              <div className="space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                    placeholder="Search menu items..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+                  />
+                </div>
 
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-[10px] font-bold text-gray-500 uppercase truncate">
-                          {menuItem.category}
-                        </span>
-                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-md ${
-                          menuItem.inStock
-                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                        }`}>
-                          {menuItem.inStock ? (language === 'bn' ? 'স্টকে আছে' : 'In Stock') : (language === 'bn' ? 'স্টক শেষ' : 'Out of Stock')}
-                        </span>
-                      </div>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {menuCategories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedMenuCat(cat)}
+                      className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                        selectedMenuCat === cat
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-white dark:bg-[#132342] text-slate-700 dark:text-sky-100 border-sky-200 dark:border-sky-800'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
 
-                      <h4 className="font-extrabold text-xs text-[#11241C] dark:text-white leading-snug line-clamp-2">
-                        {menuItem.name}
-                      </h4>
-                      {menuItem.nameBengali && (
-                        <p className="text-[10px] text-blue-700 dark:text-blue-400 font-semibold truncate">
-                          {menuItem.nameBengali}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-2.5 pt-2 border-t border-[#F0ECE1] dark:border-white/10">
-                      <div className="flex items-baseline gap-1.5 mb-2">
-                        <span className="text-sm font-black text-[#11241C] dark:text-white">
-                          ₹{menuItem.price}
-                        </span>
-                        {menuItem.discountPrice && (
-                          <span className="text-[10px] line-through text-gray-400 font-semibold">
-                            ₹{menuItem.discountPrice}
+                <div className="space-y-2.5">
+                  {filteredMenu.map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 rounded-2xl p-3 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`w-3 h-3 rounded-xs border flex items-center justify-center shrink-0 ${
+                              item.isVeg ? 'border-emerald-600' : item.isEgg ? 'border-amber-500' : 'border-rose-600'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                item.isVeg ? 'bg-emerald-600' : item.isEgg ? 'bg-amber-500' : 'bg-rose-600'
+                              }`}
+                            />
                           </span>
+                          <p className="text-xs font-black text-slate-900 dark:text-white">{item.name}</p>
+                        </div>
+                        {item.description && (
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-sky-200/75 mt-1">
+                            {item.description}
+                          </p>
                         )}
-                        <span className="text-[10px] text-gray-500 font-semibold">
-                          /{menuItem.unit}
-                        </span>
+                        <div className="mt-1.5 flex items-center gap-2 text-xs font-black text-sky-700 dark:text-sky-300">
+                          {item.discountPrice ? (
+                            <>
+                              <span>₹{item.discountPrice}</span>
+                              <span className="text-[10px] line-through text-slate-400">₹{item.price}</span>
+                            </>
+                          ) : (
+                            <span>₹{item.price}</span>
+                          )}
+                          {item.inStock === false && (
+                            <span className="text-[10px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full">
+                              Unavailable
+                            </span>
+                          )}
+                        </div>
                       </div>
-
-                      <button
-                        onClick={() => handleMenuItemOrder(menuItem)}
-                        className="w-full py-1.5 px-2 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all cursor-pointer"
-                      >
-                        <MessageSquare className="w-3 h-3" />
-                        <span>{language === 'bn' ? 'অর্ডার করুন' : 'Order'}</span>
-                      </button>
+                      {item.photoUrl && (
+                        <img
+                          src={item.photoUrl}
+                          alt={item.name}
+                          className="w-16 h-16 rounded-xl object-cover shrink-0"
+                        />
+                      )}
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: ABOUT & DELIVERY */}
-        {activeTab === 'info' && (
-          <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-4 text-xs">
-            <div>
-              <h3 className="font-extrabold text-sm text-[#11241C] dark:text-white mb-1">
-                {language === 'bn' ? 'দোকানের পরিচিতি' : 'About This Restaurant'}
-              </h3>
-              <p className="text-[#55685F] dark:text-[#A2B3AA] leading-relaxed font-semibold">
-                {restaurant.description || 'Welcome to our restaurant in Jalpaiguri. We offer fresh quality menuItems, reasonable prices, and dependable service to all customers.'}
-              </p>
-            </div>
-
-            {restaurant.photos && restaurant.photos.length > 0 && (
-              <div className="pt-3 border-t border-[#F0ECE1] dark:border-white/10 space-y-2">
-                <h4 className="font-extrabold text-xs text-[#11241C] dark:text-white">
-                  {language === 'bn' ? 'গ্যালারি' : 'Gallery & Atmosphere'}
-                </h4>
-                <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
-                  {restaurant.photos.map((url, uidx) => (
-                    <img
-                      key={uidx}
-                      src={url}
-                      alt={`${restaurant.name} Gallery`}
-                      className="w-24 h-24 rounded-2xl object-cover border border-[#E8E4DA] dark:border-white/10 shrink-0 cursor-pointer"
-                      referrerPolicy="no-referrer"
-                    />
                   ))}
                 </div>
               </div>
-            )}
-
-            <div className="pt-3 border-t border-[#F0ECE1] dark:border-white/10 space-y-2">
-              <h4 className="font-extrabold text-xs text-[#11241C] dark:text-white">
-                {language === 'bn' ? 'ডেলিভারি সংক্রান্ত তথ্য' : 'Delivery Details'}
-              </h4>
-              <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold">
-                <div className="p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10">
-                  <span className="text-gray-500 block">Home Delivery</span>
-                  <span className="font-bold text-[#11241C] dark:text-white">
-                    {restaurant.deliveryAvailable ? 'Available' : 'Coffee Pickup Only'}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10">
-                  <span className="text-gray-500 block">Delivery Radius</span>
-                  <span className="font-bold text-[#11241C] dark:text-white">
-                    {restaurant.deliveryRadiusKm ? `Up to ${restaurant.deliveryRadiusKm} km` : 'Jalpaiguri Town'}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10">
-                  <span className="text-gray-500 block">Minimum Order</span>
-                  <span className="font-bold text-[#11241C] dark:text-white">
-                    ₹{restaurant.minOrderAmount || '0'}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10">
-                  <span className="text-gray-500 block">Free Delivery Above</span>
-                  <span className="font-bold text-blue-600">
-                    ₹{restaurant.freeDeliveryAbove || '300'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[#F0ECE1] dark:border-white/10 space-y-2">
-              <h4 className="font-extrabold text-xs text-[#11241C] dark:text-white">
-                {language === 'bn' ? 'পেমেন্ট মাধ্যম' : 'Accepted Payment Modes'}
-              </h4>
-              <div className="flex items-center gap-2 flex-wrap text-xs font-bold">
-                {(restaurant.paymentMethods || ['Cash', 'UPI']).map((m) => (
-                  <span
-                    key={m}
-                    className="px-3 py-1 rounded-xl bg-[#E6F4EA] dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 border border-blue-200/50"
+            ) : menuImages.length === 0 && !restaurant.menuPdfUrl ? (
+              <div className="py-10 px-5 rounded-3xl bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 text-center space-y-3">
+                <BookOpen className="w-9 h-9 text-sky-500 mx-auto" />
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Menu not available yet.</h3>
+                <p className="text-xs font-semibold text-slate-500 dark:text-sky-200/75 max-w-xs mx-auto">
+                  We only publish verified menus provided by owners or official sources. Request it below and we&apos;ll notify the owner.
+                </p>
+                <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    onClick={handleRequestMenu}
+                    disabled={menuRequested}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-black disabled:opacity-60 cursor-pointer"
                   >
-                    ✓ {m}
-                  </span>
-                ))}
+                    {menuRequested ? 'Menu Requested ✓' : 'Request Menu'}
+                  </button>
+                  {restaurant.website && (
+                    <button
+                      type="button"
+                      onClick={() => openResidentContact(restaurant.website!, '_blank')}
+                      className="px-4 py-2 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      View Official Website
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+            ) : null}
+          </section>
         )}
 
-        {/* TAB 3: REVIEWS */}
-        {activeTab === 'reviews' && (
-          <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-2xl font-black text-[#11241C] dark:text-white">
-                  {restaurant.rating}
-                </span>
-                <span className="text-xs text-gray-500 ml-1 font-semibold">/ 5.0</span>
-              </div>
-              <span className="text-xs font-bold text-blue-700 dark:text-blue-400 bg-[#E6F4EA] dark:bg-blue-950/60 px-2 py-0.5 rounded-lg">
-                100% Jalpaiguri Local Reviews
-              </span>
-            </div>
-
-            <div className="divide-y divide-[#F0ECE1] dark:divide-white/10 pt-2">
-              <div className="py-2.5 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#11241C] dark:text-white">Pradeep Sarkar (Kadamtala)</span>
-                  <span className="text-[10px] text-gray-400">2 days ago</span>
-                </div>
-                <div className="flex items-center gap-0.5 text-amber-400">
-                  {'★★★★★'}
-                </div>
-                <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] font-semibold">
-                  Always fresh stock and very polite behavior. Fast delivery across Dinbazar area.
+        {/* INFO & MAP TAB */}
+        {activeTab === 'info' && (
+          <section className="space-y-4 animate-fade-up">
+            {restaurant.description && (
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 space-y-1.5">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">About</h3>
+                <p className="text-xs font-medium text-slate-600 dark:text-sky-200/80 leading-relaxed">
+                  {restaurant.description}
                 </p>
               </div>
+            )}
 
-              <div className="py-2.5 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#11241C] dark:text-white">Moumita Sen (Hakimpara)</span>
-                  <span className="text-[10px] text-gray-400">1 week ago</span>
+            {hasAnyFacility && (
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 space-y-2">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white">Verified Facilities</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {facilities.dineIn && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Dine-in</span>}
+                  {facilities.takeaway && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Takeaway</span>}
+                  {(facilities.delivery || restaurant.deliveryAvailable) && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Delivery</span>}
+                  {facilities.parking && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Parking</span>}
+                  {facilities.ac && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Air Conditioned</span>}
+                  {facilities.outdoorSeating && <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/40 text-sky-800 dark:text-sky-200 text-[11px] font-bold">Outdoor Seating</span>}
+                  {facilities.vegOptions && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1">
+                      <Leaf className="w-3 h-3" /> Vegetarian Options
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-center gap-0.5 text-amber-400">
-                  {'★★★★★'}
-                </div>
-                <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] font-semibold">
-                  Convenient WhatsApp ordering and UPI payment support. Very dependable.
-                </p>
               </div>
+            )}
+
+            {(restaurant.openingHours?.weekdayDescriptions?.length || (restaurant.openingHours?.open && restaurant.openingHours?.close)) && (
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1C36] border border-sky-200/80 dark:border-sky-800/50 space-y-2">
+                <h3 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-sky-500" /> Opening Hours
+                </h3>
+                {restaurant.openingHours?.weekdayDescriptions?.length ? (
+                  <ul className="space-y-1 text-[11px] font-semibold text-slate-600 dark:text-sky-200/80">
+                    {restaurant.openingHours.weekdayDescriptions.map((line, idx) => (
+                      <li key={idx}>{line}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-600 dark:text-sky-200/80">
+                    {restaurant.openingHours?.open} – {restaurant.openingHours?.close}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Embedded Mini Google Map */}
+            {mapsApiKey && typeof restaurant.lat === 'number' && typeof restaurant.lng === 'number' && (
+              <div className="rounded-2xl overflow-hidden border border-sky-200/80 dark:border-sky-800/50 h-52 bg-sky-50">
+                <MyJpgMapsProvider apiKey={mapsApiKey}>
+                  <GoogleMapCanvas
+                    mapId={DEFAULT_GOOGLE_MAP_ID}
+                    defaultCenter={{ lat: restaurant.lat, lng: restaurant.lng }}
+                    defaultZoom={16}
+                    colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
+                    gestureHandling="cooperative"
+                    streetViewControl={false}
+                    mapTypeControl={false}
+                    internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
+                    className="w-full h-full"
+                  >
+                    <AdvancedMarker position={{ lat: restaurant.lat, lng: restaurant.lng }} title={restaurant.name}>
+                      <Pin background="#0284C7" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                    </AdvancedMarker>
+                  </GoogleMapCanvas>
+                </MyJpgMapsProvider>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-[#0F1C36] border border-sky-200/70 dark:border-sky-800/40 text-[10.5px] font-semibold text-slate-500 dark:text-sky-300/75 space-y-1">
+              <p>Source: {restaurant.sourceAttribution || (restaurant.source === 'myjpg' ? 'MYJPG Owner Listing' : 'Google Places API (New)')}</p>
+              {restaurant.lastVerifiedAt && (
+                <p>Last verified: {new Date(restaurant.lastVerifiedAt).toLocaleString()}</p>
+              )}
             </div>
-          </div>
+
+            <div className="flex gap-2">
+              {restaurant.claimStatus !== 'claimed' && restaurant.source !== 'myjpg' && (
+                <button
+                  type="button"
+                  onClick={() => setShowClaimModal(true)}
+                  className="flex-1 py-2.5 rounded-2xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  Claim Business
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowReportModal(true)}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                Report Issue
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* GALLERY TAB */}
+        {activeTab === 'photos' && (
+          <section className="animate-fade-up grid grid-cols-2 gap-2.5">
+            {galleryImages.length > 0 ? (
+              galleryImages.map((img, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setZoomedImage(img)}
+                  className="aspect-video rounded-2xl overflow-hidden border border-sky-200/80 dark:border-sky-800/50 cursor-pointer"
+                >
+                  <img src={img} alt={`${restaurant.name} photo ${i + 1}`} className="w-full h-full object-cover" />
+                </button>
+              ))
+            ) : (
+              <div className="col-span-2 aspect-video rounded-2xl overflow-hidden border border-sky-200/80 dark:border-sky-800/50">
+                <DiningPhoto
+                  placeId={restaurant.placeId}
+                  photoRef={restaurant.photoRef}
+                  category={restaurant.category}
+                  alt={restaurant.name}
+                  width={900}
+                  height={506}
+                />
+              </div>
+            )}
+          </section>
         )}
       </div>
 
-      {/* UPI QR CODE MODAL */}
-      {showUpiModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#0F172A] rounded-3xl max-w-xs w-full p-5 text-center space-y-3 border border-[#E8E4DA] dark:border-white/10 shadow-2xl animate-in zoom-in-95">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-extrabold text-[#007AFF] dark:text-blue-400">
-                Direct Contactless Payment
-              </span>
-              <button
-                onClick={() => setShowUpiModal(false)}
-                className="w-7 h-7 rounded-full bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-500 hover:text-black cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <h3 className="text-base font-black text-[#11241C] dark:text-white">
-              Pay {restaurant.name}
-            </h3>
-
-            {/* Custom SVG QR Code for payment */}
-            <div className="p-3 bg-white rounded-2xl border border-gray-200 inline-block shadow-inner">
-              <svg className="w-36 h-36 mx-auto" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-                {/* Corner registration squares */}
-                <rect x="5" y="5" width="26" height="26" rx="4" fill="#007AFF" />
-                <rect x="9" y="9" width="18" height="18" fill="white" />
-                <rect x="13" y="13" width="10" height="10" fill="#007AFF" />
-
-                <rect x="69" y="5" width="26" height="26" rx="4" fill="#007AFF" />
-                <rect x="73" y="9" width="18" height="18" fill="white" />
-                <rect x="77" y="13" width="10" height="10" fill="#007AFF" />
-
-                <rect x="5" y="69" width="26" height="26" rx="4" fill="#007AFF" />
-                <rect x="9" y="73" width="18" height="18" fill="white" />
-                <rect x="13" y="77" width="10" height="10" fill="#007AFF" />
-
-                {/* QR Data Dots */}
-                <rect x="36" y="8" width="5" height="5" fill="#007AFF" />
-                <rect x="45" y="8" width="5" height="5" fill="#007AFF" />
-                <rect x="55" y="8" width="5" height="5" fill="#007AFF" />
-                <rect x="36" y="20" width="5" height="5" fill="#007AFF" />
-                <rect x="48" y="24" width="8" height="8" fill="#007AFF" />
-                <rect x="10" y="38" width="6" height="6" fill="#007AFF" />
-                <rect x="22" y="45" width="6" height="6" fill="#007AFF" />
-                <rect x="36" y="38" width="8" height="8" fill="#007AFF" />
-                <rect x="52" y="40" width="6" height="6" fill="#007AFF" />
-                <rect x="68" y="38" width="6" height="6" fill="#007AFF" />
-                <rect x="80" y="44" width="8" height="8" fill="#007AFF" />
-                <rect x="38" y="56" width="6" height="6" fill="#007AFF" />
-                <rect x="52" y="56" width="8" height="8" fill="#007AFF" />
-                <rect x="68" y="56" width="6" height="6" fill="#007AFF" />
-                <rect x="44" y="72" width="6" height="6" fill="#007AFF" />
-                <rect x="58" y="74" width="8" height="8" fill="#007AFF" />
-                <rect x="74" y="74" width="6" height="6" fill="#007AFF" />
-                <rect x="84" y="84" width="6" height="6" fill="#007AFF" />
-              </svg>
-            </div>
-
-            <div className="text-xs space-y-1">
-              <p className="font-mono font-bold text-gray-700 dark:text-gray-300">
-                {restaurant.upiId || `${restaurant.phone.replace(/\D/g, '').slice(-10)}@okaxis`}
-              </p>
-              <p className="text-[11px] text-gray-500 font-semibold">
-                Scan with Google Pay, PhonePe, Paytm, or BHIM
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                const upi = restaurant.upiId || `${restaurant.phone.replace(/\D/g, '').slice(-10)}@okaxis`;
-                navigator.clipboard.writeText(upi);
-                alert('UPI ID copied to clipboard!');
-              }}
-              className="w-full py-2.5 rounded-xl bg-[#007AFF] text-white text-xs font-bold hover:bg-blue-700 transition-colors cursor-pointer"
-            >
-              Copy UPI ID
-            </button>
-          </div>
+      {/* Fullscreen Zoom Modal for Menu / Gallery Photos */}
+      {zoomedImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setZoomedImage(null)}
+        >
+          <button
+            type="button"
+            className="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+            onClick={() => setZoomedImage(null)}
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomedImage}
+            alt="Zoomed menu or gallery"
+            className="max-w-full max-h-full object-contain rounded-xl"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
 
-      <UploadPlacePhotoModal
-        placeId={restaurant.id}
-        placeName={restaurant.name}
-        category={`Dining - ${restaurant.category}`}
-        isOpen={isPhotoModalOpen}
-        onClose={() => setIsPhotoModalOpen(false)}
-        onUploaded={(url) => setCustomPhoto(url)}
-      />
+      {/* Report Issue Modal */}
+      {showReportModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form
+            onSubmit={handleSubmitReport}
+            className="w-full max-w-md bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 space-y-3 border border-sky-200 dark:border-sky-800/50"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Report Incorrect Info</h3>
+              <button type="button" onClick={() => setShowReportModal(false)} className="cursor-pointer"><X className="w-4 h-4 text-slate-500" /></button>
+            </div>
+            <select
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              <option>Incorrect info / address</option>
+              <option>Permanently closed</option>
+              <option>Relocated</option>
+              <option>Wrong phone number</option>
+              <option>Duplicate listing</option>
+            </select>
+            <textarea
+              rows={3}
+              required
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+              placeholder="Share details so admin can verify..."
+              className="w-full px-3 py-2.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <button
+              type="submit"
+              disabled={submittingReport}
+              className="w-full py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+            >
+              {submittingReport ? 'Sending...' : 'Submit Report'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Claim Business Modal */}
+      {showClaimModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form
+            onSubmit={handleSubmitClaim}
+            className="w-full max-w-md bg-white dark:bg-[#0F1C36] rounded-t-3xl sm:rounded-3xl p-5 space-y-3 border border-sky-200 dark:border-sky-800/50"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Claim This Business</h3>
+              <button type="button" onClick={() => setShowClaimModal(false)} className="cursor-pointer"><X className="w-4 h-4 text-slate-500" /></button>
+            </div>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-200/75">
+              An MYJPG administrator will verify ownership before granting dashboard access.
+            </p>
+            <input
+              type="tel"
+              required
+              value={claimPhone}
+              onChange={(e) => setClaimPhone(e.target.value)}
+              placeholder="Business owner phone *"
+              className="w-full px-3 py-2.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <textarea
+              rows={2}
+              value={claimNotes}
+              onChange={(e) => setClaimNotes(e.target.value)}
+              placeholder="Proof of ownership note (FSSAI / GST / shop card details)"
+              className="w-full px-3 py-2.5 rounded-xl bg-sky-50 dark:bg-[#132342] border border-sky-200 dark:border-sky-700/50 text-xs font-semibold text-slate-900 dark:text-white"
+            />
+            <button
+              type="submit"
+              disabled={submittingClaim}
+              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+            >
+              {submittingClaim ? 'Submitting...' : 'Submit Claim Request'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -34,7 +34,8 @@ import {
   Database,
   Store,
   ShoppingBag,
-  MessageSquare
+  MessageSquare,
+  Bell
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNav } from '../../context/NavigationContext';
@@ -162,6 +163,28 @@ export const ProfileView: React.FC = () => {
     setLanguage(lang);
     if (updateProfile) {
       updateProfile({ language: lang === 'en' ? 'English' : 'বাংলা' });
+    }
+  };
+
+  const [cityPulseNotifsEnabled, setCityPulseNotifsEnabled] = useState<boolean>(() => {
+    try {
+      if (user?.cityPulseNotifications === false) return false;
+      return localStorage.getItem('myjpg_city_pulse_notifications') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleCityPulseNotifications = () => {
+    const next = !cityPulseNotifsEnabled;
+    setCityPulseNotifsEnabled(next);
+    try {
+      localStorage.setItem('myjpg_city_pulse_notifications', next ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+    if (user && updateProfile) {
+      updateProfile({ cityPulseNotifications: next });
     }
   };
 
@@ -596,6 +619,36 @@ export const ProfileView: React.FC = () => {
               </a>
             </div>
           </div>
+        </div>
+
+        {/* City Pulse News Notification Preference */}
+        <div className="bg-white dark:bg-[#0F172A] rounded-3xl p-4 border border-[#E8E4DA] dark:border-white/10 shadow-xs flex items-center justify-between gap-3 transition-colors">
+          <div className="flex items-center gap-3 min-w-0">
+            <Bell className="w-5 h-5 text-[#2563EB] dark:text-[#38BDF8] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#11241C] dark:text-white truncate">
+                {isBengali ? 'সিটি পালস সংবাদ বিজ্ঞপ্তি' : 'City Pulse News Alerts'}
+              </p>
+              <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] truncate">
+                {isBengali ? 'নতুন যাচাইকৃত জলপাইগুড়ি খবরের রিয়েল-টাইম সতর্কতা' : 'Alerts for fresh verified Jalpaiguri news & notices'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={cityPulseNotifsEnabled}
+            onClick={handleToggleCityPulseNotifications}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+              cityPulseNotifsEnabled ? 'bg-[#2563EB]' : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition duration-200 ${
+                cityPulseNotifsEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
 
         {/* Language Selection */}

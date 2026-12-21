@@ -148,6 +148,18 @@ service cloud.firestore {
              data.createdAt is string;
     }
 
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'senderUid', 'senderName', 'recipientId', 'text', 'createdAt']) &&
+             data.keys().size() <= 12 &&
+             data.id is string && data.id.size() <= 128 &&
+             data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() <= 100 &&
+             data.recipientId is string && data.recipientId.size() <= 128 &&
+             (!data.keys().hasAny(['recipientUserId']) || (data.recipientUserId is string && data.recipientUserId.size() <= 128)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             data.createdAt is string;
+    }
+
     // Server-only abuse counters; configure expiresAt as a TTL field.
     match /_authRateLimits/{id} { allow read, write: if productionWritesAllowed() && (false); }
     match /_truecallerTransactions/{id} { allow read, write: if productionWritesAllowed() && (false); }
@@ -182,6 +194,26 @@ service cloud.firestore {
         allow update: if productionWritesAllowed() && isOwner(userId) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
         allow delete: if productionWritesAllowed() && isOwner(userId);
+      }
+
+      match /savedSchemes/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if productionWritesAllowed() && isOwner(userId);
+      }
+
+      match /docChecklists/{schemeId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if productionWritesAllowed() && isOwner(userId);
+      }
+
+      match /govPreferences/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if productionWritesAllowed() && isOwner(userId);
+      }
+
+      match /searchHistory/{entryId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if productionWritesAllowed() && isOwner(userId);
       }
     }
 
@@ -236,6 +268,49 @@ service cloud.firestore {
       }
     }
 
+    match /savedRestaurants/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if productionWritesAllowed() && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId;
+      allow delete: if productionWritesAllowed() && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /menuRequests/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.requestedByUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().requestedByUid == request.auth.uid;
+      allow update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /restaurantReports/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().reporterUid == request.auth.uid;
+    }
+
+    match /restaurantClaims/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.claimantUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().claimantUid == request.auth.uid;
+      allow update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /dining_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /dining_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /dining_overrides/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /dining_override_drafts/{id} {
+      allow read, write: if productionWritesAllowed() && isAdmin();
+    }
+
     match /shops/{shopId} {
       allow read: if true;
       allow create: if productionWritesAllowed() && (isSignedIn() && isValidShop(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
@@ -280,9 +355,77 @@ service cloud.firestore {
 
     match /jobs/{id} {
       allow read: if true;
-      allow create: if productionWritesAllowed() && (isSignedIn());
-      allow update: if productionWritesAllowed() && (isSignedIn() || isAdmin());
-      allow delete: if productionWritesAllowed() && (isAdmin());
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        (!('employerUid' in incoming()) || incoming().employerUid == request.auth.uid || isAdmin());
+      allow update: if productionWritesAllowed() && (
+        isAdmin() ||
+        (isSignedIn() && existing().employerUid == request.auth.uid && incoming().employerUid == existing().employerUid) ||
+        (isSignedIn() && !('employerUid' in existing()))
+      );
+      allow delete: if productionWritesAllowed() && (
+        isAdmin() ||
+        (isSignedIn() && existing().employerUid == request.auth.uid)
+      );
+    }
+
+    match /jobApplications/{id} {
+      allow read: if isSignedIn() && (
+        resource.data.applicantUid == request.auth.uid ||
+        resource.data.employerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().applicantUid == request.auth.uid;
+      allow update: if productionWritesAllowed() && isSignedIn() && (
+        isAdmin() ||
+        ((existing().applicantUid == request.auth.uid || existing().employerUid == request.auth.uid) &&
+          incoming().applicantUid == existing().applicantUid &&
+          incoming().employerUid == existing().employerUid)
+      );
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /savedJobs/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if productionWritesAllowed() && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId;
+      allow delete: if productionWritesAllowed() && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /employerProfiles/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() && (incoming().ownerUid == request.auth.uid || isAdmin());
+      allow update: if productionWritesAllowed() && ((isSignedIn() && existing().ownerUid == request.auth.uid && incoming().ownerUid == existing().ownerUid) || isAdmin());
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /jobSeekerProfiles/{id} {
+      allow read: if isOwner(id) || isAdmin();
+      allow create, update: if productionWritesAllowed() && (isOwner(id) || isAdmin());
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /jobReports/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().reporterUid == request.auth.uid;
+    }
+
+    match /employerVerificationRequests/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().ownerUid == request.auth.uid;
+      allow update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /recruitmentActivity/{id} {
+      allow read: if isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn();
+      allow update, delete: if false;
+    }
+
+    match /adminAuditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if productionWritesAllowed() && isAdmin();
+      allow update, delete: if false;
     }
 
     match /rentals/{id} {
@@ -325,6 +468,71 @@ service cloud.firestore {
       allow create: if productionWritesAllowed() && (isAdmin());
       allow update: if productionWritesAllowed() && (isAdmin());
       allow delete: if productionWritesAllowed() && (isAdmin());
+    }
+
+    match /pharmacies/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /clinics/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /diagnosticCentres/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /consultationLocations/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /consultationSchedules/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /healthcareSources/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /healthcareReports/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().reporterUid == request.auth.uid;
+    }
+
+    match /healthcareAuditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if productionWritesAllowed() && isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /healthcare_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /healthcare_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /savedDoctors/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if productionWritesAllowed() && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId;
+      allow delete: if productionWritesAllowed() && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /savedPharmacies/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if productionWritesAllowed() && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId;
+      allow delete: if productionWritesAllowed() && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /puja_pandals/{pandalId} {
@@ -404,6 +612,243 @@ service cloud.firestore {
     match /news_sync_state/{docId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    match /chats/{chatId}/messages/{messageId} {
+      allow get, list: if isSignedIn() && (
+        resource.data.senderUid == request.auth.uid ||
+        resource.data.recipientUserId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if productionWritesAllowed() && isSignedIn() && isValidId(chatId) && isValidId(messageId) && isValidChatMessage(incoming());
+      allow update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    // --- MYJPG Vehicle Services, Animal Care & Rentals Marketplace ---
+
+    match /vehicleServices/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /vehicleProviders/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().status == existing().status
+        )
+      );
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /vehicleAssistanceRequests/{id} {
+      allow read: if isAdmin() || (isSignedIn() && (
+        resource.data.requesterUid == request.auth.uid ||
+        resource.data.providerOwnerUid == request.auth.uid
+      ));
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'Pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().requesterUid == request.auth.uid &&
+          incoming().requesterUid == existing().requesterUid &&
+          incoming().status == 'Cancelled'
+        ) || (
+          isSignedIn() &&
+          existing().providerOwnerUid == request.auth.uid &&
+          incoming().providerOwnerUid == existing().providerOwnerUid
+        )
+      );
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /animalServices/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /animalRescueOrganizations/{id} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /animalReports/{id} {
+      allow read: if true;
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid;
+      allow update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /petAdoptions/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().status == existing().status
+        )
+      );
+      allow delete: if productionWritesAllowed() && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+    }
+
+    match /lostFoundPets/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().status == existing().status
+        )
+      );
+      allow delete: if productionWritesAllowed() && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+    }
+
+    match /rentalListings/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().ownerVerified == false &&
+        incoming().status in ['draft', 'pending'];
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().ownerVerified == existing().ownerVerified &&
+          (incoming().status == existing().status || incoming().status in ['draft', 'pending'])
+        )
+      );
+      allow delete: if productionWritesAllowed() && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+    }
+
+    match /rentalProviders/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().status == existing().status
+        )
+      );
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /rentalRequests/{id} {
+      allow read: if isAdmin() || (isSignedIn() && (
+        resource.data.requesterUid == request.auth.uid ||
+        resource.data.ownerUid == request.auth.uid
+      ));
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'Pending';
+      allow update: if productionWritesAllowed() && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().requesterUid == request.auth.uid &&
+          incoming().requesterUid == existing().requesterUid &&
+          incoming().ownerUid == existing().ownerUid
+        ) || (
+          isSignedIn() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().requesterUid == existing().requesterUid &&
+          incoming().ownerUid == existing().ownerUid
+        )
+      );
+      allow delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /serviceReports/{id} {
+      allow read, update, delete: if productionWritesAllowed() && isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid;
+    }
+
+    match /serviceAuditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if productionWritesAllowed() && isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /vehicle_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /vehicle_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /animal_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /animal_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /rental_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /rental_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // --- MYJPG Government Hub ---
+    match /govSchemes/{schemeId} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /govUpdates/{updateId} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /govReports/{reportId} {
+      allow read, update, delete: if productionWritesAllowed() && isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() && incoming().reporterUid == request.auth.uid;
+    }
+
+    match /gov_discovery_cache/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /gov_sync_state/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // --- MYJPG Universal Smart Search ---
+    match /search_config/{docId} {
+      allow read: if true;
+      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    }
+
+    match /search_misses/{docId} {
+      allow read, delete: if productionWritesAllowed() && isAdmin();
+      allow create, update: if false; // Written exclusively by rate-limited anonymized server endpoint
     }
   }
 }

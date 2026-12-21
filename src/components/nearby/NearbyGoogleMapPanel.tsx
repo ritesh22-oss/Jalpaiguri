@@ -18,11 +18,17 @@ import {
   Car,
   Footprints,
   Bike,
-  Info
+  Info,
+  Phone,
+  MessageSquare,
+  Clock
 } from 'lucide-react';
 import { NearbyItem } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
+import { useNav } from '../../context/NavigationContext';
 import apiClient from '../../services/apiClient';
+import { openResidentContact } from '../../lib/developerTestMode';
+import { isWorkerAvailable } from '../../utils/workerLocation';
 import {
   DEFAULT_GOOGLE_MAP_ID,
   GMP_SOLUTION_CHANNEL,
@@ -41,6 +47,9 @@ interface NearbyGoogleMapPanelProps {
   selectedMarkerItem: NearbyItem | null;
   onSelectMarker: (item: NearbyItem | null) => void;
   onAction: (item: NearbyItem) => void;
+  onCallItem?: (item: NearbyItem) => void;
+  onTextItem?: (item: NearbyItem) => void;
+  emptyBannerText?: string;
 }
 
 type TravelMode = 'DRIVE' | 'WALK' | 'BICYCLE';
@@ -74,9 +83,13 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
   userLng,
   selectedMarkerItem,
   onSelectMarker,
-  onAction
+  onAction,
+  onCallItem,
+  onTextItem,
+  emptyBannerText
 }) => {
   const { isDarkMode } = useTheme();
+  const { navigate } = useNav();
   const { apiKey, isLoading } = useGoogleMapsApiKey();
   const [camCmd, setCamCmd] = useState<CamCmd | null>(null);
   const seqRef = useRef(0);
@@ -135,17 +148,42 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
     }
   };
 
+  const triggerCall = (item: NearbyItem) => {
+    if (onCallItem) {
+      onCallItem(item);
+      return;
+    }
+    if (item.phone) {
+      openResidentContact(`tel:${item.phone.replace(/\s+/g, '')}`);
+    }
+  };
+
+  const triggerText = (item: NearbyItem) => {
+    if (onTextItem) {
+      onTextItem(item);
+      return;
+    }
+    const rawId = item.targetParams?.workerId || item.id.replace(/^(worker|doctor|donor|shop|restaurant)-/, '');
+    navigate('chat', {
+      recipientId: rawId,
+      recipientName: item.name,
+      profession: item.subcategory,
+      phone: item.phone,
+      recipientUserId: item.recipientUserId
+    });
+  };
+
   return (
-    <div className="relative w-full h-[520px] bg-slate-100 dark:bg-[#131F1A] rounded-3xl overflow-hidden border border-[#D2CEBE] dark:border-white/10 shadow-md flex flex-col justify-between">
+    <div className="relative w-full h-[520px] bg-slate-100 dark:bg-[#0B1224] rounded-3xl overflow-hidden border border-[#D2CEBE] dark:border-white/10 shadow-md flex flex-col justify-between">
       <div className="absolute inset-0">
         {isLoading ? (
-          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-gray-500">
+          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-slate-500">
             Loading Google Maps...
           </div>
         ) : !apiKey ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
             <MapPin className="w-6 h-6 text-[#007AFF] mb-1" />
-            <p className="text-xs font-bold text-gray-700 dark:text-gray-200">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
               Google Maps API key required
             </p>
           </div>
@@ -170,25 +208,26 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
               )}
 
               {/* User GPS Pin */}
-              <AdvancedMarker position={{ lat: userLat, lng: userLng }} title="Your GPS Location">
-                <Pin background="#064E3B" borderColor="#FFFFFF" glyphColor="#60A5FA" />
+              <AdvancedMarker position={{ lat: userLat, lng: userLng }} title="Your Location">
+                <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#38BDF8" />
               </AdvancedMarker>
 
-              {/* Filtered Directory Service Pins */}
-              {items.slice(0, 30).map((item) => {
+              {/* Live Registered Service / Worker Pins */}
+              {items.slice(0, 40).map((item) => {
                 const isSelected = selectedMarkerItem?.id === item.id;
+                const available = isWorkerAvailable(item.availability || item.openStatus);
                 return (
                   <AdvancedMarker
                     key={item.id}
                     position={{ lat: item.lat, lng: item.lng }}
-                    title={item.name}
+                    title={`${item.name} (${item.subcategory})`}
                     onClick={() => handleSelectItem(item)}
                   >
                     <Pin
-                      background={isSelected ? '#007AFF' : '#FFFFFF'}
-                      borderColor={isSelected ? '#FFFFFF' : '#007AFF'}
-                      glyphColor={isSelected ? '#FFFFFF' : '#007AFF'}
-                      scale={isSelected ? 1.2 : 0.95}
+                      background={isSelected ? '#007AFF' : available ? '#0EA5E9' : '#FFFFFF'}
+                      borderColor={isSelected ? '#FFFFFF' : available ? '#FFFFFF' : '#64748B'}
+                      glyphColor={isSelected || available ? '#FFFFFF' : '#64748B'}
+                      scale={isSelected ? 1.2 : 1.0}
                     />
                   </AdvancedMarker>
                 );
@@ -199,9 +238,12 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
                   position={{ lat: selectedMarkerItem.lat, lng: selectedMarkerItem.lng }}
                   onCloseClick={() => onSelectMarker(null)}
                 >
-                  <div className="p-1 font-sans max-w-[180px]">
-                    <p className="text-xs font-extrabold text-gray-900">{selectedMarkerItem.name}</p>
-                    <p className="text-[10px] text-gray-500">{selectedMarkerItem.subcategory}</p>
+                  <div className="p-1 font-sans max-w-[200px]">
+                    <p className="text-xs font-extrabold text-slate-900">{selectedMarkerItem.name}</p>
+                    <p className="text-[10px] text-slate-600">
+                      {selectedMarkerItem.subcategory}
+                      {selectedMarkerItem.availability ? ` • ${selectedMarkerItem.availability}` : ''}
+                    </p>
                   </div>
                 </InfoWindow>
               )}
@@ -212,22 +254,26 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
 
       {/* Map Top Controls */}
       <div className="relative z-20 p-3 flex items-start justify-between pointer-events-none">
-        <div className="bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#11241C] dark:text-white shadow-xs flex items-center gap-1.5 pointer-events-auto">
+        <div className="bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#0F172A] dark:text-white shadow-xs flex items-center gap-1.5 pointer-events-auto">
           <Navigation className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#38BDF8]" />
-          <span>Tap any pin to inspect nearby service</span>
+          <span>
+            {items.length > 0
+              ? `Showing ${items.length} live ${items.length === 1 ? 'listing' : 'listings'} nearby`
+              : 'Tap zoom or change area'}
+          </span>
         </div>
 
         <div className="flex flex-col gap-1.5 pointer-events-auto">
           <button
             onClick={() => triggerCam({ type: 'zoomIn' })}
-            className="w-8 h-8 rounded-xl bg-white/95 dark:bg-[#0F172A]/95 border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center shadow-sm text-gray-700 dark:text-gray-200 cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/95 dark:bg-[#0F172A]/95 border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center shadow-sm text-slate-700 dark:text-slate-200 cursor-pointer"
             title="Zoom in"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
           <button
             onClick={() => triggerCam({ type: 'zoomOut' })}
-            className="w-8 h-8 rounded-xl bg-white/95 dark:bg-[#0F172A]/95 border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center shadow-sm text-gray-700 dark:text-gray-200 cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/95 dark:bg-[#0F172A]/95 border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center shadow-sm text-slate-700 dark:text-slate-200 cursor-pointer"
             title="Zoom out"
           >
             <ZoomOut className="w-4 h-4" />
@@ -235,19 +281,28 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
           <button
             onClick={() => triggerCam({ type: 'pan', center: { lat: userLat, lng: userLng }, zoom: 14 })}
             className="w-8 h-8 rounded-xl bg-white/95 dark:bg-[#0F172A]/95 border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center shadow-sm text-[#007AFF] cursor-pointer"
-            title="Recenter on GPS"
+            title="Recenter on your location"
           >
             <Crosshair className="w-4 h-4" />
           </button>
         </div>
       </div>
 
+      {/* Empty Map Overlay Pill when no registered items */}
+      {items.length === 0 && !selectedMarkerItem && (
+        <div className="relative z-20 m-3 self-center bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-[#E8E4DA] dark:border-white/10 shadow-md text-center max-w-xs">
+          <p className="text-xs font-extrabold text-[#0F172A] dark:text-white">
+            {emptyBannerText || 'No registered providers in this area yet'}
+          </p>
+        </div>
+      )}
+
       {/* Selected Result Bottom Sheet */}
       {selectedMarkerItem && (
         <div className="relative z-30 m-3 bg-white dark:bg-[#0F172A] rounded-2xl p-4 border border-[#E8E4DA] dark:border-white/10 shadow-xl space-y-2.5">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-1.5 mb-1">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-[#38BDF8] uppercase">
                   {selectedMarkerItem.subcategory}
                 </span>
@@ -257,8 +312,20 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
                     Verified
                   </span>
                 )}
+                {selectedMarkerItem.availability && (
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                      isWorkerAvailable(selectedMarkerItem.availability)
+                        ? 'bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Clock className="w-2.5 h-2.5" />
+                    {selectedMarkerItem.availability}
+                  </span>
+                )}
               </div>
-              <h4 className="text-sm font-extrabold text-[#0F172A] dark:text-white">
+              <h4 className="text-sm font-extrabold text-[#0F172A] dark:text-white truncate">
                 {selectedMarkerItem.name}
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
@@ -298,7 +365,7 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
                         travelMode === m.id
                           ? 'bg-[#007AFF] text-white'
-                          : 'bg-[#FAF8F5] dark:bg-white/5 text-gray-700 dark:text-gray-300'
+                          : 'bg-[#FAF8F5] dark:bg-white/5 text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       {m.icon}
@@ -321,15 +388,40 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
             </div>
           )}
 
-          <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/10 flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/10 flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs font-bold text-[#007AFF] dark:text-[#38BDF8] truncate">
               {selectedMarkerItem.startingPrice ||
                 selectedMarkerItem.salary ||
+                selectedMarkerItem.rent ||
                 selectedMarkerItem.openStatus ||
-                'Available Now'}
+                selectedMarkerItem.availability ||
+                'Available'}
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+              {selectedMarkerItem.phone && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => triggerCall(selectedMarkerItem)}
+                    className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    title="Call"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>Call</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerText(selectedMarkerItem)}
+                    className="px-2.5 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    title="Text"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Text</span>
+                  </button>
+                </>
+              )}
               <button
+                type="button"
                 onClick={() => {
                   const next = !showRoute;
                   setShowRoute(next);
@@ -340,13 +432,14 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
                     setRouteMeta(null);
                   }
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950 text-[#007AFF] dark:text-blue-300 text-xs font-bold cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
               >
-                {showRoute ? 'Hide Route' : 'Route'}
+                {showRoute ? 'Hide' : 'Route'}
               </button>
               <button
+                type="button"
                 onClick={() => onAction(selectedMarkerItem)}
-                className="bg-[#007AFF] dark:bg-blue-600 text-white hover:bg-blue-700 px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-xs cursor-pointer"
+                className="bg-[#007AFF] dark:bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <span>{selectedMarkerItem.primaryActionLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -358,3 +451,4 @@ export const NearbyGoogleMapPanel: React.FC<NearbyGoogleMapPanelProps> = ({
     </div>
   );
 };
+

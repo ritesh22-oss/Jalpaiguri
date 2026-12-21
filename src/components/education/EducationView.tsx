@@ -28,7 +28,7 @@ export const EducationView: React.FC = () => {
   }, [searchQuery, selectedCategory]);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#0F1713] pb-20">
+    <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B132B] text-slate-900 dark:text-white pb-20 transition-colors">
       <EducationHeader />
       <EducationSearch 
         searchQuery={searchQuery} 
@@ -37,7 +37,7 @@ export const EducationView: React.FC = () => {
       />
       
       <div className="max-w-2xl mx-auto px-4 mt-8">
-        <h2 className="text-lg font-black dark:text-white mb-4">
+        <h2 className="text-lg font-black text-slate-900 dark:text-white mb-4">
             {isBengali ? 'শ্রেণীসমূহ' : 'Explore Categories'}
         </h2>
         <div className="grid grid-cols-2 gap-4">
@@ -70,13 +70,13 @@ export const EducationView: React.FC = () => {
         {activeTab === 'institutions' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between mt-8 mb-4">
-              <h2 className="text-lg font-black dark:text-white">
+              <h2 className="text-lg font-black text-slate-900 dark:text-white">
                   {selectedCategory ? `${selectedCategory}s (${filteredInstitutions.length})` : (isBengali ? 'প্রতিষ্ঠানসমূহ' : `All Institutions (${filteredInstitutions.length})`)}
               </h2>
               {selectedCategory && (
                 <button 
                   onClick={() => setSelectedCategory(null)}
-                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-xs font-bold text-[#007AFF] dark:text-sky-400 hover:underline"
                 >
                   Show All
                 </button>
@@ -87,19 +87,19 @@ export const EducationView: React.FC = () => {
                     <div 
                       key={inst.id} 
                       onClick={() => setSelectedInstitution(inst)}
-                      className="bg-white dark:bg-[#17231E] p-4 rounded-2xl border border-gray-200 dark:border-white/10 shadow-xs hover:border-blue-500 dark:hover:border-blue-400 transition-all cursor-pointer group"
+                      className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-4 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 shadow-sm hover:border-[#007AFF]/60 hover:shadow-md transition-all cursor-pointer group"
                     >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="p-2.5 rounded-xl bg-blue-50 text-[#007AFF] dark:bg-blue-950/40 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                              <div className="p-2.5 rounded-xl bg-white/85 text-[#007AFF] border border-sky-100 dark:bg-sky-900/40 dark:border-sky-700/40 dark:text-sky-300 group-hover:bg-[#007AFF] group-hover:text-white transition-colors">
                                 <GraduationCap className="w-5 h-5" />
                               </div>
                               <div>
                                 <div className="flex items-center gap-1.5">
-                                  <h3 className="text-sm font-extrabold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{inst.name}</h3>
-                                  <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
+                                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white group-hover:text-[#007AFF] dark:group-hover:text-sky-300 transition-colors">{inst.name}</h3>
+                                  <ShieldCheck className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
                                 </div>
-                                <p className="text-[11px] text-gray-500 font-semibold">{inst.category} • {inst.locality} • {inst.address}</p>
+                                <p className="text-[11px] text-slate-600 dark:text-sky-200/70 font-semibold">{inst.category} • {inst.locality} • {inst.address}</p>
                               </div>
                             </div>
                             <div className="flex items-center gap-2">
@@ -109,12 +109,12 @@ export const EducationView: React.FC = () => {
                                   e.stopPropagation();
                                   setUploadInstitution(inst);
                                 }}
-                                className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+                                className="p-2 rounded-xl bg-white/85 dark:bg-sky-900/40 text-[#007AFF] dark:text-sky-300 border border-sky-200/70 dark:border-sky-700/40 hover:bg-sky-100 dark:hover:bg-sky-800/60 transition-colors cursor-pointer"
                                 title="Upload Photo"
                               >
                                 <Camera className="w-4 h-4" />
                               </button>
-                              <ChevronRight className="w-4 h-4 text-gray-400 group-hover:translate-x-1 transition-transform" />
+                              <ChevronRight className="w-4 h-4 text-sky-500 dark:text-sky-400 group-hover:translate-x-1 transition-transform" />
                             </div>
                           </div>
                     </div>
@@ -125,23 +125,23 @@ export const EducationView: React.FC = () => {
 
         {activeTab === 'notices' && (
             <div className="mt-8 space-y-4">
-                <h2 className="text-lg font-black dark:text-white mb-4">
+                <h2 className="text-lg font-black text-slate-900 dark:text-white mb-4">
                     {isBengali ? 'ভর্তি ও নোটিশ' : 'Admissions & Notices'}
                 </h2>
                 {EDUCATIONAL_INSTITUTIONS.flatMap(inst => inst.notices.map(n => ({ ...n, instName: inst.name }))).map(notice => (
-                    <div key={notice.id} className="bg-white dark:bg-[#17231E] p-4 rounded-2xl border border-gray-200 dark:border-white/10 space-y-2">
+                    <div key={notice.id} className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-4 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 shadow-sm space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-full">
+                          <span className="text-[10px] font-bold text-sky-800 bg-white/85 border border-sky-200/70 dark:bg-sky-900/50 dark:text-sky-200 dark:border-sky-700/40 px-2.5 py-0.5 rounded-full">
                             {notice.instName}
                           </span>
                           {notice.deadline && (
-                            <span className="text-[10px] text-rose-600 font-bold">
+                            <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold">
                               Deadline: {notice.deadline}
                             </span>
                           )}
                         </div>
-                        <h4 className="text-xs font-black text-gray-900 dark:text-white">{notice.title}</h4>
-                        <p className="text-xs text-gray-600 dark:text-gray-300">{notice.description}</p>
+                        <h4 className="text-xs font-black text-slate-900 dark:text-white">{notice.title}</h4>
+                        <p className="text-xs text-slate-700 dark:text-sky-100/85">{notice.description}</p>
                     </div>
                 ))}
             </div>
@@ -149,16 +149,16 @@ export const EducationView: React.FC = () => {
         
         {activeTab === 'courses' && (
             <div className="mt-8 space-y-4">
-                <h2 className="text-lg font-black dark:text-white mb-4">
+                <h2 className="text-lg font-black text-slate-900 dark:text-white mb-4">
                     {isBengali ? 'কোর্স' : 'Available Courses'}
                 </h2>
                 {EDUCATIONAL_INSTITUTIONS.flatMap(inst => inst.courses.map(c => ({ ...c, instName: inst.name }))).map(course => (
-                    <div key={course.id} className="bg-white dark:bg-[#17231E] p-4 rounded-2xl border border-gray-200 dark:border-white/10 space-y-2">
-                        <h4 className="text-sm font-bold text-gray-900 dark:text-white">{course.name}</h4>
-                        <p className="text-xs text-gray-500">{course.instName} • {course.category}</p>
+                    <div key={course.id} className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] p-4 rounded-2xl border border-sky-200/80 dark:border-sky-700/40 shadow-sm space-y-2">
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white">{course.name}</h4>
+                        <p className="text-xs text-slate-600 dark:text-sky-200/70">{course.instName} • {course.category}</p>
                         <div className="flex justify-between items-center pt-2">
-                            <span className="text-[10px] bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full font-bold">{course.duration}</span>
-                            <span className="text-xs font-bold text-emerald-600">{course.fees}</span>
+                            <span className="text-[10px] bg-white/85 text-[#007AFF] border border-sky-200/70 dark:bg-sky-900/50 dark:text-sky-200 dark:border-sky-700/40 px-2.5 py-0.5 rounded-full font-bold">{course.duration}</span>
+                            <span className="text-xs font-bold text-[#0284C7] dark:text-sky-300">{course.fees}</span>
                         </div>
                     </div>
                 ))}

@@ -129,6 +129,36 @@ html:not(.dark) .app-route :is(header.sticky, .sticky.top-0) {
   animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+@keyframes myjpg-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: myjpg-fade-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes myjpg-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in {
+  animation: myjpg-slide-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .field {
   width: 100%;
   border-radius: 0.75rem;

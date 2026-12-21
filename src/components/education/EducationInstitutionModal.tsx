@@ -44,11 +44,11 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
         <div 
-          className="bg-white dark:bg-[#17231E] rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
+          className="bg-gradient-to-br from-[#F7FBFF] via-[#EDF5FF] to-[#E0EEFF] dark:from-[#0F1F3A] dark:via-[#122647] dark:to-[#0D1B33] rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl border border-sky-200/80 dark:border-sky-700/40"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header with Photo / Banner */}
-          <div className="relative h-48 bg-gradient-to-r from-emerald-700 to-teal-800 rounded-t-3xl p-6 flex flex-col justify-end text-white overflow-hidden">
+          <div className="relative h-48 bg-gradient-to-r from-[#007AFF] via-[#2B95FF] to-[#1D4ED8] rounded-t-3xl p-6 flex flex-col justify-end text-white overflow-hidden">
             {displayPhoto ? (
               <img 
                 src={displayPhoto} 
@@ -57,9 +57,9 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="absolute inset-0 bg-gradient-to-br from-blue-700 to-indigo-900 opacity-60" />
+              <div className="absolute inset-0 bg-gradient-to-br from-sky-500 to-blue-700 opacity-60" />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/35 to-transparent" />
 
             <div className="absolute top-4 right-4 flex items-center gap-2">
               <button
@@ -67,7 +67,7 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
                 className="px-3 py-1.5 bg-black/50 hover:bg-black/70 backdrop-blur-md rounded-full text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer border border-white/20"
                 title="Upload photo from camera or gallery"
               >
-                <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                <Camera className="w-3.5 h-3.5 text-sky-300" />
                 <span>Upload Photo</span>
               </button>
               <button 
@@ -85,7 +85,7 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
               <h3 className="text-xl font-black leading-tight flex items-center gap-1.5">
                 {isBengali && institution.nameBn ? institution.nameBn : institution.name}
                 {institution.isVerified && (
-                  <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 inline" />
+                  <ShieldCheck className="w-5 h-5 text-sky-300 shrink-0 inline" />
                 )}
               </h3>
               <p className="text-xs text-white/80 flex items-center gap-1 mt-1">
@@ -100,10 +100,10 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
           {/* Overview */}
           {institution.overview && (
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-sky-200/70 mb-2">
                 {isBengali ? 'বিবরণ' : 'Overview'}
               </h4>
-              <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+              <p className="text-sm text-slate-700 dark:text-sky-100/90 leading-relaxed">
                 {institution.overview}
               </p>
             </div>
@@ -112,39 +112,39 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
           {/* Quick Details Grid */}
           <div className="grid grid-cols-2 gap-3">
             {institution.establishedYear && (
-              <div className="bg-gray-50 dark:bg-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-gray-500 block">{isBengali ? 'প্রতিষ্ঠা সাল' : 'Established'}</span>
-                <span className="text-sm font-bold text-gray-900 dark:text-white">{institution.establishedYear}</span>
+              <div className="bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 p-3 rounded-2xl">
+                <span className="text-[11px] text-slate-500 dark:text-sky-200/70 block">{isBengali ? 'প্রতিষ্ঠা সাল' : 'Established'}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{institution.establishedYear}</span>
               </div>
             )}
             {institution.board && (
-              <div className="bg-gray-50 dark:bg-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-gray-500 block">{isBengali ? 'বোর্ড / অধিভুক্তি' : 'Board'}</span>
-                <span className="text-sm font-bold text-gray-900 dark:text-white">{institution.board}</span>
+              <div className="bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 p-3 rounded-2xl">
+                <span className="text-[11px] text-slate-500 dark:text-sky-200/70 block">{isBengali ? 'বোর্ড / অধিভুক্তি' : 'Board'}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{institution.board}</span>
               </div>
             )}
             {institution.classes && (
-              <div className="bg-gray-50 dark:bg-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-gray-500 block">{isBengali ? 'শ্রেণীসমূহ' : 'Classes'}</span>
-                <span className="text-sm font-bold text-gray-900 dark:text-white">{institution.classes}</span>
+              <div className="bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 p-3 rounded-2xl">
+                <span className="text-[11px] text-slate-500 dark:text-sky-200/70 block">{isBengali ? 'শ্রেণীসমূহ' : 'Classes'}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{institution.classes}</span>
               </div>
             )}
             {institution.medium && (
-              <div className="bg-gray-50 dark:bg-white/5 p-3 rounded-2xl">
-                <span className="text-[11px] text-gray-500 block">{isBengali ? 'মাধ্যম' : 'Medium'}</span>
-                <span className="text-sm font-bold text-gray-900 dark:text-white">{institution.medium}</span>
+              <div className="bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 p-3 rounded-2xl">
+                <span className="text-[11px] text-slate-500 dark:text-sky-200/70 block">{isBengali ? 'মাধ্যম' : 'Medium'}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{institution.medium}</span>
               </div>
             )}
           </div>
 
           {/* Contact Details */}
-          <div className="space-y-2 border-t border-gray-100 dark:border-white/10 pt-4">
+          <div className="space-y-2 border-t border-sky-200/70 dark:border-sky-800/40 pt-4">
             {institution.phone && (
               <a 
                 href={`tel:${institution.phone}`}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold text-sm hover:bg-emerald-100 transition-colors"
+                className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r from-sky-100/90 to-blue-100/90 dark:from-sky-900/50 dark:to-blue-900/50 text-sky-800 dark:text-sky-200 border border-sky-200/80 dark:border-sky-700/40 font-semibold text-sm hover:from-sky-100 hover:to-blue-200/80 transition-colors"
               >
-                <Phone className="w-4 h-4" />
+                <Phone className="w-4 h-4 text-[#007AFF] dark:text-sky-300" />
                 <span>{institution.phone}</span>
               </a>
             )}
@@ -153,13 +153,13 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
                 href={institution.websiteUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-between p-3 rounded-2xl bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-300 font-medium text-sm hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                className="flex items-center justify-between p-3 rounded-2xl bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 text-slate-700 dark:text-sky-100 font-medium text-sm hover:bg-white dark:hover:bg-sky-900/50 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <Globe className="w-4 h-4 text-gray-400" />
+                  <Globe className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
                   <span className="truncate">{institution.websiteUrl.replace(/^https?:\/\//, '')}</span>
                 </div>
-                <ExternalLink className="w-4 h-4 text-gray-400 shrink-0" />
+                <ExternalLink className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
               </a>
             )}
           </div>
@@ -167,14 +167,14 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
           {/* Facilities */}
           {institution.facilities && institution.facilities.length > 0 && (
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-sky-200/70 mb-2.5">
                 {isBengali ? 'সুযোগ সুবিধা' : 'Facilities'}
               </h4>
               <div className="flex flex-wrap gap-2">
                 {institution.facilities.map((fac, idx) => (
                   <span 
                     key={idx}
-                    className="px-3 py-1 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300 text-xs rounded-full font-medium"
+                    className="px-3 py-1 bg-white/80 dark:bg-sky-950/45 border border-sky-200/70 dark:border-sky-800/40 text-slate-700 dark:text-sky-100 text-xs rounded-full font-medium"
                   >
                     {fac}
                   </span>
@@ -186,22 +186,22 @@ export const EducationInstitutionModal: React.FC<EducationInstitutionModalProps>
           {/* Courses List */}
           {institution.courses && institution.courses.length > 0 && (
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3 flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-emerald-600" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-sky-200/70 mb-3 flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
                 {isBengali ? 'পাঠ্যক্রম ও কোর্স' : 'Offered Courses'}
               </h4>
               <div className="space-y-2">
                 {institution.courses.map((course) => (
                   <div 
                     key={course.id}
-                    className="p-3 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/5 flex justify-between items-center"
+                    className="p-3 bg-white/80 dark:bg-sky-950/45 rounded-2xl border border-sky-200/70 dark:border-sky-800/40 flex justify-between items-center"
                   >
                     <div>
-                      <h5 className="text-sm font-bold text-gray-900 dark:text-white">{course.name}</h5>
-                      <p className="text-xs text-gray-500">{course.duration}</p>
+                      <h5 className="text-sm font-bold text-slate-900 dark:text-white">{course.name}</h5>
+                      <p className="text-xs text-slate-500 dark:text-sky-200/70">{course.duration}</p>
                     </div>
                     {course.fees && (
-                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="text-xs font-bold text-[#0284C7] dark:text-sky-300">
                         {course.fees}
                       </span>
                     )}

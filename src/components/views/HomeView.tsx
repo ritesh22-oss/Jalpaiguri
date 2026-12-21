@@ -41,6 +41,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { LiveJalpaiguriMap } from '../common/LiveJalpaiguriMap';
 import { HomeMapSearchBar } from '../common/HomeMapSearchBar';
 import { CityPulseCard } from '../common/CityPulseCard';
+import { UniversalSearchOverlay } from '../search/UniversalSearchOverlay';
 import { UNIFIED_NEARBY_DIRECTORY } from '../../data/nearbyServicesDirectory';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 import { NearbyCategoryType } from '../../types';
@@ -57,6 +58,11 @@ export const HomeView: React.FC = () => {
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [isUniversalSearchOpen, setIsUniversalSearchOpen] = useState(false);
+
+  const handleCloseUniversalSearch = React.useCallback(() => {
+    setIsUniversalSearchOpen(false);
+  }, []);
 
   const placeholders = isBengali
     ? [
@@ -75,11 +81,12 @@ export const HomeView: React.FC = () => {
       ];
 
   useEffect(() => {
+    if (isUniversalSearchOpen) return;
     const interval = setInterval(() => {
       setPlaceholderIndex((prev) => (prev + 1) % placeholders.length);
-    }, 3000);
+    }, 4000);
     return () => clearInterval(interval);
-  }, [placeholders.length]);
+  }, [placeholders.length, isUniversalSearchOpen]);
 
   // Calculate dynamic time of day greeting
   const greeting = useMemo(() => {
@@ -130,13 +137,13 @@ export const HomeView: React.FC = () => {
     { id: 'srv-courier', label: isBengali ? 'কুরিয়ার' : 'Courier', icon: <Package className="w-5 h-5 text-blue-600 dark:text-blue-300" />, view: 'courier' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-blue-50 dark:bg-blue-900/30' },
     { id: 'srv-education', label: isBengali ? 'শিক্ষা' : 'Education', icon: <GraduationCap className="w-5 h-5 text-indigo-600 dark:text-indigo-300" />, view: 'education' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-indigo-50 dark:bg-indigo-950/40' },
     { id: 'srv-workers', label: isBengali ? 'কর্মী' : 'Workers', icon: <Wrench className="w-5 h-5 text-blue-600 dark:text-blue-300" />, view: 'nearby' as const, cat: 'Workers' as NearbyCategoryType, bg: 'bg-blue-50 dark:bg-blue-900/30' },
-    { id: 'srv-medical', label: isBengali ? 'চিকিৎসা' : 'Medical', icon: <Stethoscope className="w-5 h-5 text-blue-700 dark:text-blue-200" />, view: 'nearby' as const, cat: 'Medical' as NearbyCategoryType, bg: 'bg-blue-100/50 dark:bg-blue-900/40' },
+    { id: 'srv-medical', label: isBengali ? 'চিকিৎসা' : 'Medical', icon: <Stethoscope className="w-5 h-5 text-sky-700 dark:text-sky-200" />, view: 'medical' as const, cat: 'Medical' as NearbyCategoryType, bg: 'bg-sky-100/70 dark:bg-sky-900/40' },
     { id: 'srv-banks', label: isBengali ? 'ব্যাঙ্ক ও এটিএম' : 'Banks & ATMs', icon: <Building2 className="w-5 h-5 text-blue-600 dark:text-blue-300" />, view: 'banks-atms' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-blue-50 dark:bg-blue-900/30' },
-    { id: 'srv-jobs', label: isBengali ? 'চাকরি' : 'Jobs', icon: <Briefcase className="w-5 h-5 text-amber-700 dark:text-amber-300" />, view: 'nearby' as const, cat: 'Jobs' as NearbyCategoryType, bg: 'bg-amber-50 dark:bg-amber-950/40' },
-    { id: 'srv-vehicle', label: isBengali ? 'যানবাহন' : 'Vehicle', icon: <Car className="w-5 h-5 text-slate-700 dark:text-slate-300" />, view: 'nearby' as const, cat: 'Vehicle' as NearbyCategoryType, bg: 'bg-slate-50 dark:bg-slate-800/40' },
-    { id: 'srv-animal', label: isBengali ? 'প্রাণী সেবা' : 'Animal Help', icon: <PawPrint className="w-5 h-5 text-sky-700 dark:text-sky-300" />, view: 'nearby' as const, cat: 'Animal' as NearbyCategoryType, bg: 'bg-sky-50 dark:bg-sky-950/40' },
-    { id: 'srv-pharmacy', label: isBengali ? 'ফার্মেসি' : 'Pharmacies', icon: <Pill className="w-5 h-5 text-cyan-700 dark:text-cyan-300" />, view: 'medical' as const, cat: 'Medical' as NearbyCategoryType, bg: 'bg-cyan-50 dark:bg-cyan-950/40' },
-    { id: 'srv-rentals', label: isBengali ? 'ভাড়া' : 'Rentals', icon: <HomeIcon className="w-5 h-5 text-violet-700 dark:text-violet-300" />, view: 'nearby' as const, cat: 'Rentals' as NearbyCategoryType, bg: 'bg-violet-50 dark:bg-violet-950/40' },
+    { id: 'srv-jobs', label: isBengali ? 'চাকরি' : 'Jobs', icon: <Briefcase className="w-5 h-5 text-sky-700 dark:text-sky-300" />, view: 'jobs' as const, cat: 'Jobs' as NearbyCategoryType, bg: 'bg-sky-50 dark:bg-sky-950/40' },
+    { id: 'srv-vehicle', label: isBengali ? 'যানবাহন' : 'Vehicle', icon: <Car className="w-5 h-5 text-sky-700 dark:text-sky-300" />, view: 'vehicle-services' as const, cat: 'Vehicle' as NearbyCategoryType, bg: 'bg-sky-50 dark:bg-sky-950/40' },
+    { id: 'srv-animal', label: isBengali ? 'প্রাণী সেবা' : 'Animal Help', icon: <PawPrint className="w-5 h-5 text-cyan-700 dark:text-cyan-300" />, view: 'animal-care' as const, cat: 'Animal' as NearbyCategoryType, bg: 'bg-cyan-50 dark:bg-cyan-950/40' },
+    { id: 'srv-pharmacy', label: isBengali ? 'ফার্মেসি' : 'Pharmacies', icon: <Pill className="w-5 h-5 text-cyan-700 dark:text-cyan-300" />, view: 'pharmacy' as const, cat: 'Medical' as NearbyCategoryType, bg: 'bg-cyan-50 dark:bg-cyan-950/40' },
+    { id: 'srv-rentals', label: isBengali ? 'ভাড়া' : 'Rentals', icon: <HomeIcon className="w-5 h-5 text-blue-700 dark:text-blue-300" />, view: 'rentals' as const, cat: 'Rentals' as NearbyCategoryType, bg: 'bg-blue-50 dark:bg-blue-950/40' },
     { id: 'srv-dining', label: isBengali ? 'ক্যাফে ও রেস্তোরাঁ' : 'Cafés & Dining', icon: <Coffee className="w-5 h-5 text-amber-600 dark:text-amber-300" />, view: 'dining-marketplace' as const, cat: 'Dining' as NearbyCategoryType, bg: 'bg-amber-100/50 dark:bg-amber-900/40' },
     { id: 'srv-businesses', label: isBengali ? 'দোকান ও বাজার' : 'Shops & Mart', icon: <Store className="w-5 h-5 text-rose-700 dark:text-rose-300" />, view: 'shop-marketplace' as const, cat: 'Shops' as NearbyCategoryType, bg: 'bg-rose-50 dark:bg-rose-950/40' },
     { id: 'srv-govt', label: isBengali ? 'সরকারি' : 'Government', icon: <Landmark className="w-5 h-5 text-indigo-700 dark:text-indigo-300" />, view: 'government' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-indigo-50 dark:bg-indigo-950/40' },
@@ -243,17 +250,19 @@ export const HomeView: React.FC = () => {
             <h3 className="text-xs font-extrabold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-0.5">
               {isBengali ? 'আজ আপনার কি প্রয়োজন?' : 'What do you need today?'}
             </h3>
-            <div
-              onClick={() => navigate('nearby')}
+            <button
+              type="button"
+              onClick={() => setIsUniversalSearchOpen(true)}
               id="home-search-bar"
-              className="w-full bg-white dark:bg-[#1A2634] border border-gray-200 dark:border-white/10 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xs cursor-pointer hover:border-[#007AFF] dark:hover:border-blue-500 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 ease-out"
+              aria-label={isBengali ? 'সর্বজনীন অনুসন্ধান খুলুন' : 'Open universal search'}
+              className="w-full text-left bg-white dark:bg-[#0B1730] border border-sky-200/80 dark:border-sky-800/60 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-2xs cursor-pointer hover:border-[#007AFF] dark:hover:border-sky-400 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 ease-out"
             >
-              <Search className="w-4 h-4 text-gray-400 dark:text-gray-500 shrink-0" />
+              <Search className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
               <span className="text-xs font-medium text-gray-600 dark:text-gray-300 flex-1 truncate">
                 {placeholders[placeholderIndex]}
               </span>
               <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 shrink-0" />
-            </div>
+            </button>
           </div>
 
         {/* JALPAIGURI LOCAL MARKETPLACE & SHOPS COMPACT SHOWCASE CARD */}
@@ -522,6 +531,10 @@ export const HomeView: React.FC = () => {
 
       </div>
       </main>
+      <UniversalSearchOverlay
+        isOpen={isUniversalSearchOpen}
+        onClose={handleCloseUniversalSearch}
+      />
     </div>
   );
 };

@@ -4,17 +4,22 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  Briefcase,
   Camera,
+  Car,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
   FileSpreadsheet,
   ImagePlus,
+  KeyRound,
+  Landmark,
   LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
+  PawPrint,
   Plus,
   PlusSquare,
   RefreshCw,
@@ -22,6 +27,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Stethoscope,
   Store,
   Trash2,
   Upload,
@@ -50,18 +56,34 @@ import { useAdminGuard } from '../../hooks/useAdminGuard';
 import { AdminBrandLogo } from '../common/BrandLogo';
 import { CMSManager } from '../admin/CMSManager';
 import { AdminAnalyticsPanel } from '../admin/AdminAnalyticsPanel';
+import { AdminJobsRecruitmentPanel } from '../admin/AdminJobsRecruitmentPanel';
+import { AdminDiningModerationPanel } from '../admin/AdminDiningModerationPanel';
+import { AdminHealthcarePanel } from '../admin/AdminHealthcarePanel';
+import { AdminLocalServicesPanel } from '../admin/AdminLocalServicesPanel';
+import { AdminGovernmentPanel } from '../admin/AdminGovernmentPanel';
+import { AdminSearchPanel } from '../admin/AdminSearchPanel';
 import { JALPAIGURI_EXPLORE_PLACES } from '../../data/jalpaiguriPlaces';
+import { VERIFIED_JALPAIGURI_BANKS_AND_ATMS } from '../../data/banksData';
 import { logAdminAction } from '../../utils/adminAudit';
 
 type Section =
   | 'Dashboard'
   | 'CMS'
+  | 'Banks & ATMs'
   | 'Place Photos'
   | 'Place Thumbnails'
   | 'Users'
   | 'Workers'
   | 'Shops'
   | 'Doctors'
+  | 'Jobs & Recruitment'
+  | 'Cafés & Dining'
+  | 'Healthcare'
+  | 'Vehicle Services'
+  | 'Animal Care'
+  | 'Rentals'
+  | 'Government Hub'
+  | 'Universal Search'
   | 'Reports'
   | 'Alerts'
   | 'Analytics'
@@ -80,12 +102,21 @@ interface ConfirmState {
 const sections: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
   { id: 'CMS', label: 'Content Manager (CMS)', icon: <FileSpreadsheet className="w-5 h-5" /> },
+  { id: 'Banks & ATMs', label: 'Banks & ATMs Media', icon: <Landmark className="w-5 h-5" /> },
   { id: 'Place Photos', label: 'Place Photos', icon: <Camera className="w-5 h-5" /> },
   { id: 'Place Thumbnails', label: 'Place Thumbnails', icon: <ImagePlus className="w-5 h-5" /> },
   { id: 'Users', label: 'Users', icon: <Users className="w-5 h-5" /> },
   { id: 'Workers', label: 'Workers Queue', icon: <Wrench className="w-5 h-5" /> },
   { id: 'Shops', label: 'Shops Queue', icon: <Store className="w-5 h-5" /> },
   { id: 'Doctors', label: 'Doctors Queue', icon: <PlusSquare className="w-5 h-5" /> },
+  { id: 'Jobs & Recruitment', label: 'Jobs & Recruitment', icon: <Briefcase className="w-5 h-5" /> },
+  { id: 'Cafés & Dining', label: 'Cafés & Dining', icon: <Store className="w-5 h-5" /> },
+  { id: 'Healthcare', label: 'Healthcare Management', icon: <Stethoscope className="w-5 h-5" /> },
+  { id: 'Vehicle Services', label: 'Vehicle Services', icon: <Car className="w-5 h-5" /> },
+  { id: 'Animal Care', label: 'Animal Care', icon: <PawPrint className="w-5 h-5" /> },
+  { id: 'Rentals', label: 'Rentals Marketplace', icon: <KeyRound className="w-5 h-5" /> },
+  { id: 'Government Hub', label: 'Government Hub', icon: <Landmark className="w-5 h-5" /> },
+  { id: 'Universal Search', label: 'Universal Search', icon: <Search className="w-5 h-5" /> },
   { id: 'Reports', label: 'Reports', icon: <FileSpreadsheet className="w-5 h-5" /> },
   { id: 'Alerts', label: 'Alerts', icon: <AlertTriangle className="w-5 h-5" /> },
   { id: 'Analytics', label: 'Analytics', icon: <BarChart3 className="w-5 h-5" /> },
@@ -99,12 +130,20 @@ const toSection = (input: unknown): Section => {
     .replace(/[_-]+/g, ' ');
   if (!normalized || normalized === 'dashboard') return 'Dashboard';
   if (normalized === 'cms' || normalized === 'content manager' || normalized === 'content manager cms') return 'CMS';
+  if (normalized === 'banks atms' || normalized === 'banks & atms' || normalized === 'banks & atms media') return 'Banks & ATMs';
   if (normalized === 'place photos' || normalized === 'photos') return 'Place Photos';
   if (normalized === 'place thumbnails' || normalized === 'thumbnails') return 'Place Thumbnails';
   if (normalized === 'users') return 'Users';
   if (normalized === 'workers' || normalized === 'workers queue') return 'Workers';
   if (normalized === 'shops' || normalized === 'shops queue') return 'Shops';
   if (normalized === 'doctors' || normalized === 'doctors queue') return 'Doctors';
+  if (normalized === 'jobs' || normalized === 'jobs recruitment' || normalized === 'jobs & recruitment') return 'Jobs & Recruitment';
+  if (normalized === 'healthcare' || normalized === 'healthcare management' || normalized === 'pharmacies' || normalized === 'diagnostic centres') return 'Healthcare';
+  if (normalized === 'vehicle' || normalized === 'vehicle services' || normalized === 'auto care') return 'Vehicle Services';
+  if (normalized === 'animal' || normalized === 'animal care' || normalized === 'pet care' || normalized === 'stray') return 'Animal Care';
+  if (normalized === 'rentals' || normalized === 'rentals marketplace') return 'Rentals';
+  if (normalized === 'government' || normalized === 'government hub' || normalized === 'schemes') return 'Government Hub';
+  if (normalized === 'search' || normalized === 'universal search') return 'Universal Search';
   if (normalized === 'reports' || normalized === 'civic reports') return 'Reports';
   if (normalized === 'alerts') return 'Alerts';
   if (normalized === 'analytics') return 'Analytics';
@@ -308,6 +347,14 @@ export const AdminDashboardView: React.FC = () => {
   const [placeSearch, setPlaceSearch] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [uploading, setUploading] = useState(false);
+
+  // Banks & ATMs Media upload states
+  const [selectedBankId, setSelectedBankId] = useState(VERIFIED_JALPAIGURI_BANKS_AND_ATMS[0]?.id || '');
+  const [bankSearch, setBankSearch] = useState('');
+  const [bankTypeFilter, setBankTypeFilter] = useState<'ALL' | 'BANK' | 'ATM'>('ALL');
+  const [bankBannerUrlInput, setBankBannerUrlInput] = useState('');
+  const [bankPhotoUrlInput, setBankPhotoUrlInput] = useState('');
+  const [bankUploading, setBankUploading] = useState(false);
 
   const [photoUploadOpen, setPhotoUploadOpen] = useState(false);
   const [newPhotoPlaceId, setNewPhotoPlaceId] = useState(JALPAIGURI_EXPLORE_PLACES[0]?.placeId || '');
@@ -592,6 +639,206 @@ export const AdminDashboardView: React.FC = () => {
     } finally {
       setUploading(false);
     }
+  };
+
+  // Banks & ATMs Media helpers (real-time Firestore sync to citizen portal)
+  const filteredBanks = useMemo(
+    () =>
+      VERIFIED_JALPAIGURI_BANKS_AND_ATMS.filter((b) => {
+        if (bankTypeFilter !== 'ALL' && b.type !== bankTypeFilter) return false;
+        if (!bankSearch.trim()) return true;
+        const q = bankSearch.toLowerCase();
+        return (
+          b.bankName.toLowerCase().includes(q) ||
+          b.branchName.toLowerCase().includes(q) ||
+          b.locality.toLowerCase().includes(q) ||
+          (b.ifsc || '').toLowerCase().includes(q)
+        );
+      }),
+    [bankSearch, bankTypeFilter]
+  );
+
+  const selectedBank = VERIFIED_JALPAIGURI_BANKS_AND_ATMS.find((b) => b.id === selectedBankId);
+  const savedBankMedia = thumbnails.find((t) => t.placeId === selectedBankId || t.id === selectedBankId);
+  const bankBannerUrl: string | null = savedBankMedia?.bannerUrl || null;
+  const bankImages: string[] = Array.isArray(savedBankMedia?.images)
+    ? savedBankMedia.images.filter(Boolean)
+    : savedBankMedia?.imageUrl
+    ? [savedBankMedia.imageUrl]
+    : [];
+
+  const compressFileToDataUrl = (file: File, maxWidth = 960): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.onload = () => {
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(String(reader.result));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const uploadAdminMediaUrlWithFallback = async (
+    file: File,
+    storagePath: string,
+    maxWidth = 960
+  ): Promise<string> => {
+    try {
+      const upload = await Promise.race([
+        uploadBytes(ref(storage, storagePath), file, { contentType: file.type }),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('Storage upload timeout')), 8000))
+      ]);
+      return await getDownloadURL(upload.ref);
+    } catch {
+      return await compressFileToDataUrl(file, maxWidth);
+    }
+  };
+
+  const saveBankMedia = (
+    nextBannerUrl: string | null,
+    nextImages: string[],
+    successMsg: string,
+    auditAction = 'Update Bank Media'
+  ) =>
+    run(
+      async () => {
+        if (!selectedBank) throw new Error('Select a bank or ATM first.');
+        const cleanImages = nextImages.filter(Boolean).slice(0, 4);
+        const cleanBanner = nextBannerUrl && nextBannerUrl.trim() ? nextBannerUrl.trim() : null;
+        await setDoc(
+          doc(db, 'place_thumbnails', selectedBank.id),
+          {
+            placeId: selectedBank.id,
+            placeName: `${selectedBank.bankName} — ${selectedBank.branchName}`,
+            entityType: selectedBank.type,
+            bannerUrl: cleanBanner,
+            imageUrl: cleanImages[0] || null,
+            images: cleanImages,
+            updatedAt: serverTimestamp(),
+            updatedBy: firebaseUser?.uid || null
+          },
+          { merge: true }
+        );
+      },
+      successMsg,
+      {
+        action: auditAction,
+        targetCollection: 'place_thumbnails',
+        targetId: selectedBankId,
+        summary: `${auditAction} for ${selectedBank ? `${selectedBank.bankName} - ${selectedBank.branchName}` : selectedBankId}`
+      }
+    );
+
+  const uploadBankMediaFile = async (
+    file: File | undefined,
+    mode: 'banner' | 'photo',
+    replaceIndex?: number
+  ) => {
+    if (!file || !selectedBank) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must be under 5MB.');
+      return;
+    }
+    setBankUploading(true);
+    setError('');
+    setNotice('');
+    try {
+      await guard.requireAdminAction(async () => {
+        assertProductionOperation();
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+        const path = `bank-media/${selectedBank.id}/${mode}-${Date.now()}-${safeName}`;
+        const url = await uploadAdminMediaUrlWithFallback(file, path, mode === 'banner' ? 1100 : 720);
+
+        let nextBanner = bankBannerUrl;
+        let nextImages = [...bankImages];
+
+        if (mode === 'banner') {
+          nextBanner = url;
+        } else if (typeof replaceIndex === 'number') {
+          nextImages = bankImages.map((img, i) => (i === replaceIndex ? url : img));
+        } else {
+          nextImages = [...bankImages, url].slice(0, 4);
+        }
+
+        await setDoc(
+          doc(db, 'place_thumbnails', selectedBank.id),
+          {
+            placeId: selectedBank.id,
+            placeName: `${selectedBank.bankName} — ${selectedBank.branchName}`,
+            entityType: selectedBank.type,
+            bannerUrl: nextBanner || null,
+            imageUrl: nextImages[0] || null,
+            images: nextImages,
+            updatedAt: serverTimestamp(),
+            updatedBy: firebaseUser?.uid || null
+          },
+          { merge: true }
+        );
+        await logAdminAction({
+          action: mode === 'banner' ? 'Upload Bank Banner' : 'Upload Bank Photo/Thumbnail',
+          section: 'Banks & ATMs',
+          targetCollection: 'place_thumbnails',
+          targetId: selectedBank.id,
+          summary: `Updated ${mode} for ${selectedBank.bankName} - ${selectedBank.branchName}`
+        });
+      }, 'Only riteshganguly0911@gmail.com (authorized admin) can upload bank photos or banners.');
+      setNotice(
+        mode === 'banner'
+          ? 'Bank banner published to citizen portal.'
+          : typeof replaceIndex === 'number'
+          ? 'Bank photo replaced and synced to citizen portal.'
+          : 'Bank thumbnail/photo published to citizen portal.'
+      );
+    } catch (e: any) {
+      setError(e?.message || 'Bank media upload failed.');
+    } finally {
+      setBankUploading(false);
+    }
+  };
+
+  const addBankBannerUrl = () => {
+    const trimmed = bankBannerUrlInput.trim();
+    if (!trimmed) {
+      setError('Please enter a valid banner image URL.');
+      return;
+    }
+    void saveBankMedia(trimmed, bankImages, 'Bank banner published to citizen portal.', 'Set Bank Banner URL');
+    setBankBannerUrlInput('');
+  };
+
+  const addBankPhotoUrl = () => {
+    const trimmed = bankPhotoUrlInput.trim();
+    if (!trimmed) {
+      setError('Please enter a valid photo/thumbnail URL.');
+      return;
+    }
+    if (bankImages.length >= 4) {
+      setError('Maximum 4 bank photos/thumbnails allowed per branch.');
+      return;
+    }
+    void saveBankMedia(
+      bankBannerUrl,
+      [...bankImages, trimmed],
+      'Bank thumbnail/photo published to citizen portal.',
+      'Add Bank Photo URL'
+    );
+    setBankPhotoUrlInput('');
   };
 
   // Place Photos Upload & Approval
@@ -1284,6 +1531,317 @@ export const AdminDashboardView: React.FC = () => {
               </label>
             </div>
           )}
+        </section>
+      </div>
+    </Shell>
+  );
+
+  const banksMediaPage = () => (
+    <Shell
+      title="Banks & ATMs Media"
+      description="Upload and manage bank branch banners, thumbnails, and verified photos. Updates automatically sync live to the citizen Banks & ATMs portal."
+    >
+      <div className="grid gap-5 lg:grid-cols-3">
+        {/* Left List: All Jalpaiguri Banks & ATMs */}
+        <section className="rounded-3xl border border-[#E8E4DA] bg-white p-4 flex flex-col gap-3 max-h-[680px]">
+          <div className="flex items-center gap-2 rounded-xl border border-[#D2CEBE] bg-[#FAF8F5] px-3 py-2">
+            <Search className="w-3.5 h-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={bankSearch}
+              onChange={(e) => setBankSearch(e.target.value)}
+              placeholder="Search bank, branch, IFSC..."
+              className="w-full bg-transparent text-xs outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#FAF8F5] border border-[#E8E4DA]">
+            {(['ALL', 'BANK', 'ATM'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setBankTypeFilter(t)}
+                className={`py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  bankTypeFilter === t ? 'bg-[#007AFF] text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t === 'ALL' ? 'All' : t === 'BANK' ? 'Banks' : 'ATMs'}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1 overflow-y-auto flex-1">
+            {filteredBanks.map((b) => {
+              const docMedia = thumbnails.find((t) => t.placeId === b.id || t.id === b.id);
+              const count = Array.isArray(docMedia?.images)
+                ? docMedia.images.length
+                : docMedia?.imageUrl
+                ? 1
+                : 0;
+              const hasBanner = Boolean(docMedia?.bannerUrl);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSelectedBankId(b.id)}
+                  className={`w-full rounded-xl p-3 text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    b.id === selectedBankId ? 'bg-blue-50 text-[#007AFF]' : 'hover:bg-[#FAF8F5]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate">{b.bankName} — {b.branchName}</span>
+                    <span className="block text-[10px] font-normal text-slate-500">
+                      {b.type} · {b.locality}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {hasBanner && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-sky-100 text-[#0284C7] font-extrabold">
+                        Banner
+                      </span>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] ${
+                        count > 0 ? 'bg-sky-100 text-[#007AFF]' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {count}/4
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Right Panel: Selected Bank / ATM Banner + Thumbnail & Gallery */}
+        <section className="space-y-5 rounded-3xl border border-[#E8E4DA] bg-white p-5 lg:col-span-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-sky-50 text-[#007AFF] text-[10px] font-extrabold uppercase">
+                {selectedBank?.type || 'BANK'}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">{selectedBank?.category}</span>
+            </div>
+            <h2 className="font-extrabold text-base text-[#11241C] mt-1">
+              {selectedBank ? `${selectedBank.bankName} — ${selectedBank.branchName}` : 'Select a Bank or ATM'}
+            </h2>
+            <p className="text-xs text-slate-500">{selectedBank?.address}</p>
+          </div>
+
+          {/* 1. Bank Banner Section */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#FAF8F5]/60 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-extrabold text-[#11241C] uppercase tracking-wider">
+                  1. Bank / ATM Banner Image
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Displayed prominently at the top of the card in the citizen Banks &amp; ATMs directory.
+                </p>
+              </div>
+              {bankBannerUrl && (
+                <Button
+                  kind="danger"
+                  disabled={busy || bankUploading}
+                  onClick={() =>
+                    askConfirm({
+                      title: 'Remove Bank Banner',
+                      message: `Remove the banner for ${selectedBank?.bankName} — ${selectedBank?.branchName}?`,
+                      confirmLabel: 'Remove Banner',
+                      danger: true,
+                      onConfirm: () => saveBankMedia(null, bankImages, 'Bank banner removed.', 'Remove Bank Banner')
+                    })
+                  }
+                >
+                  Remove Banner
+                </Button>
+              )}
+            </div>
+
+            {bankBannerUrl ? (
+              <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <img
+                  src={bankBannerUrl}
+                  alt="Bank banner preview"
+                  onClick={() =>
+                    setPreviewImage({
+                      url: bankBannerUrl,
+                      title: `${selectedBank?.bankName} — ${selectedBank?.branchName} Banner`
+                    })
+                  }
+                  className="w-full h-40 object-cover cursor-pointer"
+                />
+                <label className="absolute bottom-2.5 right-2.5 rounded-xl bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#007AFF] shadow-sm cursor-pointer hover:bg-white">
+                  Replace Banner
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={bankUploading}
+                    onChange={(e) => void uploadBankMediaFile(e.target.files?.[0], 'banner')}
+                  />
+                </label>
+              </div>
+            ) : (
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[#007AFF] bg-sky-50/50 p-5 text-xs font-bold text-[#007AFF] hover:bg-sky-50">
+                <Upload className="w-4 h-4" />
+                <span>{bankUploading ? 'Uploading Banner…' : 'Upload Bank / ATM Banner Image'}</span>
+                <input
+                  className="hidden"
+                  type="file"
+                  accept="image/*"
+                  disabled={bankUploading}
+                  onChange={(e) => void uploadBankMediaFile(e.target.files?.[0], 'banner')}
+                />
+              </label>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={bankBannerUrlInput}
+                onChange={(e) => setBankBannerUrlInput(e.target.value)}
+                placeholder="Or paste banner image URL (https://...)"
+                className="field flex-1"
+              />
+              <Button disabled={busy || bankUploading} onClick={addBankBannerUrl}>
+                Save Banner URL
+              </Button>
+            </div>
+          </div>
+
+          {/* 2. Bank Thumbnail & Branch Photos Section */}
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-xs font-extrabold text-[#11241C] uppercase tracking-wider">
+                2. Bank Thumbnail &amp; Branch Photos ({bankImages.length}/4)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Slot 1 is used as the main Bank/ATM thumbnail icon on every card; all slots appear in the Verified Photos strip.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[0, 1, 2, 3].map((index) => (
+                <div
+                  key={index}
+                  className="relative aspect-square overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-[#FAF8F5]"
+                >
+                  {bankImages[index] ? (
+                    <>
+                      <img
+                        src={bankImages[index]}
+                        alt={`Bank photo ${index + 1}`}
+                        onClick={() =>
+                          setPreviewImage({
+                            url: bankImages[index],
+                            title: `${selectedBank?.bankName} — Slot ${index + 1}`
+                          })
+                        }
+                        className="h-full w-full object-cover cursor-pointer"
+                      />
+                      {index === 0 && (
+                        <span className="absolute top-1.5 left-1.5 rounded-md bg-[#007AFF] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-xs">
+                          Main Thumb
+                        </span>
+                      )}
+                      <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                        <label
+                          title="Replace photo"
+                          className="rounded-lg bg-white/95 px-2 py-1 text-[10px] font-bold text-[#007AFF] shadow-xs cursor-pointer hover:bg-white"
+                        >
+                          Replace
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={bankUploading}
+                            onChange={(e) => void uploadBankMediaFile(e.target.files?.[0], 'photo', index)}
+                          />
+                        </label>
+                        {index > 0 && (
+                          <button
+                            type="button"
+                            title="Set as Main Thumbnail"
+                            onClick={() => {
+                              const picked = bankImages[index];
+                              const reordered = [picked, ...bankImages.filter((_, i) => i !== index)];
+                              void saveBankMedia(
+                                bankBannerUrl,
+                                reordered,
+                                'Updated main bank thumbnail.',
+                                'Set Main Bank Thumbnail'
+                              );
+                            }}
+                            className="rounded-lg bg-white/95 px-1.5 py-1 text-[9px] font-extrabold text-slate-700 shadow-xs cursor-pointer hover:bg-white"
+                          >
+                            Main
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Remove photo"
+                          onClick={() =>
+                            askConfirm({
+                              title: 'Remove Bank Photo',
+                              message: `Remove image in Slot ${index + 1} for ${selectedBank?.bankName}?`,
+                              confirmLabel: 'Remove',
+                              danger: true,
+                              onConfirm: () =>
+                                saveBankMedia(
+                                  bankBannerUrl,
+                                  bankImages.filter((_, i) => i !== index),
+                                  'Bank photo removed.',
+                                  'Remove Bank Photo'
+                                )
+                            })
+                          }
+                          className="rounded-lg bg-white/95 p-1.5 text-rose-600 shadow-xs cursor-pointer hover:bg-white"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="flex h-full items-center justify-center text-[10px] font-bold text-slate-400">
+                      {index === 0 ? 'Main Thumbnail' : `Photo ${index + 1}`}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {bankImages.length < 4 && (
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={bankPhotoUrlInput}
+                    onChange={(e) => setBankPhotoUrlInput(e.target.value)}
+                    placeholder="Paste bank photo / thumbnail URL (https://...)"
+                    className="field flex-1"
+                  />
+                  <Button disabled={busy || bankUploading} onClick={addBankPhotoUrl}>
+                    Add Photo URL
+                  </Button>
+                </div>
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[#007AFF] bg-blue-50/40 p-4 text-xs font-bold text-[#007AFF] hover:bg-blue-50">
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    {bankUploading ? 'Uploading & Syncing to Citizen Portal…' : 'Upload Bank Photo / Thumbnail File'}
+                  </span>
+                  <input
+                    className="hidden"
+                    type="file"
+                    accept="image/*"
+                    disabled={bankUploading}
+                    onChange={(e) => void uploadBankMediaFile(e.target.files?.[0], 'photo')}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </Shell>
@@ -2110,12 +2668,53 @@ export const AdminDashboardView: React.FC = () => {
         <CMSManager />
       </Shell>
     ),
+    'Banks & ATMs': banksMediaPage,
     'Place Photos': photosPage,
     'Place Thumbnails': thumbsPage,
     Users: usersPage,
     Workers: workersPage,
     Shops: shopsPage,
     Doctors: doctorsPage,
+    'Jobs & Recruitment': () => (
+      <Shell title="Jobs & Recruitment Management" description="Monitor, moderate, verify, and analyze recruitment listings, employers, job seekers, and applications.">
+        <AdminJobsRecruitmentPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Cafés & Dining': () => (
+      <Shell title="Cafés & Dining Moderation" description="Manage Jalpaiguri food listings, owner claims, menu requests, reports, and discovery cache.">
+        <AdminDiningModerationPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    Healthcare: () => (
+      <Shell title="Healthcare Management" description="Manage Jalpaiguri doctors, pharmacies, hospitals, clinics, chambers, weekly schedules, discovery verification, and reports.">
+        <AdminHealthcarePanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Vehicle Services': () => (
+      <Shell title="Vehicle Services Management" description="Manage Jalpaiguri mechanics, workshops, provider registrations, breakdown requests, discovery leads, and reports.">
+        <AdminLocalServicesPanel vertical="vehicle" adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Animal Care': () => (
+      <Shell title="Animal Care & Rescue Management" description="Manage Jalpaiguri vets, clinics, stray animal reports, adoptions, lost & found moderation, and discovery leads.">
+        <AdminLocalServicesPanel vertical="animal" adminUser={firebaseUser} />
+      </Shell>
+    ),
+    Rentals: () => (
+      <Shell title="Rentals Marketplace Management" description="Approve listings, manage rental requests, upload verified photos, moderate reports, and run discovery.">
+        <AdminLocalServicesPanel vertical="rentals" adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Government Hub': () => (
+      <Shell title="Government Hub Management" description="Manage verified schemes, scholarships, loans, run Gemini Search discovery, publish updates with alerts, and resolve citizen reports.">
+        <AdminGovernmentPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Universal Search': () => (
+      <Shell title="Universal Smart Search" description="Manage search keywords, synonyms, Bengali aliases, popular shortcuts, destination overrides, unmatched logs, and live index sync.">
+        <AdminSearchPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
     Reports: reportsPage,
     Alerts: alertsPage,
     Analytics: analyticsPage,

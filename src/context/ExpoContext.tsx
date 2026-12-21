@@ -75,6 +75,39 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
+    const dispatchNewsSyncEvent = (payload: any) => {
+      try {
+        window.dispatchEvent(new CustomEvent('myjpg-news-synced', { detail: payload }));
+        const fresh = payload?.freshAlert;
+        const optIn = localStorage.getItem('myjpg_city_pulse_notifications') !== 'false';
+        if (fresh?.title && optIn) {
+          triggerPushNotification({
+            appTitle: 'MYJPG City Pulse',
+            category: 'CIVIC',
+            title: fresh.title,
+            body: fresh.summary || fresh.locality || 'Fresh Jalpaiguri update available',
+            actionLabel: 'Read Story',
+            onAction: () => {
+              if (fresh.id) {
+                const isAndroidOrigin =
+                  window.location.protocol === 'file:' ||
+                  window.location.hostname === 'appassets.androidplatform.net';
+                const route = `/city-pulse/news/${encodeURIComponent(fresh.id)}`;
+                const navState = {
+                  view: 'city-pulse-detail',
+                  params: { newsId: fresh.id },
+                };
+                try {
+                  window.history.pushState(navState, '', isAndroidOrigin ? `#${route}` : route);
+                } catch (_) {}
+                window.dispatchEvent(new PopStateEvent('popstate', { state: navState }));
+              }
+            },
+          });
+        }
+      } catch (_) {}
+    };
+
     if (isLocalHost) {
       let evtSource: EventSource | null = null;
       try {
@@ -89,6 +122,11 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
               body: alert.description || 'New civic announcement for your area.',
               actionLabel: 'View Alert'
             });
+          } catch (_) {}
+        });
+        evtSource.addEventListener('news_synced', (e: MessageEvent) => {
+          try {
+            dispatchNewsSyncEvent(JSON.parse(e.data));
           } catch (_) {}
         });
       } catch (err) {
@@ -123,6 +161,8 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 body: evt.data.description || 'New civic announcement for your area.',
                 actionLabel: 'View Alert'
               });
+            } else if (evt?.type === 'news_synced' && evt.data) {
+              dispatchNewsSyncEvent(evt.data);
             }
           }
         }
