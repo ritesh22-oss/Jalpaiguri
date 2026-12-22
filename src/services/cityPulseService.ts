@@ -116,7 +116,32 @@ export interface CityNewsResponse {
 const SESSION_CAROUSEL_KEY = 'myjpg_cp_carousel_idx';
 const SESSION_HOME_SCROLL_KEY = 'myjpg_cp_home_scroll';
 const SESSION_RESTORE_SCROLL_FLAG = 'myjpg_cp_restore_home_scroll';
+const LOCAL_NEWS_CACHE_KEY = 'myjpg_verified_news_cache_v1';
 const articleSnapshotCache = new Map<string, CityNewsItem>();
+
+function readLocalNewsCache(): CityNewsItem[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_NEWS_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    const items = Array.isArray(parsed?.items) ? parsed.items as CityNewsItem[] : [];
+    return items.filter((item) => item?.id && item?.title && item.verificationStatus === 'verified' && Array.isArray(item.sources) && item.sources.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function getCachedNewsSnapshot(): CityNewsItem[] {
+  return readLocalNewsCache();
+}
+
+function persistNewsCache(items: CityNewsItem[]) {
+  try {
+    const verified = items.filter((item) => item?.id && item?.title && item.verificationStatus === 'verified' && Array.isArray(item.sources) && item.sources.length > 0);
+    if (verified.length > 0) localStorage.setItem(LOCAL_NEWS_CACHE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), items: verified.slice(0, 80) }));
+  } catch {
+    // Storage can be disabled or full; Firestore/API remain available.
+  }
+}
 
 export function cacheArticleSnapshot(item: CityNewsItem) {
   if (item?.id) {
@@ -125,7 +150,11 @@ export function cacheArticleSnapshot(item: CityNewsItem) {
 }
 
 export function getCachedArticleSnapshot(newsId: string): CityNewsItem | null {
-  return articleSnapshotCache.get(newsId) || null;
+  const inMemory = articleSnapshotCache.get(newsId);
+  if (inMemory) return inMemory;
+  const persisted = readLocalNewsCache().find((item) => item.id === newsId) || null;
+  if (persisted) articleSnapshotCache.set(newsId, persisted);
+  return persisted;
 }
 
 export function saveCarouselIndex(index: number) {
@@ -187,6 +216,7 @@ export function subscribeToCityNewsFirestore(onItems: (items: CityNewsItem[]) =>
           }
         });
         if (loaded.length > 0) {
+          persistNewsCache(loaded);
           onItems(loaded);
         }
       },
@@ -207,6 +237,7 @@ export const cityPulseService = {
       const data = (await res.json()) as CityNewsResponse;
       const items = Array.isArray(data.items) ? data.items : [];
       items.forEach(cacheArticleSnapshot);
+      if (items.length > 0) persistNewsCache(items);
       return {
         newsCount: data.newsCount || 0,
         eventsCount: data.eventsCount || 0,

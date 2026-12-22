@@ -215,7 +215,7 @@ Rules:
   title (string), bengaliTitle (optional string), summary (concise 1-2 sentences), authority (string), category (one of: Newly Launched, Scholarship, Loan, Eligibility Change, Deadline Extended, Recruitment, Municipal, Service Update), implementationStatus (string), publishedDate (YYYY-MM-DD or month/year), officialUrl (string, only real verified official URL), sourceName (string).`;
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: apiKeyService.getGeminiModel(),
         tools: [{ type: 'google_search' }],
         input: prompt,
         store: false

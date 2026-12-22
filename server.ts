@@ -176,39 +176,9 @@ const cityPulseRefreshByIp = new Map<string, number>();
 
 app.get('/api/news', async (_req: Request, res: Response) => {
   try {
-    let result = await cityPulseService.getCachedNews();
-    if (process.env.NODE_ENV !== 'test' && cityPulseService.isCacheStale()) {
-      if (result.items.length === 0) {
-        const synced = await cityPulseService.syncJalpaiguriNews();
-        result = {
-          newsCount: synced.newsCount,
-          eventsCount: synced.eventsCount,
-          items: synced.items,
-          syncStatus: synced.status,
-        };
-        if (!synced.skipped && synced.items.length > 0) {
-          broadcastRealtimeEvent('news_synced', {
-            count: synced.items.length,
-            freshAlert: synced.freshAlert,
-            timestamp: Date.now(),
-          });
-        }
-      } else {
-        void cityPulseService
-          .syncJalpaiguriNews()
-          .then((synced) => {
-            if (!synced.skipped && synced.items.length > 0) {
-              broadcastRealtimeEvent('news_synced', {
-                count: synced.items.length,
-                freshAlert: synced.freshAlert,
-                timestamp: Date.now(),
-              });
-            }
-          })
-          .catch(() => {});
-      }
-    }
-    return res.json(result);
+    // Reads are cache-only. Discovery belongs to the backend scheduler/cron so a
+    // cold Home visit never waits for RSS, Search grounding, or Gemini.
+    return res.json(await cityPulseService.getCachedNews());
   } catch (err: any) {
     console.warn('[API /api/news] Error:', err?.message || err);
     return res.status(500).json({ error: 'Unable to load Jalpaiguri city updates right now.' });

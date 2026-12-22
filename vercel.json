@@ -77,7 +77,7 @@
   "crons": [
     {
       "path": "/api/internal/news/sync",
-      "schedule": "0 6 * * *"
+      "schedule": "*/15 * * * *"
     }
   ]
 }

@@ -2106,10 +2106,10 @@ Return ONLY a JSON array:
         );
         if (!classification.accepted) continue;
 
-        const publishedMs =
-          typeof raw.publishedAtMs === 'number' && Number.isFinite(raw.publishedAtMs)
-            ? raw.publishedAtMs
-            : nowMs;
+        // Do not label discovery time as publication time. Sources without a
+        // parseable publication date are omitted until the source can verify it.
+        if (typeof raw.publishedAtMs !== 'number' || !Number.isFinite(raw.publishedAtMs)) continue;
+        const publishedMs = raw.publishedAtMs;
 
         const eventStartMs = raw.eventStartAt ? Date.parse(raw.eventStartAt) : NaN;
         const isUpcomingEvent =

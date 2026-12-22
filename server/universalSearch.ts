@@ -140,7 +140,7 @@ Rules:
 - Return ONLY a valid JSON array of objects with keys: view (string), title (short 2-5 words), subtitle (short category label), params (object of short strings).`;
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: apiKeyService.getGeminiModel(),
       input: prompt,
       store: false
     });

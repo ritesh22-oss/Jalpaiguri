@@ -84,7 +84,6 @@ const lazyNamed = <T extends React.ComponentType<any>>(
 
 // Critical startup shell (static for instant paint & zero suspense flash)
 import { SplashScreen, resolvePostSplashView } from './components/views/SplashScreen';
-import { HomeView } from './components/views/HomeView';
 import { OutsideAreaView } from './components/views/OutsideAreaView';
 import { LocationPermissionRequiredView } from './components/views/LocationPermissionRequiredView';
 import { consumeHomeScrollPosition } from './services/cityPulseService';
@@ -99,6 +98,7 @@ import { BeautifulLoader } from './components/common/BeautifulLoader';
 
 // Lazy-loaded views (prevents 180+ eager HTTP requests on startup in dev mode)
 const OnboardingView = lazyNamed(() => import('./components/views/OnboardingView'), 'OnboardingView');
+const HomeView = lazyNamed(() => import('./components/views/HomeView'), 'HomeView');
 const AuthView = lazyNamed(() => import('./components/views/AuthView'), 'AuthView');
 const PhoneAuthView = lazyNamed(() => import('./components/views/PhoneAuthView'), 'PhoneAuthView');
 const OTPView = lazyNamed(() => import('./components/views/OTPView'), 'OTPView');
@@ -338,7 +338,9 @@ const AppContent: React.FC = () => {
     if (import.meta.env.DEV) console.debug('[location] route decision', { currentView, locationGate, locationStatus, isSimulating });
   }, [currentView, locationGate, locationStatus, isSimulating]);
   const emergencyResourceView = ['safety-sos', 'sexual-violence-support', 'emergency'].includes(currentView);
-  if (!emergencyResourceView && locationGate) {
+  // The location provider resolves in parallel with auth under the branded cold-start
+  // splash. Returning the location gate here used to cover the splash on Android.
+  if (!isSplashActive && !emergencyResourceView && locationGate) {
     return <div className="w-full min-h-screen flex flex-col">
       <main className="flex-1 w-full">
         {locationGate === 'verifying' ? <LocationVerificationView /> : locationGate === 'permission'

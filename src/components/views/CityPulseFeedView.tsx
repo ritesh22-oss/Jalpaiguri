@@ -8,6 +8,7 @@ import {
   CityPulseSyncStatus,
   FreshnessTier,
   GeoScope,
+  getCachedNewsSnapshot,
   subscribeToCityNewsFirestore,
 } from '../../services/cityPulseService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -48,10 +49,10 @@ const SCOPES: Array<'all' | GeoScope> = ['all', 'city', 'district'];
 
 export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate }) => {
   const { isBengali } = useLanguage();
-  const [news, setNews] = useState<CityNewsItem[]>([]);
+  const [news, setNews] = useState<CityNewsItem[]>(() => getCachedNewsSnapshot());
   const [events, setEvents] = useState<CityNewsItem[]>([]);
   const [syncStatus, setSyncStatus] = useState<CityPulseSyncStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => getCachedNewsSnapshot().length === 0);
   const [syncing, setSyncing] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<'All' | CityNewsCategory>('All');
@@ -72,7 +73,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
       cityPulseService.getNews(),
       cityPulseService.getEvents(),
     ]);
-    setNews(newsRes.items);
+    if (newsRes.items.length > 0) setNews(newsRes.items);
     setEvents(evtRes.events);
     setSyncStatus(newsRes.syncStatus || evtRes.syncStatus || null);
     if (!silent) setLoading(false);

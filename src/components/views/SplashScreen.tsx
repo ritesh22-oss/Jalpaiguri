@@ -99,7 +99,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
     let finishTimer: number | undefined;
     let pollTimer: number | undefined;
 
-    const minDisplayMs = prefersReducedMotion ? 900 : 2450;
+    // Keep the branded animation inside the 1.5–2 second startup target.
+    const minDisplayMs = prefersReducedMotion ? 900 : 1650;
     const exitTransitionMs = prefersReducedMotion ? 220 : 380;
 
     const triggerSmoothExit = () => {

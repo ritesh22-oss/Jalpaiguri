@@ -154,20 +154,8 @@ const NavigationContext = createContext<NavigationContextType | undefined>(undef
 export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [history, setHistory] = useState<NavigationStackItem[]>(() => {
-    try {
-      const fromLoc = itemFromLocation();
-      if (fromLoc) return [fromLoc];
-
-      const savedView = sessionStorage.getItem('jpg_current_view') as ViewType | null;
-      const savedParamsRaw = sessionStorage.getItem('jpg_current_params');
-      const savedParams = savedParamsRaw ? JSON.parse(savedParamsRaw) : undefined;
-      if (savedView && savedView !== 'splash') {
-        return [{ view: savedView, params: savedParams }];
-      }
-    } catch (e) {
-      console.warn('[MYJPG ROUTER] Error initializing route:', e);
-    }
-
+    // A new webview/document means a cold launch. Always show the startup animation;
+    // SplashScreen resolves auth and location to the correct destination afterward.
     return [{ view: 'splash' }];
   });
 

@@ -39,7 +39,6 @@ class ApiKeyService {
     return (
       process.env.GEMINI_API_KEY?.trim() ||
       process.env.GOOGLE_API_KEY?.trim() ||
-      process.env.VITE_GEMINI_API_KEY?.trim() ||
       process.env.AI_STUDIO_API_KEY?.trim() ||
       undefined
     );
@@ -53,10 +52,10 @@ class ApiKeyService {
   }
 
   /**
-   * Returns the configured Gemini model alias, defaulting to gemini-helium.
+   * Returns the configured Gemini model, defaulting to Flash for routine work.
    */
   public getGeminiModel(): string {
-    return process.env.GEMINI_MODEL?.trim() || 'gemini-helium';
+    return process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
   }
 
   /**

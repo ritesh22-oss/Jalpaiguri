@@ -484,7 +484,7 @@ STRICT RULES:
 
     try {
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: apiKeyService.getGeminiModel(),
         input: prompt,
         tools: [{ type: 'google_search' }],
         store: false

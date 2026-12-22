@@ -5,6 +5,7 @@ import {
   cityPulseService,
   CityNewsItem,
   CityPulseSyncStatus,
+  getCachedNewsSnapshot,
   loadCarouselIndex,
   saveCarouselIndex,
   saveHomeScrollPosition,
@@ -31,9 +32,9 @@ const MAX_CAROUSEL_ITEMS = 12;
 
 export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
   const { isBengali } = useLanguage();
-  const [items, setItems] = useState<CityNewsItem[]>([]);
+  const [items, setItems] = useState<CityNewsItem[]>(() => getCachedNewsSnapshot());
   const [syncStatus, setSyncStatus] = useState<CityPulseSyncStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => getCachedNewsSnapshot().length === 0);
   const [refreshing, setRefreshing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
@@ -89,7 +90,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
   const loadNews = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await cityPulseService.getNews();
-    setItems(data.items);
+    if (data.items.length > 0) setItems(data.items);
     setSyncStatus(data.syncStatus || null);
     if (data.items.length > 0) {
       const cappedLen = Math.min(data.items.length, MAX_CAROUSEL_ITEMS);

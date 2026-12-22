@@ -25,13 +25,17 @@ class ForegroundGps(context: Context) {
                 if (newest < 0) onFailure()
                 return
             }
+            if (location.elapsedRealtimeNanos < 0) {
+                onFailure()
+                return
+            }
             if (location.elapsedRealtimeNanos <= newest) return
             val age = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
             if (age !in 0L until 60_000_000_000L || !location.hasAccuracy() || location.accuracy !in 0f..150f) {
                 onFailure()
                 return
             }
-            newest = location.elapsedRealtimeNanos
+            newest = location.elapsedRealtimeNanos.coerceAtLeast(0L)
             onFix(location)
         }
         val updates = object : LocationCallback() {
