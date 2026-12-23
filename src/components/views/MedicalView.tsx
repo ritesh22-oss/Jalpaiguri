@@ -43,6 +43,14 @@ import { useApp } from '../../context/AppContext';
 import { apiUrl } from '../../lib/apiUrl';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 import { JALPAIGURI_CORE_CENTER } from '../../utils/googleMapsHelpers';
+import type { HealthCamp, HealthCampRegistration } from '../../types/healthConnect';
+import { subscribePublicHealthCamps, subscribeUserHealthCampRegistrations } from '../../services/healthConnectService';
+import { HealthHeroAndActions } from '../health/HealthHeroAndActions';
+import { HealthCampsFeedSection } from '../health/HealthCampsFeedSection';
+import { HealthCampDetailsView } from '../health/HealthCampDetailsView';
+import { HealthCampPublishingWizard } from '../health/HealthCampPublishingWizard';
+import { OrganizerHealthCampManager } from '../health/OrganizerHealthCampManager';
+import { MyHealthActivityView } from '../health/MyHealthActivityView';
 import {
   ConsultationLocation,
   ConsultationSchedule,
@@ -114,10 +122,26 @@ export const MedicalView: React.FC = () => {
       ? 'doctors'
       : 'all';
 
-  const [activeTab, setActiveTab] = useState<HealthcareTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<HealthcareTab | 'camps'>(initialTab);
   const [viewMode, setViewMode] = useState<'list' | 'map'>(initialTab === 'map' ? 'map' : 'list');
   const [search, setSearch] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>('All');
+
+  const [healthCamps, setHealthCamps] = useState<HealthCamp[]>([]);
+  const [userRegistrations, setUserRegistrations] = useState<Record<string, HealthCampRegistration>>({});
+  const [selectedCamp, setSelectedCamp] = useState<HealthCamp | null>(null);
+  const [organizeWizardOpen, setOrganizeWizardOpen] = useState(false);
+  const [editingCamp, setEditingCamp] = useState<HealthCamp | null>(null);
+  const [healthSubView, setHealthSubView] = useState<'feed' | 'my_camps' | 'my_activity'>('feed');
+
+  useEffect(() => {
+    const unsubCamps = subscribePublicHealthCamps((list) => setHealthCamps(list));
+    const unsubRegs = subscribeUserHealthCampRegistrations(firebaseUser?.uid, (map) => setUserRegistrations(map));
+    return () => {
+      unsubCamps();
+      unsubRegs();
+    };
+  }, [firebaseUser?.uid]);
 
   useEffect(() => {
     if (params?.tab === 'doctors' || params?.tab === 'hospitals' || params?.tab === 'pharmacies' || params?.tab === 'clinics' || params?.tab === 'diagnostics' || params?.tab === 'map') {
@@ -497,6 +521,9 @@ export const MedicalView: React.FC = () => {
         return false;
       }
       if (activeTab === 'diagnostics' && e.type !== 'diagnostic_centre') return false;
+      if ((activeTab === 'emergency' || activeTab === 'ambulance') && !e.hasEmergency && !e.hasAmbulance && e.type !== 'government_hospital') {
+        return false;
+      }
       if (!withinRadius(e.distanceKm)) return false;
       if (onlyOpenPharmacies && e.type === 'pharmacy' && e.isOpenNow !== true && !e.is24Hours) return false;
       if (onlyGovtHospitals && e.type !== 'government_hospital') return false;
@@ -714,15 +741,24 @@ export const MedicalView: React.FC = () => {
     (onlyGovtHospitals ? 1 : 0) +
     (onlyPrivateClinics ? 1 : 0);
 
-  const tabs: Array<{ id: HealthcareTab; labelEn: string; labelBn: string; icon: React.ComponentType<any> }> = [
+  const tabs: Array<{ id: HealthcareTab | 'camps'; labelEn: string; labelBn: string; icon: React.ComponentType<any> }> = [
     { id: 'all', labelEn: 'All', labelBn: 'সব', icon: Stethoscope },
     { id: 'doctors', labelEn: 'Doctors', labelBn: 'ডাক্তার', icon: Stethoscope },
     { id: 'pharmacies', labelEn: 'Pharmacies', labelBn: 'ফার্মেসি', icon: Pill },
     { id: 'hospitals', labelEn: 'Hospitals', labelBn: 'হাসপাতাল', icon: Hospital },
     { id: 'clinics', labelEn: 'Private Clinics', labelBn: 'ক্লিনিক', icon: Building2 },
     { id: 'diagnostics', labelEn: 'Diagnostic Centres', labelBn: 'ডায়াগনস্টিক', icon: FlaskConical },
+    { id: 'camps', labelEn: 'Health Camps', labelBn: 'স্বাস্থ্য শিবির', icon: Calendar },
+    { id: 'emergency', labelEn: 'Emergency & Ambulance', labelBn: 'জরুরি ও অ্যাম্বুলেন্স', icon: Ambulance },
     { id: 'map', labelEn: 'Nearby Map', labelBn: 'ম্যাপ', icon: MapIcon }
   ];
+
+  const isScheduleStale = (iso?: string): boolean => {
+    if (!iso) return true;
+    const ms = new Date(iso).getTime();
+    if (Number.isNaN(ms)) return true;
+    return Date.now() - ms > 30 * 24 * 60 * 60 * 1000;
+  };
 
   const todayMeta = getKolkataNow();
   const recentDoctorProfiles = useMemo(
@@ -1048,8 +1084,122 @@ export const MedicalView: React.FC = () => {
           </section>
         )}
 
-        {/* MAP VIEW */}
-        {viewMode === 'map' || activeTab === 'map' ? (
+        {selectedCamp ? (
+          <HealthCampDetailsView
+            camp={selectedCamp}
+            isBengali={isBengali}
+            currentUserUid={firebaseUser?.uid}
+            userRegistration={userRegistrations[selectedCamp.id]}
+            onBack={() => setSelectedCamp(null)}
+            onOpenMap={(lat, lng, title) =>
+              handleDirections({
+                id: selectedCamp.id,
+                name: title,
+                categoryLabel: selectedCamp.category,
+                address: selectedCamp.address,
+                lat,
+                lng
+              })
+            }
+          />
+        ) : organizeWizardOpen || editingCamp ? (
+          <HealthCampPublishingWizard
+            isBengali={isBengali}
+            existingCamp={editingCamp}
+            onClose={() => {
+              setOrganizeWizardOpen(false);
+              setEditingCamp(null);
+            }}
+            onSaved={() => {
+              setOrganizeWizardOpen(false);
+              setEditingCamp(null);
+              showToast('Health camp saved successfully.');
+            }}
+          />
+        ) : activeTab === 'camps' ? (
+          <div className="space-y-4">
+            <HealthHeroAndActions
+              isBengali={isBengali}
+              activeCampsCount={healthCamps.filter((c) => c.status === 'published' || c.status === 'ongoing').length}
+              onSelectCategory={(tab) => {
+                if (tab === 'camps') setHealthSubView('feed');
+                else setActiveTab(tab as any);
+              }}
+              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+            />
+
+            <div className="flex items-center gap-2 border-b border-sky-200 dark:border-sky-800 pb-2">
+              <button
+                type="button"
+                onClick={() => setHealthSubView('feed')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  healthSubView === 'feed'
+                    ? 'bg-[#007AFF] text-white shadow-xs'
+                    : 'bg-white dark:bg-[#0F1E3A] border border-sky-200 dark:border-sky-800 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {isBengali ? 'শিবির ফিড' : 'Health Camps Feed'}
+              </button>
+              {firebaseUser && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setHealthSubView('my_camps')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      healthSubView === 'my_camps'
+                        ? 'bg-[#007AFF] text-white shadow-xs'
+                        : 'bg-white dark:bg-[#0F1E3A] border border-sky-200 dark:border-sky-800 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {isBengali ? 'আমার আয়োজিত শিবির' : 'My Organized Camps'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHealthSubView('my_activity')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      healthSubView === 'my_activity'
+                        ? 'bg-[#007AFF] text-white shadow-xs'
+                        : 'bg-white dark:bg-[#0F1E3A] border border-sky-200 dark:border-sky-800 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {isBengali ? 'আমার কার্যকলাপ' : 'My Registrations'}
+                  </button>
+                </>
+              )}
+            </div>
+
+            {healthSubView === 'feed' && (
+              <HealthCampsFeedSection
+                camps={healthCamps}
+                userLocation={{ lat: userLat, lng: userLng }}
+                registrationsMap={userRegistrations}
+                isBengali={isBengali}
+                onSelectCamp={(camp) => setSelectedCamp(camp)}
+                onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+              />
+            )}
+
+            {healthSubView === 'my_camps' && firebaseUser && (
+              <OrganizerHealthCampManager
+                currentUserUid={firebaseUser.uid}
+                isBengali={isBengali}
+                onOpenWizard={(camp) => {
+                  setEditingCamp(camp || null);
+                  setOrganizeWizardOpen(true);
+                }}
+                onSelectCamp={(camp) => setSelectedCamp(camp)}
+              />
+            )}
+
+            {healthSubView === 'my_activity' && firebaseUser && (
+              <MyHealthActivityView
+                currentUserUid={firebaseUser.uid}
+                isBengali={isBengali}
+                onSelectCamp={(camp) => setSelectedCamp(camp)}
+              />
+            )}
+          </div>
+        ) : viewMode === 'map' || activeTab === 'map' ? (
           <HealthcareMapPanel
             markers={mapMarkers}
             userLat={userLat}
@@ -1284,6 +1434,16 @@ export const MedicalView: React.FC = () => {
                               </span>
                               {lastVerified && <span>Verified: {formatDateShort(lastVerified)}</span>}
                             </div>
+                            {isScheduleStale(lastVerified) && (
+                              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {isBengali
+                                    ? 'সময়সূচি ৩০ দিনের বেশি পুরোনো বা অযাচাইকৃত — যাওয়ার আগে কল করে নিশ্চিত করুন।'
+                                    : 'Schedule unverified or >30 days old — Call to Confirm before visiting.'}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {/* Required 5 Action Buttons */}
@@ -1364,7 +1524,66 @@ export const MedicalView: React.FC = () => {
               </section>
             )}
 
-            {/* PHARMACIES / HOSPITALS / CLINICS / DIAGNOSTICS SECTION */}
+            {/* EMERGENCY & AMBULANCE HELPLINES */}
+            {(activeTab === 'emergency' || activeTab === 'ambulance') && (
+              <section className="rounded-3xl bg-white dark:bg-[#0F1E3A] border border-red-200 dark:border-red-900/50 p-4 sm:p-5 space-y-3 shadow-xs">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-wider text-red-600 dark:text-red-400">
+                    {isBengali ? 'জরুরি ও অ্যাম্বুলেন্স সহায়িকা' : 'Emergency & Ambulance Directory'}
+                  </p>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    {isBengali ? 'তাৎক্ষণিক জরুরি নম্বর' : '24×7 Emergency & Ambulance Contacts'}
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      title: '108 WB Ambulance Service',
+                      desc: 'Free state emergency ambulance across Jalpaiguri district',
+                      tel: '108'
+                    },
+                    {
+                      title: '102 Nishchay Yan / Maternal Ambulance',
+                      desc: 'Government maternal & newborn transport helpline',
+                      tel: '102'
+                    },
+                    {
+                      title: '112 National Emergency (ERSS)',
+                      desc: 'Integrated Police, Fire & Medical emergency dispatch',
+                      tel: '112'
+                    },
+                    {
+                      title: 'Jalpaiguri Medical College & District Hospital Casualty',
+                      desc: 'Hospital Road, Jalpaiguri • Call casualty desk before transfer',
+                      tel: '03561224001'
+                    }
+                  ].map((item) => (
+                    <div
+                      key={item.tel}
+                      className="rounded-2xl bg-red-50/60 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40 p-3 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-900 dark:text-white break-words">{item.title}</p>
+                        <p className="text-[11px] font-medium text-slate-600 dark:text-sky-200/80">{item.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openResidentContact(`tel:${item.tel}`)}
+                        className="shrink-0 min-h-[44px] px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{item.tel}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] font-medium text-slate-500 dark:text-sky-200/75">
+                  Note: MYJPG never fabricates live ICU bed counts or ambulance ETA. Always confirm bed or emergency unit availability directly by calling the hospital desk.
+                </p>
+              </section>
+            )}
+
+            {/* PHARMACIES / HOSPITALS / CLINICS / DIAGNOSTICS / EMERGENCY SECTION */}
             {activeTab !== 'doctors' && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1387,6 +1606,10 @@ export const MedicalView: React.FC = () => {
                         ? isBengali
                           ? 'ডায়াগনস্টিক সেন্টার ও ল্যাব'
                           : 'Diagnostic Centres'
+                        : activeTab === 'emergency' || activeTab === 'ambulance'
+                        ? isBengali
+                          ? 'জরুরি ও অ্যাম্বুলেন্স যুক্ত হাসপাতাল'
+                          : 'Emergency-Capable Hospitals & Facilities'
                         : isBengali
                         ? 'ফার্মেসি, হাসপাতাল ও ক্লিনিক'
                         : 'Pharmacies, Hospitals & Clinics'}
@@ -1529,10 +1752,16 @@ export const MedicalView: React.FC = () => {
                                     <Stethoscope className="w-3 h-3" /> {docCount} Doctor{docCount > 1 ? 's' : ''}
                                   </span>
                                 )}
+                                {Array.isArray(est.govtSchemesEmpaneled) && est.govtSchemesEmpaneled.length > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-800/40">
+                                    {est.govtSchemesEmpaneled.join(' • ')}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-[10px] font-semibold text-slate-400 dark:text-sky-300/60">
                                 Source: {est.source?.sourceName || 'Public listing'} •{' '}
                                 {est.verificationStatus === 'admin_verified' ? 'Admin verified' : 'Pending verification'}
+                                {est.source?.lastVerifiedAt ? ` • Verified ${formatDateShort(est.source.lastVerifiedAt)}` : ''}
                               </p>
                             </div>
 
@@ -1869,6 +2098,18 @@ export const MedicalView: React.FC = () => {
 
               {doctorModalTab === 'schedule' && (
                 <div className="space-y-3">
+                  {isScheduleStale(
+                    selectedDoctor.source?.lastVerifiedAt ||
+                      selectedDoctor.updatedAt ||
+                      selectedDoctor.source?.retrievedAt
+                  ) && (
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 p-2.5 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>
+                        Schedule verification is older than 30 days or unverified. Always call the chamber to confirm today&apos;s sitting hours.
+                      </span>
+                    </div>
+                  )}
                   {(schedulesByDoctor.get(selectedDoctor.id) || []).length === 0 ? (
                     <div className="p-6 text-center rounded-2xl bg-sky-50 dark:bg-[#10203D] border border-sky-200/80 dark:border-sky-800/40 space-y-2">
                       <Clock className="w-8 h-8 text-sky-500 mx-auto" />
@@ -2089,6 +2330,17 @@ export const MedicalView: React.FC = () => {
                 ) : (
                   <p className="text-slate-400">Opening hours not confirmed.</p>
                 )}
+                {Array.isArray(selectedEstablishment.govtSchemesEmpaneled) &&
+                  selectedEstablishment.govtSchemesEmpaneled.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40 space-y-1">
+                      <p className="font-black text-emerald-900 dark:text-emerald-200 text-xs">
+                        Empaneled Government Health Schemes
+                      </p>
+                      <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                        {selectedEstablishment.govtSchemesEmpaneled.join(' • ')} (Confirm eligibility at hospital helpdesk)
+                      </p>
+                    </div>
+                  )}
               </div>
 
               {/* Action buttons */}

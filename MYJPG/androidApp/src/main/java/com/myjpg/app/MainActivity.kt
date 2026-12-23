@@ -26,9 +26,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.firebase.messaging.FirebaseMessaging
 import com.myjpg.app.auth.PhoneAuthManager
 import com.myjpg.app.auth.GoogleAuthManager
 import com.myjpg.app.maps.NativeMapActivity
+import com.myjpg.app.notifications.MYJPGMessagingService
+import com.myjpg.app.notifications.NotificationChannels
+import com.myjpg.app.notifications.buildDeepLinkJson
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -74,6 +78,42 @@ class MainActivity : ComponentActivity() {
     private var settingsPending = false
     private fun granted() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+
+    private var pushPermissionReply: androidx.webkit.JavaScriptReplyProxy? = null
+    private var pushPermissionReqId: String? = null
+    private var pendingDeepLink: JSONObject? = null
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val reply = pushPermissionReply
+        val reqId = pushPermissionReqId
+        pushPermissionReply = null
+        pushPermissionReqId = null
+        reply?.postMessage(
+            JSONObject()
+                .put("id", reqId)
+                .put("action", "requestPermission")
+                .put("granted", granted)
+                .toString()
+        )
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val payload = buildDeepLinkJson(intent) ?: return
+        pendingDeepLink = payload
+        intent?.removeExtra(MYJPGMessagingService.EXTRA_DEEP_LINK)
+        intent?.removeExtra("deepLink")
+        if (::webView.isInitialized && webContentReady) {
+            runOnUiThread {
+                webView.evaluateJavascript("window.onMYJPGDeepLink?.(${payload.toString()});", null)
+            }
+        }
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         permissionPending = false
@@ -127,6 +167,8 @@ class MainActivity : ComponentActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        NotificationChannels.createAll(this)
+        handleNotificationIntent(intent)
         configureSystemBars()
 
         googleAuthManager = GoogleAuthManager(this)
@@ -283,6 +325,60 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) { /* Reject malformed bridge messages without logging credentials. */ }
                 }
             }
+            MYJPGMessagingService.tokenListener = { newToken ->
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript("window.onMYJPGPushToken?.(${JSONObject.quote(newToken)});", null)
+                    }
+                }
+            }
+            WebViewCompat.addWebMessageListener(
+                webView, "MYJPGPush", setOf("https://appassets.androidplatform.net")
+            ) { _, message, _, isMainFrame, reply ->
+                if (!isMainFrame) return@addWebMessageListener
+                val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+                val reqId = data.optString("id")
+                when (data.optString("action")) {
+                    "requestPermission" -> {
+                        if (hasNotificationPermission()) {
+                            reply.postMessage(JSONObject().put("id", reqId).put("action", "requestPermission").put("granted", true).toString())
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pushPermissionReply = reply
+                            pushPermissionReqId = reqId
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    "getPermissionStatus" -> {
+                        reply.postMessage(JSONObject().put("id", reqId).put("action", "getPermissionStatus").put("granted", hasNotificationPermission()).toString())
+                    }
+                    "getToken" -> {
+                        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                            if (task.isSuccessful && !task.result.isNullOrBlank()) {
+                                val token = task.result
+                                MYJPGMessagingService.saveToken(applicationContext, token)
+                                reply.postMessage(JSONObject().put("id", reqId).put("action", "getToken").put("token", token).toString())
+                            } else {
+                                val cached = MYJPGMessagingService.getSavedToken(applicationContext)
+                                reply.postMessage(JSONObject().put("id", reqId).put("action", "getToken").put("token", cached ?: JSONObject.NULL).toString())
+                            }
+                        }
+                    }
+                    "deleteToken" -> {
+                        MYJPGMessagingService.clearToken(applicationContext)
+                        FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener {
+                            reply.postMessage(JSONObject().put("id", reqId).put("action", "deleteToken").put("ok", it.isSuccessful).toString())
+                        }
+                    }
+                    "getPendingDeepLink" -> {
+                        val payload = pendingDeepLink
+                        reply.postMessage(JSONObject().put("id", reqId).put("action", "getPendingDeepLink").put("payload", payload ?: JSONObject.NULL).toString())
+                    }
+                    "clearPendingDeepLink" -> {
+                        pendingDeepLink = null
+                        reply.postMessage(JSONObject().put("id", reqId).put("action", "clearPendingDeepLink").put("ok", true).toString())
+                    }
+                }
+            }
         }
 
         val root = FrameLayout(this).apply {
@@ -382,6 +478,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         gps.stop()
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
     }
 
     override fun onStart() {
@@ -529,6 +631,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        MYJPGMessagingService.tokenListener = null
+        pushPermissionReply = null
         if (::phoneAuthManager.isInitialized) phoneAuthManager.cancel()
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()

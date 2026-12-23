@@ -36,6 +36,18 @@ service firebase.storage {
         request.resource.size <= 10 * 1024 * 1024;
     }
 
+    function isAllowedAvatarImage(fileName) {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)') &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        fileName.matches('^[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$');
+    }
+
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isAllowedAvatarImage(fileName);
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
     match /dining/{establishmentId}/{folder}/{fileName} {
       allow read: if true;
       allow create, update: if isAdmin() && isAllowedDiningMedia();
@@ -61,6 +73,12 @@ service firebase.storage {
     }
 
     match /rentals/{entityId}/{folder}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isAllowedLocalServiceImage();
+      allow delete: if isAdmin();
+    }
+
+    match /lost_found/{reportId}/{fileName} {
       allow read: if true;
       allow create, update: if isSignedIn() && isAllowedLocalServiceImage();
       allow delete: if isAdmin();

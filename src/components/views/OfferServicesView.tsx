@@ -49,6 +49,13 @@ const CATEGORY_OPTIONS: Array<{
   { value: 'Cleaner', en: 'Cleaner / Housekeeping', bn: 'পরিচ্ছন্নতাকর্মী' },
   { value: 'Mechanic', en: 'Mechanic / Toto Repair', bn: 'মেকানিক / টোটো মেরামত' },
   { value: 'Cook', en: 'Cook / Home Chef', bn: 'রাঁধুনি / হোম শেফ' },
+  { value: 'Home Tutors & Coaching', en: 'Home Tutors & Coaching', bn: 'হোম টিউটর ও কোচিং' },
+  { value: 'Computer & Mobile Repair', en: 'Computer & Mobile Repair', bn: 'কম্পিউটার ও মোবাইল মেরামত' },
+  { value: 'Drivers & Mechanics', en: 'Drivers & Mechanics', bn: 'ড্রাইভার ও মেকানিক' },
+  { value: 'Beauticians & Photographers', en: 'Beauticians & Photographers', bn: 'বিউটিশিয়ান ও ফটোগ্রাফার' },
+  { value: 'Cleaning & Pest Control', en: 'Cleaning & Pest Control', bn: 'ক্লিনিং ও পেস্ট কন্ট্রোল' },
+  { value: 'Packers & Movers', en: 'Packers & Movers', bn: 'প্যাকার্স ও মুভার্স' },
+  { value: 'Event Services', en: 'Event Services', bn: 'ইভেন্ট সার্ভিস' },
   { value: 'Other', en: 'Other Skilled Trade', bn: 'অন্যান্য দক্ষ কাজ' }
 ];
 
@@ -112,6 +119,42 @@ const SUGGESTED_SKILLS_BY_CATEGORY: Record<string, Array<{ en: string; bn: strin
     { en: 'North Indian Dishes', bn: 'উত্তর ভারতীয় রান্না' },
     { en: 'Party Catering', bn: 'অনুষ্ঠানের রান্না' },
     { en: 'Dietary & Healthy Food', bn: 'স্বাস্থ্যকর খাবার' }
+  ],
+  'Home Tutors & Coaching': [
+    { en: 'Mathematics & Science', bn: 'গণিত ও বিজ্ঞান' },
+    { en: 'English & Bengali', bn: 'ইংরেজি ও বাংলা' },
+    { en: 'Physics & Chemistry', bn: 'পদার্থবিজ্ঞান ও রসায়ন' },
+    { en: 'Board Exam Prep', bn: 'বোর্ড পরীক্ষার প্রস্তুতি' }
+  ],
+  'Computer & Mobile Repair': [
+    { en: 'Laptop OS & SSD Upgrade', bn: 'ল্যাপটপ সার্ভিস ও আপগ্রেড' },
+    { en: 'Screen & Battery Replace', bn: 'স্ক্রিন ও ব্যাটারি পরিবর্তন' },
+    { en: 'Printer & Wi-Fi Setup', bn: 'প্রিন্টার ও ওয়াইফাই সেটআপ' }
+  ],
+  'Drivers & Mechanics': [
+    { en: 'Full-Day Private Driver', bn: 'সারাদিনের গাড়ি চালক' },
+    { en: 'Outstation Hill Driving', bn: 'পাহাড়ি রাস্তায় ড্রাইভিং' },
+    { en: 'Roadside Vehicle Assist', bn: 'রাস্তায় জরুরি সহায়তা' }
+  ],
+  'Beauticians & Photographers': [
+    { en: 'Bridal & Party Makeup', bn: 'ব্রাইডাল ও পার্টি মেকআপ' },
+    { en: 'Wedding Photography', bn: 'ওয়েডিং ফটোগ্রাফি' },
+    { en: 'Home Salon Service', bn: 'বাড়িতে বিউটি সার্ভিস' }
+  ],
+  'Cleaning & Pest Control': [
+    { en: 'Termite & Cockroach Control', bn: 'উইপোকা ও তেলাপোকা দমন' },
+    { en: 'Full Home Sanitization', bn: 'সম্পূর্ণ ঘর স্যানিটাইজেশন' },
+    { en: 'Overhead Tank Scrubbing', bn: 'ট্যাংক পরিষ্কার' }
+  ],
+  'Packers & Movers': [
+    { en: 'Local House Shifting', bn: 'বাড়ির জিনিসপত্র স্থানান্তর' },
+    { en: 'Furniture Packing', bn: 'ফার্নিচার প্যাকিং' },
+    { en: 'Mini Truck / Pickup', bn: 'পিকআপ ভ্যান ব্যবস্থা' }
+  ],
+  'Event Services': [
+    { en: 'Pandal & Stage Lighting', bn: 'প্যান্ডেল ও লাইটিং' },
+    { en: 'Sound & DJ System', bn: 'সাউন্ড সিস্টেম' },
+    { en: 'Flower Decoration', bn: 'ফুলের সাজসজ্জা' }
   ]
 };
 
@@ -148,8 +191,17 @@ export const OfferServicesView: React.FC = () => {
   const [isEmergencyAvailable, setIsEmergencyAvailable] = useState(true);
   const [description, setDescription] = useState('');
 
-  // Profile Picture state: optional uploaded photo, otherwise default neutral grey avatar
+  // Profile Picture & Portfolio state
+  const portfolioInputRef = useRef<HTMLInputElement>(null);
   const [uploadedImagePreview, setUploadedImagePreview] = useState<string | null>(null);
+  const [portfolioPhotos, setPortfolioPhotos] = useState<string[]>([]);
+  const [contactPreference, setContactPreference] = useState<'call' | 'whatsapp' | 'in_app'>('call');
+  const [tutorSubjects, setTutorSubjects] = useState('Mathematics, Science');
+  const [tutorClasses, setTutorClasses] = useState('Class 6-10');
+  const [tutorBoard, setTutorBoard] = useState('WBBSE / WBCHSE');
+  const [tutorMode, setTutorMode] = useState<'Online' | 'Offline' | 'Both'>('Offline');
+  const [tutorHomeTuition, setTutorHomeTuition] = useState(true);
+  const [tutorFeeRange, setTutorFeeRange] = useState('₹800-₹1,500/month');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const getCategoryLabel = (cat: string) => {
@@ -219,6 +271,23 @@ export const OfferServicesView: React.FC = () => {
     }
   };
 
+  const handlePortfolioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.slice(0, Math.max(0, 3 - portfolioPhotos.length)).forEach((file) => {
+      if (file.size > 2 * 1024 * 1024) {
+        showToast(isBengali ? 'প্রতিটি ছবি ২ এমবি-র কম হতে হবে।' : 'Each portfolio photo must be under 2MB.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string') {
+          setPortfolioPhotos((prev) => [...prev.slice(0, 2), reader.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -235,6 +304,9 @@ export const OfferServicesView: React.FC = () => {
       (isBengali
         ? 'জলপাইগুড়ি শহর ও আশেপাশের এলাকায় দ্রুত ও নির্ভরযোগ্য পরিষেবা প্রদান করা হয়।'
         : 'Experienced local professional providing guaranteed prompt service across Jalpaiguri town.');
+
+    const parsedSubjects = tutorSubjects.split(',').map((s) => s.trim()).filter(Boolean);
+    const parsedClasses = tutorClasses.split(',').map((s) => s.trim()).filter(Boolean);
 
     const newWorker: Worker = {
       id: 'w-' + Date.now(),
@@ -259,6 +331,22 @@ export const OfferServicesView: React.FC = () => {
       serviceArea: serviceArea.trim() || selectedLocality || 'Jalpaiguri',
       skills: skills.length > 0 ? skills : [category, 'General Service'],
       description: finalDescription,
+      portfolioPhotos,
+      contactPreference,
+      ...(category === 'Home Tutors & Coaching'
+        ? {
+            tutorProfile: {
+              subjects: parsedSubjects.length ? parsedSubjects : ['General Subjects'],
+              classes: parsedClasses.length ? parsedClasses : ['Class 6-10'],
+              board: tutorBoard.trim() || 'WBBSE',
+              mode: tutorMode,
+              homeTuition: tutorHomeTuition,
+              locality: selectedLocality || areaCoords.locality,
+              feeRange: tutorFeeRange.trim() || startingPrice,
+              selfDeclared: true
+            }
+          }
+        : {}),
       completedJobs: 1,
       reviews: [
         {
@@ -778,9 +866,159 @@ export const OfferServicesView: React.FC = () => {
           )}
         </div>
 
-        {/* 5. BIO & ABOUT WORK */}
-        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-2 transition-colors">
-          <label className={labelBaseClass}>
+        {/* 4B. CONDITIONAL TUTOR PROFILE */}
+        {category === 'Home Tutors & Coaching' && (
+          <div className="bg-sky-50/70 dark:bg-sky-950/30 rounded-3xl p-4 border border-sky-200 dark:border-sky-800/50 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0284C7] dark:text-sky-300">
+                {isBengali ? 'টিউটর প্রোফাইল (স্ব-ঘোষিত)' : 'Tutor Profile (Self-Declared)'}
+              </h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-600 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                {isBengali ? 'স্ব-নিবন্ধিত টিউটর' : 'Self-registered tutor'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelBaseClass}>{isBengali ? 'বিষয়সমূহ (কমা দিয়ে)' : 'Subjects (comma-separated)'}</label>
+                <input
+                  type="text"
+                  value={tutorSubjects}
+                  onChange={(e) => setTutorSubjects(e.target.value)}
+                  placeholder="Mathematics, Physics, English"
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className={labelBaseClass}>{isBengali ? 'শ্রেণী / স্তর' : 'Class Levels'}</label>
+                <input
+                  type="text"
+                  value={tutorClasses}
+                  onChange={(e) => setTutorClasses(e.target.value)}
+                  placeholder="Class 6-10, HS 11-12"
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className={labelBaseClass}>{isBengali ? 'বোর্ড' : 'Board'}</label>
+                <input
+                  type="text"
+                  value={tutorBoard}
+                  onChange={(e) => setTutorBoard(e.target.value)}
+                  placeholder="WBBSE / WBCHSE / CBSE / ICSE"
+                  className={inputBaseClass}
+                />
+              </div>
+              <div>
+                <label className={labelBaseClass}>{isBengali ? 'টিউশন ফি পরিসর' : 'Monthly Fee Range'}</label>
+                <input
+                  type="text"
+                  value={tutorFeeRange}
+                  onChange={(e) => setTutorFeeRange(e.target.value)}
+                  placeholder="₹800-₹1,500/month"
+                  className={inputBaseClass}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {(['Offline', 'Online', 'Both'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setTutorMode(m)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                    tutorMode === m
+                      ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                      : 'bg-white dark:bg-[#0F172A] text-slate-700 dark:text-slate-200 border-[#D2CEBE] dark:border-slate-700'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+              <label className="ml-auto flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tutorHomeTuition}
+                  onChange={(e) => setTutorHomeTuition(e.target.checked)}
+                  className="w-4 h-4 accent-[#007AFF]"
+                />
+                <span>{isBengali ? 'হোম টিউশন উপলব্ধ' : 'Home Tuition Available'}</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* 5. CONTACT PREFERENCE & WORK PORTFOLIO */}
+        <div className="bg-white dark:bg-[#111A2E] rounded-3xl p-4 border border-[#E8E4DA] dark:border-slate-800 shadow-xs space-y-3 transition-colors">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelBaseClass}>
+                {isBengali ? 'পছন্দের যোগাযোগ মাধ্যম' : 'Preferred Contact Mode'}
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'call', label: isBengali ? 'কল' : 'Call' },
+                  { id: 'whatsapp', label: 'WhatsApp' },
+                  { id: 'in_app', label: isBengali ? 'ইন-অ্যাপ' : 'In-App Chat' }
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setContactPreference(opt.id)}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                      contactPreference === opt.id
+                        ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                        : 'bg-[#FAF8F5] dark:bg-[#0B1224] text-slate-700 dark:text-slate-300 border-[#D2CEBE] dark:border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className={labelBaseClass}>
+                {isBengali ? 'কাজের নমুনা ছবি (সর্বোচ্চ ৩টি)' : 'Portfolio Photos (Up to 3)'}
+              </label>
+              <input
+                ref={portfolioInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handlePortfolioUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => portfolioInputRef.current?.click()}
+                disabled={portfolioPhotos.length >= 3}
+                className="w-full py-2 px-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 text-xs font-bold text-[#0284C7] dark:text-sky-300 cursor-pointer disabled:opacity-50"
+              >
+                {portfolioPhotos.length >= 3
+                  ? (isBengali ? '৩টি ছবি যুক্ত হয়েছে' : '3 Photos Added')
+                  : (isBengali ? '+ কাজের ছবি যোগ করুন' : `+ Add Work Photos (${portfolioPhotos.length}/3)`)}
+              </button>
+            </div>
+          </div>
+
+          {portfolioPhotos.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pt-1">
+              {portfolioPhotos.map((src, idx) => (
+                <div key={idx} className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
+                  <img src={src} alt={`Work sample ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setPortfolioPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <label className={`${labelBaseClass} pt-1`}>
             {isBengali ? 'আপনার কাজ ও অভিজ্ঞতা সম্পর্কে' : 'About Your Work & Experience'}
           </label>
           <textarea

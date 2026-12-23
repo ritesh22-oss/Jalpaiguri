@@ -30,6 +30,8 @@ export type HealthcareTab =
   | 'hospitals'
   | 'clinics'
   | 'diagnostics'
+  | 'ambulance'
+  | 'emergency'
   | 'map';
 
 export type HealthcareFacilityType =
@@ -213,6 +215,7 @@ export interface HealthcareEstablishment {
   hasBloodBank?: boolean;
   hasAmbulance?: boolean;
   departments?: string[];
+  govtSchemesEmpaneled?: string[];
   rating?: number;
   reviewCount?: number;
   isVerified: boolean;

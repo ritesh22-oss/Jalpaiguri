@@ -24,6 +24,8 @@ import {
   browserLocalPersistence
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from '../lib/firestore';
+import { unregisterCurrentToken } from '../services/pushNotificationService';
+import { smartDiscoverService } from '../services/smartDiscoverService';
 
 function formatFirebaseAuthError(err: any): string {
   if (!err) return 'An error occurred. Please try again.';
@@ -232,8 +234,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               location: data.location || (isOfficialAdmin ? 'Jalpaiguri' : 'Kadamtala, Jalpaiguri'),
               role,
               language: data.language || 'English',
-              isBloodDonor: data.isBloodDonor ?? true,
+              isBloodDonor: data.isBloodDonor ?? false,
               isVolunteer: data.isVolunteer ?? false,
+              cityPulseNotifications: data.cityPulseNotifications ?? true,
+              themePreference: data.themePreference,
               tourCompleted: tourCompleted,
               tourLanguage: data.tourLanguage,
               tourVersion: data.tourVersion,
@@ -253,8 +257,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               location: isOfficialAdmin ? 'Jalpaiguri' : '',
               role: isOfficialAdmin ? 'admin' : 'citizen',
               language: 'English',
-              isBloodDonor: true,
+              isBloodDonor: false,
               isVolunteer: false,
+              cityPulseNotifications: true,
               createdAt: new Date().toISOString()
             };
 
@@ -494,8 +499,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             location: isOfficialAdmin ? 'Jalpaiguri' : '',
             role: assignedRole,
             language: 'English',
-            isBloodDonor: true,
+            isBloodDonor: false,
             isVolunteer: false,
+            cityPulseNotifications: true,
             createdAt: new Date().toISOString()
           };
 
@@ -600,8 +606,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             location: '',
             role: assignedRole,
             language: 'English',
-            isBloodDonor: true,
+            isBloodDonor: false,
             isVolunteer: false,
+            cityPulseNotifications: true,
             emailVerified: fbUser.emailVerified,
             authMethod: 'email',
             createdAt: new Date().toISOString()
@@ -678,8 +685,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         location: '',
         role: assignedRole,
         language: 'English',
-        isBloodDonor: true,
+        isBloodDonor: false,
         isVolunteer: false,
+        cityPulseNotifications: true,
         emailVerified: fbUser.emailVerified,
         authMethod: 'email',
         createdAt: new Date().toISOString()
@@ -831,9 +839,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       bloodGroup: data.bloodGroup ?? user?.bloodGroup ?? 'O+',
       location: data.location || user?.location || 'Kadamtala, Jalpaiguri',
       role: user?.role || 'citizen',
-      language: user?.language || 'English',
-      isBloodDonor: data.isBloodDonor ?? user?.isBloodDonor ?? true,
+      language: data.language || user?.language || 'English',
+      isBloodDonor: data.isBloodDonor ?? user?.isBloodDonor ?? false,
       isVolunteer: data.isVolunteer ?? user?.isVolunteer ?? false,
+      cityPulseNotifications: data.cityPulseNotifications !== undefined ? data.cityPulseNotifications : user?.cityPulseNotifications,
+      themePreference: data.themePreference !== undefined ? data.themePreference : user?.themePreference,
       tourCompleted: data.tourCompleted ?? user?.tourCompleted,
       tourLanguage: data.tourLanguage ?? user?.tourLanguage,
       tourVersion: data.tourVersion ?? user?.tourVersion,
@@ -904,11 +914,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const toggleRole = () => {
-    if (!user) return;
+    if (!user || !firebaseUser) return;
     if (user.role !== 'admin') {
-      const email = user.email || firebaseUser?.email;
-      if (!isAuthorizedAdminEmail(email)) {
-        console.warn('[AUTH] Admin role switch blocked: account lacks administrator authorization.');
+      if (!firebaseUser.emailVerified || !isAuthorizedAdminEmail(firebaseUser.email)) {
+        console.warn('[AUTH] Admin role switch blocked: account lacks verified administrator authorization.');
         return;
       }
     }
@@ -925,6 +934,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     authLog('explicit logout requested', { uid: auth.currentUser?.uid || null, source: 'AuthContext.logout' });
     cancelPhoneAuth();
+    try {
+      const currentToken = auth?.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
+      await unregisterCurrentToken(currentToken);
+    } catch {
+      // Never block sign-out if push disassociation fails.
+    }
+    smartDiscoverService.clearLocalSessionOnLogout();
     try {
       if (isFirebaseConfigured && auth) {
         await firebaseSignOut(auth);

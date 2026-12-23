@@ -1,27 +1,57 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 interface ThemeContextType {
+  themeMode: ThemeMode;
   isDarkMode: boolean;
   toggleTheme: () => void;
   setTheme: (dark: boolean) => void;
+  setThemeMode: (mode: ThemeMode) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Default is bright (light) mode unless user explicitly chose dark
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('jpg_theme_preference');
-      return saved === 'dark'; // false by default
-    } catch {
-      return false;
+const STORAGE_KEY = 'jpg_theme_preference';
+
+function readInitialMode(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light' || saved === 'system') {
+      return saved;
     }
-  });
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
+
+function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(readInitialMode);
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemPrefersDark);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    return undefined;
+  }, []);
+
+  const isDarkMode = themeMode === 'system' ? systemDark : themeMode === 'dark';
 
   useEffect(() => {
     try {
-      localStorage.setItem('jpg_theme_preference', isDarkMode ? 'dark' : 'light');
+      localStorage.setItem(STORAGE_KEY, themeMode);
       if (isDarkMode) {
         document.documentElement.classList.add('dark');
       } else {
@@ -30,18 +60,25 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       // ignore
     }
-  }, [isDarkMode]);
+  }, [themeMode, isDarkMode]);
 
-  const toggleTheme = () => {
-    setIsDarkMode((prev) => !prev);
-  };
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+  }, []);
 
-  const setTheme = (dark: boolean) => {
-    setIsDarkMode(dark);
-  };
+  const toggleTheme = useCallback(() => {
+    setThemeModeState((prev) => {
+      const currentlyDark = prev === 'system' ? getSystemPrefersDark() : prev === 'dark';
+      return currentlyDark ? 'light' : 'dark';
+    });
+  }, []);
+
+  const setTheme = useCallback((dark: boolean) => {
+    setThemeModeState(dark ? 'dark' : 'light');
+  }, []);
 
   return (
-    <ThemeContext.Provider value={{ isDarkMode, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ themeMode, isDarkMode, toggleTheme, setTheme, setThemeMode }}>
       {children}
     </ThemeContext.Provider>
   );

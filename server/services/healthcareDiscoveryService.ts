@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { apiKeyService } from '../apiKeyService';
-import { adminServices } from '../firebaseAdmin';
+import { adminServices, isFirestorePermissionError } from '../firebaseAdmin';
 import {
   DoctorProfile,
   HealthcareDiscoverySyncState,
@@ -228,6 +228,7 @@ class HealthcareDiscoveryService {
     syncState: HealthcareDiscoverySyncState;
   }> | null = null;
   private schedulerTimer: NodeJS.Timeout | null = null;
+  private firestoreAvailable = Boolean(db);
 
   public getSyncState(): HealthcareDiscoverySyncState {
     return { ...this.syncState };
@@ -239,7 +240,7 @@ class HealthcareDiscoveryService {
   }
 
   public async loadFromFirestore(): Promise<void> {
-    if (!db) return;
+    if (!db || !this.firestoreAvailable) return;
     try {
       const snap = await db.collection('healthcare_discovery_cache').doc(CACHE_DOC_ID).get();
       if (snap.exists) {
@@ -261,7 +262,12 @@ class HealthcareDiscoveryService {
         };
       }
     } catch (err) {
-      console.warn('[HealthcareDiscovery] Failed to load Firestore cache:', (err as any)?.message || err);
+      if (isFirestorePermissionError(err)) {
+        this.firestoreAvailable = false;
+        console.info('[HealthcareDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+      } else {
+        console.warn('[HealthcareDiscovery] Failed to load Firestore cache:', (err as any)?.message || err);
+      }
     }
   }
 
@@ -615,7 +621,7 @@ STRICT RULES:
         note: 'Covers online-discoverable healthcare providers in Jalpaiguri. Admin-verified Firestore records always take priority.'
       };
 
-      if (db && (discoveredEst.length > 0 || nextDoctorLeads.length > 0)) {
+      if (db && this.firestoreAvailable && (discoveredEst.length > 0 || nextDoctorLeads.length > 0)) {
         try {
           await db.collection('healthcare_discovery_cache').doc(CACHE_DOC_ID).set(
             {
@@ -638,7 +644,12 @@ STRICT RULES:
             { merge: true }
           );
         } catch (err) {
-          console.warn('[HealthcareDiscovery] Firestore cache persist failed:', (err as any)?.message || err);
+          if (isFirestorePermissionError(err)) {
+            this.firestoreAvailable = false;
+            console.info('[HealthcareDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+          } else {
+            console.warn('[HealthcareDiscovery] Firestore cache persist failed:', (err as any)?.message || err);
+          }
         }
       }
 

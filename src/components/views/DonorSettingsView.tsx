@@ -14,11 +14,13 @@ import {
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
+import { useApp } from '../../context/AppContext';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { BloodGroup, BloodDonor } from '../../types';
 import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from '../../lib/firestore';
 import { db } from '../../lib/firebase';
+import { maskPhoneNumber } from '../../services/bloodConnectService';
 
 const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -27,6 +29,7 @@ export const DonorSettingsView: React.FC = () => {
   const { isBengali } = useLanguage();
   const { location: userLocation } = useLocation();
   const { user, updateProfile } = useAuth();
+  const { showToast } = useApp();
 
   const [isEmergencyDonor, setIsEmergencyDonor] = useState(user?.isBloodDonor || false);
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(user?.bloodGroup || 'O+');
@@ -63,8 +66,30 @@ export const DonorSettingsView: React.FC = () => {
     fetchDonorData();
   }, [user]);
 
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const handleSave = async () => {
     if (!user || !userLocation) return;
+    setSaveError(null);
+    if (isEmergencyDonor) {
+      const age = Number(user.age);
+      if (!Number.isFinite(age) || age < 18 || age > 65) {
+        setSaveError(
+          isBengali
+            ? 'রক্তদাতা হিসেবে নিবন্ধনের জন্য আপনার বয়স ১৮ থেকে ৬৫ বছরের মধ্যে হতে হবে। অনুগ্রহ করে প্রোফাইলে বয়স আপডেট করুন।'
+            : 'You must be between 18 and 65 years old to register as a blood donor. Please update your age in My Profile first.'
+        );
+        return;
+      }
+      if (!user.phone) {
+        setSaveError(
+          isBengali
+            ? 'রক্তদাতা হিসেবে নিবন্ধনের জন্য আপনার ফোন নম্বর যোগ করুন।'
+            : 'Please add your contact phone number in My Profile before registering as a donor.'
+        );
+        return;
+      }
+    }
     setSaving(true);
     try {
       const donorRef = doc(db, 'blood_donors', user.id);
@@ -74,7 +99,7 @@ export const DonorSettingsView: React.FC = () => {
           userId: user.id,
           name: user.name,
           bloodGroup,
-          phone: user.phone,
+          phone: maskPhoneNumber(user.phone),
           availability,
           agreedToSearch,
           isVisible,
@@ -83,8 +108,8 @@ export const DonorSettingsView: React.FC = () => {
           lng: userLocation.lng,
           approximateArea: userLocation.locality || 'Jalpaiguri Town',
           lastUpdated: new Date().toISOString(),
-          verified: true, // Assuming profile is verified
-          donationsCount: 0 // In real app, this would be tracked
+          verified: false,
+          donationsCount: 0
         };
         
         await setDoc(donorRef, donorData, { merge: true });
@@ -95,11 +120,11 @@ export const DonorSettingsView: React.FC = () => {
         await updateProfile({ isBloodDonor: false });
       }
       
-      alert(isBengali ? 'তথ্য সফলভাবে সংরক্ষিত হয়েছে!' : 'Donor settings saved successfully!');
+      showToast(isBengali ? 'তথ্য সফলভাবে সংরক্ষিত হয়েছে!' : 'Donor settings saved successfully!', 'success');
       goBack();
     } catch (err) {
       console.error('Error saving donor settings:', err);
-      alert(isBengali ? 'তথ্য সংরক্ষণ করতে সমস্যা হয়েছে।' : 'Failed to save settings.');
+      showToast(isBengali ? 'তথ্য সংরক্ষণ করতে সমস্যা হয়েছে।' : 'Failed to save settings.', 'error');
     } finally {
       setSaving(false);
     }
@@ -278,6 +303,12 @@ export const DonorSettingsView: React.FC = () => {
                 </p>
               </div>
             </div>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-700 dark:text-red-300">
+            {saveError}
           </div>
         )}
 

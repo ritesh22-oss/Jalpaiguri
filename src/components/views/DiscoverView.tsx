@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Wrench,
@@ -11,30 +11,62 @@ import {
   Landmark,
   AlertTriangle,
   ChevronRight,
-  TrendingUp,
   MapPin,
   Sun,
   Moon,
   Navigation,
-  Waves,
-  ShieldCheck,
   PhoneCall,
   Pill,
   ArrowRight,
   Globe,
   ShoppingBag,
-  PackageSearch
+  PackageSearch,
+  Sprout,
+  Compass,
+  Clock,
+  ExternalLink
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
-import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { apiUrl } from '../../lib/apiUrl';
+import { TourismCategory, TourismPlaceRecord } from '../../types/cityUpgrade';
+
+const TOURISM_FILTERS: Array<'All' | TourismCategory> = [
+  'All',
+  'Nature & Tourism',
+  'Local Heritage',
+  'Parks & Recreation',
+  'Family-friendly',
+  'Weekend Destinations',
+  'Upcoming Events'
+];
 
 export const DiscoverView: React.FC = () => {
   const { navigate } = useNav();
   const { isDarkMode, toggleTheme } = useTheme();
   const { isBengali, toggleLanguage } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
+  const [tourismPlaces, setTourismPlaces] = useState<TourismPlaceRecord[]>([]);
+  const [officialTourismUrl, setOfficialTourismUrl] = useState<string>('https://www.wbtourism.gov.in/');
+  const [tourismFilter, setTourismFilter] = useState<'All' | TourismCategory>('All');
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl('/api/city/tourism'))
+      .then((res) => (res.ok ? res.json() : { places: [] }))
+      .then((data) => {
+        if (!active) return;
+        setTourismPlaces(Array.isArray(data?.places) ? data.places : []);
+        if (data?.officialTourismUrl) setOfficialTourismUrl(data.officialTourismUrl);
+      })
+      .catch(() => {
+        if (active) setTourismPlaces([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const directoryCategories = useMemo(() => [
     {
@@ -133,11 +165,18 @@ export const DiscoverView: React.FC = () => {
       ]
     },
     {
-      title: isBengali ? 'জীবিকা ও ব্যবসা-বাণিজ্য' : 'Livelihood & Commerce',
+      title: isBengali ? 'জীবিকা, কৃষি ও ব্যবসা-বাণিজ্য' : 'Livelihood, Krishi & Commerce',
       items: [
         {
+          name: isBengali ? 'কৃষি সংযোগ (চা, ধান ও বাজার দর)' : 'Krishi Connect (Tea, Crops & Mandis)',
+          count: isBengali ? 'কেভিকে পরামর্শ, মাটি পরীক্ষা ও বাজার দর' : 'KVK advisory, eNAM & soil lab',
+          view: 'krishi-connect' as const,
+          icon: Sprout,
+          isHighlight: true
+        },
+        {
           name: isBengali ? 'জলপাইগুড়ি স্থানীয় বাজার ও দোকান' : 'Local Marketplace & Shops',
-          count: isBengali ? '৩৪টি নিবন্ধিত দোকান ও পণ্য' : '34 verified shops & items',
+          count: isBengali ? 'দোকান, পানীয় জল ও সাপ্তাহিক হাট' : 'Shops, Water Jar Suppliers & Local Haats',
           view: 'shop-marketplace' as const,
           icon: ShoppingBag
         },
@@ -154,26 +193,37 @@ export const DiscoverView: React.FC = () => {
           icon: Store
         },
         {
-          name: isBengali ? 'স্থানীয় চাকরি ও নিয়োগ' : 'Local Jobs & Vacancies',
-          count: isBengali ? '১৫টি পদ খালি' : '15 open listings',
+          name: isBengali ? 'স্থানীয় চাকরি, টিউটর ও দক্ষতা' : 'Local Jobs & Skill Training',
+          count: isBengali ? 'চাকরি ও উৎকর্ষ বাংলা প্রশিক্ষণ' : 'Vacancies & Utkarsh Bangla',
           view: 'jobs' as const,
           icon: Briefcase
         },
         {
-          name: isBengali ? 'অটো / টোটো পরিষেবা' : 'Auto / Toto Services',
-          count: isBengali ? 'স্টেশন ও দিনবাজার রুট' : 'Station & Dinbazar routes',
+          name: isBengali ? 'অটো / টোটো ও পাবলিক ট্রান্সপোর্ট' : 'Auto / Toto & Transit Hubs',
+          count: isBengali ? 'স্টেশন, এনবিএসটিসি ও দিনবাজার রুট' : 'Station, NBSTC & local routes',
           view: 'vehicle' as const,
           icon: Car
         },
         {
-          name: isBengali ? 'বাড়ি ও রুম ভাড়া' : 'House Rentals & Stays',
-          count: isBengali ? '১২টি যাচাইকৃত বাসা' : '12 verified rentals',
+          name: isBengali ? 'বাড়ি, হল ও রুম ভাড়া' : 'Rentals & Event Halls',
+          count: isBengali ? 'বাসা, যানবাহন ও অনুষ্ঠান ভবন' : 'Rooms, bikes & event hall rentals',
           view: 'rentals' as const,
           icon: HomeIcon
         }
       ]
     }
   ], [isBengali]);
+
+  const filteredTourism = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tourismPlaces.filter((place) => {
+      const catOk = tourismFilter === 'All' || place.category === tourismFilter;
+      if (!catOk) return false;
+      if (!q) return true;
+      const hay = `${place.name} ${place.nameBn || ''} ${place.locality} ${place.category} ${place.description}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [tourismPlaces, tourismFilter, searchQuery]);
 
   // Filter sections and items based on search query
   const filteredCategories = useMemo(() => {
@@ -309,6 +359,123 @@ export const DiscoverView: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Jalpaiguri Tourism & Heritage Explorer */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
+                <span>{isBengali ? 'জলপাইগুড়ি পর্যটন ও ঐতিহ্য' : 'Tourism, Heritage & Weekend Spots'}</span>
+              </h2>
+            </div>
+            <a
+              href={officialTourismUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-bold text-[#007AFF] dark:text-sky-400 inline-flex items-center gap-1 hover:underline"
+            >
+              <span>{isBengali ? 'WB পর্যটন পোর্টাল' : 'WB Tourism Portal'}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            {TOURISM_FILTERS.map((cat) => {
+              const active = tourismFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setTourismFilter(cat)}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#007AFF] text-white shadow-xs'
+                      : 'bg-white dark:bg-[#0B1224] border border-[#E8E4DA] dark:border-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredTourism.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {filteredTourism.map((place) => (
+                <div
+                  key={place.id}
+                  className="bg-white dark:bg-[#0B1224] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 shadow-xs space-y-2.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-[#007AFF] dark:text-sky-300 text-[10px] font-extrabold">
+                        {place.category}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        {place.distanceFromCityNote || place.locality}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-white whitespace-normal break-words">
+                      {isBengali && place.nameBn ? place.nameBn : place.name}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-normal break-words">
+                      {isBengali && place.descriptionBn ? place.descriptionBn : place.description}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#007AFF] dark:text-sky-400 shrink-0 mt-0.5" />
+                      <span>{place.visitingHours}</span>
+                    </p>
+                    {place.entryFeeNote && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {place.entryFeeNote}
+                      </p>
+                    )}
+                    {place.seasonalRestrictions && (
+                      <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 rounded-xl px-2.5 py-1.5">
+                        {place.seasonalRestrictions}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-[#F0ECE1] dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate('maps-explorer', {
+                          lat: place.lat,
+                          lng: place.lng,
+                          query: place.name
+                        })
+                      }
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-[#007AFF] dark:text-sky-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>{isBengali ? 'দিকনির্দেশ' : 'Directions'}</span>
+                    </button>
+                    {place.officialBookingUrl && (
+                      <a
+                        href={place.officialBookingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                      >
+                        <span>{isBengali ? 'সরকারি পারমিট / তথ্য' : 'Official Portal'}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-[#0B1224] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 text-xs text-slate-500 dark:text-slate-400">
+              {isBengali
+                ? 'এই বিভাগে কোনো পর্যটন স্থান পাওয়া যায়নি। অন্য ফিল্টার বেছে নিন।'
+                : 'No tourism destinations match this filter right now.'}
+            </div>
+          )}
+        </section>
 
         {/* Directory Categorized Sections */}
         {filteredCategories.map((sec, idx) => (

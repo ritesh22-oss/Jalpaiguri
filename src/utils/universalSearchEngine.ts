@@ -764,10 +764,11 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
     };
   }
 
-  // 3. Rentals ("I want to rent a scooty", "car rental", "flat for rent")
-  if (/\b(rent|rental|hire|lease|to-?let|pg|bhara|ভাড়া)\b/i.test(q)) {
+  // 3. Rentals ("I want to rent a scooty", "car rental", "flat for rent", "event hall")
+  if (/\b(rent|rental|hire|lease|to-?let|pg|bhara|event hall|marriage hall|bibah bhawan|banquet)\b|ভাড়া|বিবাহ ভবন|অনুষ্ঠান বাড়ি/i.test(q)) {
     let category = '';
-    if (/scooty|scooter|bike|motorcycle|two\s*wheeler/i.test(q)) category = 'Bike & Scooty';
+    if (/event hall|marriage hall|bibah bhawan|banquet|community hall|বিবাহ ভবন|অনুষ্ঠান বাড়ি/i.test(q)) category = 'Event Hall Rental';
+    else if (/scooty|scooter|bike|motorcycle|two\s*wheeler/i.test(q)) category = 'Bike & Scooty';
     else if (/car|suv|sedan|tempo/i.test(q)) category = 'Car Rental';
     else if (/house|flat|room|pg|mess|hostel|bhk/i.test(q)) category = 'House & Flat';
     return {
@@ -790,7 +791,7 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 4. Vehicle / Mechanic ("I need a mechanic near Kadamtala", "car repair", "puncture")
-  if (/\b(mechanic|puncture|garage|car repair|bike repair|towing|petrol pump|ev charg|auto repair|car wash|মেকানিক|পাংচার|গ্যারেজ)\b/i.test(q)) {
+  if (/\b(mechanic|puncture|garage|car repair|bike repair|towing|petrol pump|ev charg|auto repair|car wash)\b|মেকানিক|পাংচার|গ্যারেজ/i.test(q)) {
     const category = /bike|scooty|puncture|tyre/i.test(q)
       ? 'Bike Repair'
       : /car|suv|ac|engine/i.test(q)
@@ -816,7 +817,7 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 5. Animal Care & Pets
-  if (/\b(pet|pets|dog|puppy|cat|kitten|vet|veterinary|aquarium|grooming|পোষ্য|কুকুর|বিড়াল|পশু)\b/i.test(q)) {
+  if (/\b(pet|pets|dog|puppy|cat|kitten|vet|veterinary|aquarium|grooming)\b|পোষ্য|কুকুর|বিড়াল|পশু/i.test(q)) {
     const tab = /vet|doctor|clinic|vaccin/i.test(q)
       ? 'Vet Doctors'
       : /food|feed/i.test(q)
@@ -839,8 +840,99 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
     };
   }
 
-  // 6. Government Schemes / Education Loans / Scholarships / Documents
-  if (/\b(student credit card|wbscc|education loan|study loan|scholarship|svmcm|kanyashree|aikyashree|lakshmir bhandar|swasthya sathi|ayushman|pm-?jay|banglar bari|yuva sathi|bharsha|ration card|aadhaar|pan card|voter id|caste certificate|domicile|govt|government|scheme|yojana|সরকারি|স্কলারশিপ|বৃত্তি|ঋণ)\b/i.test(q)) {
+  // 5b. Krishi Connect (Farming, Tea Gardens, Soil Testing, KVK, Mandi Prices)
+  if (/\b(krishi|tea\s*farm(?:ing|er)?|tea\s*garden|cha\s*bagan|soil\s*test(?:ing)?|soil\s*health|kvk|paddy|potato|mandi|crop\s*advisory|agriculture|farming|krishak\s*bandhu)\b|কৃষি|চা\s*চাষ|চা\s*বাগান|মাটি\s*পরীক্ষা|কৃষক\s*বন্ধু|ধান|আলু/i.test(q)) {
+    const tab = /soil|kvk|seed|fertilizer|procurement|মাটি|কেভিকে|বীজ/i.test(q)
+      ? 'services'
+      : /mandi|price|বাজার\s*দর/i.test(q)
+      ? 'prices'
+      : 'advisory';
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'krishi',
+      confidence: 0.94,
+      extractedArea,
+      target: {
+        view: 'krishi-connect',
+        params: { tab }
+      },
+      reason: 'Krishi Connect agricultural intent detected'
+    };
+  }
+
+  // 5c. Water Jar Suppliers & Local Haats
+  if (/\b(water\s*jar|drinking\s*water|mineral\s*water|joler\s*jar|ro\s*water)\b|জলের\s*জার|পানীয়\s*জল/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'water_haat',
+      confidence: 0.93,
+      extractedArea,
+      target: { view: 'shop-marketplace', params: { tab: 'water-suppliers' } },
+      reason: 'Water jar supplier query'
+    };
+  }
+  if (/\b(haat|sabji\s*haat|belakoba\s*haat|dinbazar|weekly\s*market)\b|হাট|দিনবাজার|বেলাকোবা/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'water_haat',
+      confidence: 0.92,
+      extractedArea,
+      target: { view: 'shop-marketplace', params: { tab: 'haats' } },
+      reason: 'Local haat & market query'
+    };
+  }
+
+  // 5d. Home Tutors & Tuition (direct to WorkersView Home Tutors & Coaching)
+  if (/\b(home\s*tutor|private\s*tutor|maths?\s*tuition|physics\s*tutor|bengali\s*tutor|english\s*tutor|science\s*tuition|tuition|mastermoshai)\b|হোম\s*টিউটর|টিউশন|গৃহশিক্ষক/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'worker',
+      confidence: 0.93,
+      extractedArea,
+      target: {
+        view: 'workers',
+        params: { category: 'Home Tutors & Coaching', query: rawQuery }
+      },
+      reason: 'Home tutor query'
+    };
+  }
+
+  // 6. Government Schemes / WBSEDCL / BSK / Ration / Scholarships / Loans / Documents
+  if (/\b(electricity\s*bill|wbsedcl|power\s*cut|electric\s*office|vidyut|bijli|current\s*bill)\b|বিদ্যুৎ|কারেন্ট\s*বিল/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'government',
+      confidence: 0.95,
+      target: { view: 'government', params: { section: 'electricity', query: rawQuery } },
+      reason: 'WBSEDCL electricity office & bill intent detected'
+    };
+  }
+  if (/\b(bsk|bangla\s*sahayata\s*kendra)\b|বাংলা\s*সহায়তা\s*কেন্দ্র|বিএসকে/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'government',
+      confidence: 0.95,
+      target: { view: 'government', params: { section: 'bsk', query: rawQuery } },
+      reason: 'Bangla Sahayata Kendra (BSK) finder intent detected'
+    };
+  }
+  if (/\b(ration\s*dealer|aamar\s*ration|khadyasathi|fps\s*dealer)\b|রেশন|আমার\s*রেশন|খাদ্যসাথী/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'government',
+      confidence: 0.95,
+      target: { view: 'government', params: { section: 'food-ration', query: rawQuery } },
+      reason: 'Food & Ration guide intent detected'
+    };
+  }
+  if (/\b(student credit card|wbscc|education loan|study loan|scholarship|svmcm|kanyashree|aikyashree|lakshmir bhandar|swasthya sathi|ayushman|pm-?jay|banglar bari|yuva sathi|bharsha|ration card|aadhaar|pan card|voter id|caste certificate|domicile|govt|government|scheme|yojana)\b|সরকারি|স্কলারশিপ|বৃত্তি|ঋণ/i.test(q)) {
     const isScc = /student credit card|wbscc/i.test(q);
     const section = /education loan|study loan|loan|credit card/i.test(q)
       ? 'loans'
@@ -867,7 +959,7 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 7. Pharmacies
-  if (/\b(pharmacy|medicine|medical store|chemist|drugstore|osudh|ওষুধ|ফার্মেসি)\b/i.test(q)) {
+  if (/\b(pharmacy|medicine|medical store|chemist|drugstore|osudh|oshudh)\b|ওষুধ|ফার্মেসি/i.test(q)) {
     return {
       rawQuery,
       normalizedQuery: q,
@@ -878,8 +970,20 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
     };
   }
 
+  // 7b. Police / Cybercrime 1930 / Emergency SOS / Ambulance
+  if (/\b(police|thana|kotwali|cybercrime|1930|sanchar\s*saathi|sos|112|108\s*ambulance|women\s*helpline)\b|পুলিশ|থানা|সাইবার\s*ক্রাইম/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'emergency',
+      confidence: 0.94,
+      target: { view: 'emergency', params: { query: rawQuery } },
+      reason: 'Emergency & Police safety intent detected'
+    };
+  }
+
   // 8. Doctors & Hospitals
-  if (/\b(doctor|cardiologist|dentist|pediatrician|gynecologist|dermatologist|orthopedic|neurologist|ent|hospital|nursing home|ambulance|clinic|ডাক্তার|হাসপাতাল)\b/i.test(q)) {
+  if (/\b(doctor|cardiologist|dentist|pediatrician|gynecologist|dermatologist|orthopedic|neurologist|ent|hospital|nursing home|ambulance|clinic)\b|ডাক্তার|হাসপাতাল/i.test(q)) {
     const isHospital = /hospital|nursing home|ambulance/i.test(q);
     return {
       rawQuery,
@@ -895,7 +999,7 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 9. Cafés & Dining
-  if (/\b(cafe|cafes|coffee|restaurant|bakery|cake|sweets|mishti|biryani|momo|momos|dhaba|pizza|burger|fast food|street food|dinner|lunch|ক্যাফে|রেস্তোরাঁ|মিষ্টি|কেক)\b/i.test(q)) {
+  if (/\b(cafe|cafes|coffee|restaurant|bakery|cake|sweets|mishti|biryani|momo|momos|dhaba|pizza|burger|fast food|street food|dinner|lunch|khawar|khabar)\b|ক্যাফে|রেস্তোরাঁ|মিষ্টি|কেক|খাবার/i.test(q)) {
     let category = 'All Dining';
     if (/cafe|coffee|ক্যাফে/i.test(q)) category = 'Cafés & Coffee Shops';
     else if (/cake|bakery|কেক/i.test(q)) category = 'Bakeries';
@@ -915,7 +1019,7 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 10. Jobs
-  if (/\b(job|jobs|vacancy|hiring|career|fresher|internship|chakri|চাকরি|নিয়োগ)\b/i.test(q)) {
+  if (/\b(job|jobs|vacancy|hiring|career|fresher|internship|chakri|utkarsh\s*bangla)\b|চাকরি|নিয়োগ/i.test(q)) {
     return {
       rawQuery,
       normalizedQuery: q,
@@ -926,14 +1030,38 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 11. Workers (ONLY explicit home/trade workers)
-  if (/\b(electrician|plumber|carpenter|painter|mason|rajmistri|ac repair|fridge repair|welder|maid|cleaner|ইলেকট্রিশিয়ান|প্লাম্বার|রাজমিস্ত্রি)\b/i.test(q)) {
+  if (/\b(electrician|plumber|carpenter|painter|mason|rajmistri|ac repair|fridge repair|welder|maid|cleaner)\b|ইলেকট্রিশিয়ান|প্লাম্বার|রাজমিস্ত্রি/i.test(q)) {
     return {
       rawQuery,
       normalizedQuery: q,
       kind: 'worker',
       confidence: 0.9,
       extractedArea,
-      target: { view: 'nearby', params: { query: rawQuery, ...(extractedArea ? { area: extractedArea } : {}) } }
+      target: { view: 'workers', params: { query: rawQuery, ...(extractedArea ? { area: extractedArea } : {}) } }
+    };
+  }
+
+  // 11b. Tourism & Heritage
+  if (/\b(gorumara|lataguri|rajbari|gajoldoba|teesta\s*udyan|jubilee\s*park|tourism|tourist|heritage|weekend\s*spot)\b|পর্যটন|গোরুমারা|লাটাগুড়ি|রাজবাড়ি|গজলডোবা/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'tourism',
+      confidence: 0.91,
+      target: { view: 'discover', params: { section: 'tourism', query: rawQuery } },
+      reason: 'Jalpaiguri tourism & heritage intent detected'
+    };
+  }
+
+  // 11c. Disaster & Weather Alerts
+  if (/\b(weather|flood|teesta\s*alert|imd|sachet|waterlogging|disaster|bonna)\b|আবহাওয়া|বন্যা|সতর্কতা/i.test(q)) {
+    return {
+      rawQuery,
+      normalizedQuery: q,
+      kind: 'disaster_alert',
+      confidence: 0.91,
+      target: { view: 'alerts', params: { query: rawQuery } },
+      reason: 'Weather & disaster alert intent detected'
     };
   }
 
@@ -956,19 +1084,19 @@ export function resolveSearchIntent(rawQuery: string): ResolvedSearchIntent {
   }
 
   // 13. Banks, Transport, Courier, Education, Civic, News
-  if (/\b(bank|atm|ifsc|ব্যাংক|এটিএম)\b/i.test(q)) {
+  if (/\b(bank|atm|ifsc)\b|ব্যাংক|এটিএম/i.test(q)) {
     return { rawQuery, normalizedQuery: q, kind: 'bank', confidence: 0.9, target: { view: 'banks-atms' } };
   }
-  if (/\b(cab|taxi|bus|train|toto|nbstc|njp|transport|টোটো|বাস|ট্রেন)\b/i.test(q)) {
+  if (/\b(cab|taxi|bus|train|train\s*timing|toto|nbstc|njp|transport)\b|টোটো|বাস|ট্রেন/i.test(q)) {
     return { rawQuery, normalizedQuery: q, kind: 'transport', confidence: 0.88, target: { view: 'transport', params: { query: rawQuery } } };
   }
-  if (/\b(courier|parcel|post office|dtdc|delhivery|কুরিয়ার)\b/i.test(q)) {
+  if (/\b(courier|parcel|post office|dtdc|delhivery)\b|কুরিয়ার/i.test(q)) {
     return { rawQuery, normalizedQuery: q, kind: 'courier', confidence: 0.88, target: { view: 'courier' } };
   }
-  if (/\b(school|college|tuition|coaching|library|education|স্কুল|কলেজ)\b/i.test(q)) {
+  if (/\b(school|college|coaching|library|education)\b|স্কুল|কলেজ/i.test(q)) {
     return { rawQuery, normalizedQuery: q, kind: 'education', confidence: 0.86, target: { view: 'education' } };
   }
-  if (/\b(news|city pulse|খবর|সংবাদ)\b/i.test(q)) {
+  if (/\b(news|city pulse)\b|খবর|সংবাদ/i.test(q)) {
     return { rawQuery, normalizedQuery: q, kind: 'news', confidence: 0.88, target: { view: 'city-pulse' } };
   }
 

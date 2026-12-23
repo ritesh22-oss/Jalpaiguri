@@ -102,14 +102,31 @@ export const ShopDetailView: React.FC = () => {
   if (!shop) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#020617] p-6 text-center space-y-4">
+        <div className="flex justify-start">
+          <button
+            onClick={goBack}
+            className="p-2 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5 text-gray-700 dark:text-white" />
+          </button>
+        </div>
+        <div className="pt-4 space-y-2">
+          <h2 className="text-base font-bold text-[#11241C] dark:text-white">
+            {language === 'bn' ? 'দোকানটি আর উপলব্ধ নেই' : 'Shop No Longer Available'}
+          </h2>
+          <p className="text-xs text-gray-500 dark:text-slate-400">
+            {language === 'bn'
+              ? 'এই দোকানটি বর্তমানে নিষ্ক্রিয় বা সরানো হয়েছে। কাছাকাছি সক্রিয় দোকান দেখুন।'
+              : 'This store listing may have been removed or paused. Browse active local shops nearby.'}
+          </p>
+        </div>
         <button
-          onClick={goBack}
-          className="p-2 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10"
+          type="button"
+          onClick={() => navigate('shop-marketplace')}
+          className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#06B6D4] text-white text-xs font-bold shadow-xs cursor-pointer"
         >
-          <ArrowLeft className="w-5 h-5 text-gray-700 dark:text-white" />
+          {language === 'bn' ? 'দোকানসমূহ দেখুন' : 'Browse Local Shops'}
         </button>
-        <h2 className="text-base font-bold text-[#11241C] dark:text-white">Shop Not Found</h2>
-        <p className="text-xs text-gray-500">The requested store profile could not be loaded.</p>
       </div>
     );
   }

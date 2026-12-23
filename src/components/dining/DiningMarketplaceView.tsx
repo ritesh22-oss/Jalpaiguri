@@ -106,6 +106,16 @@ function getCategoryIcon(key: string) {
       return Soup;
     case 'Chinese & Momos':
       return Soup;
+    case 'Home Kitchens':
+      return Utensils;
+    case 'Tiffin Services':
+      return Soup;
+    case 'Home Bakers':
+      return CakeSlice;
+    case 'Catering Services':
+      return Building2;
+    case 'Takeaway & Delivery':
+      return Flame;
     default:
       return Utensils;
   }
@@ -1104,7 +1114,7 @@ export const DiningMarketplaceView: React.FC = () => {
                       height={180}
                     />
                   </div>
-                  <p className="text-xs font-black text-slate-900 dark:text-white leading-tight line-clamp-1">
+                  <p className="text-xs font-black text-slate-900 dark:text-white leading-tight whitespace-normal break-words">
                     {item.name}
                   </p>
                   <p className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
@@ -1308,6 +1318,11 @@ export const DiningMarketplaceView: React.FC = () => {
                             <span>
                               {item.openingHours.open} – {item.openingHours.close}
                             </span>
+                          </p>
+                        )}
+                        {item.lastVerifiedAt && (
+                          <p className="text-[10px] font-semibold text-slate-400 dark:text-sky-300/60">
+                            Verified: {new Date(item.lastVerifiedAt).toLocaleDateString()}
                           </p>
                         )}
 
@@ -1598,7 +1613,7 @@ export const DiningMarketplaceView: React.FC = () => {
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">{item.name}</p>
+                      <p className="text-xs font-black text-slate-900 dark:text-white whitespace-normal break-words">{item.name}</p>
                       <p className="text-[11px] font-semibold text-slate-500 dark:text-sky-300/75 truncate">
                         {item.category} • {item.locality}
                       </p>

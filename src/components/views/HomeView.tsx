@@ -28,8 +28,7 @@ import {
   Loader2,
   Check,
   ShoppingBag,
-  PackageSearch,
-  PlusCircle
+  Sprout
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
@@ -40,7 +39,10 @@ import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LiveJalpaiguriMap } from '../common/LiveJalpaiguriMap';
 import { HomeMapSearchBar } from '../common/HomeMapSearchBar';
+import { MapCategoryId } from '../map/mapCategories';
+import { SelectedMapDestination } from '../map/MapPlacesAutocompleteBar';
 import { CityPulseCard } from '../common/CityPulseCard';
+import { SmartDiscoverCarousel } from '../home/SmartDiscoverCarousel';
 import { UniversalSearchOverlay } from '../search/UniversalSearchOverlay';
 import { UNIFIED_NEARBY_DIRECTORY } from '../../data/nearbyServicesDirectory';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
@@ -58,6 +60,7 @@ export const HomeView: React.FC = () => {
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [activeMapCategory, setActiveMapCategory] = useState<MapCategoryId>('nearby');
   const [isUniversalSearchOpen, setIsUniversalSearchOpen] = useState(false);
 
   const handleCloseUniversalSearch = React.useCallback(() => {
@@ -142,11 +145,11 @@ export const HomeView: React.FC = () => {
     { id: 'srv-jobs', label: isBengali ? 'চাকরি' : 'Jobs', icon: <Briefcase className="w-5 h-5 text-sky-700 dark:text-sky-300" />, view: 'jobs' as const, cat: 'Jobs' as NearbyCategoryType, bg: 'bg-sky-50 dark:bg-sky-950/40' },
     { id: 'srv-vehicle', label: isBengali ? 'যানবাহন' : 'Vehicle', icon: <Car className="w-5 h-5 text-sky-700 dark:text-sky-300" />, view: 'vehicle-services' as const, cat: 'Vehicle' as NearbyCategoryType, bg: 'bg-sky-50 dark:bg-sky-950/40' },
     { id: 'srv-animal', label: isBengali ? 'প্রাণী সেবা' : 'Animal Help', icon: <PawPrint className="w-5 h-5 text-cyan-700 dark:text-cyan-300" />, view: 'animal-care' as const, cat: 'Animal' as NearbyCategoryType, bg: 'bg-cyan-50 dark:bg-cyan-950/40' },
-    { id: 'srv-pharmacy', label: isBengali ? 'ফার্মেসি' : 'Pharmacies', icon: <Pill className="w-5 h-5 text-cyan-700 dark:text-cyan-300" />, view: 'pharmacy' as const, cat: 'Medical' as NearbyCategoryType, bg: 'bg-cyan-50 dark:bg-cyan-950/40' },
     { id: 'srv-rentals', label: isBengali ? 'ভাড়া' : 'Rentals', icon: <HomeIcon className="w-5 h-5 text-blue-700 dark:text-blue-300" />, view: 'rentals' as const, cat: 'Rentals' as NearbyCategoryType, bg: 'bg-blue-50 dark:bg-blue-950/40' },
     { id: 'srv-dining', label: isBengali ? 'ক্যাফে ও রেস্তোরাঁ' : 'Cafés & Dining', icon: <Coffee className="w-5 h-5 text-amber-600 dark:text-amber-300" />, view: 'dining-marketplace' as const, cat: 'Dining' as NearbyCategoryType, bg: 'bg-amber-100/50 dark:bg-amber-900/40' },
     { id: 'srv-businesses', label: isBengali ? 'দোকান ও বাজার' : 'Shops & Mart', icon: <Store className="w-5 h-5 text-rose-700 dark:text-rose-300" />, view: 'shop-marketplace' as const, cat: 'Shops' as NearbyCategoryType, bg: 'bg-rose-50 dark:bg-rose-950/40' },
     { id: 'srv-govt', label: isBengali ? 'সরকারি' : 'Government', icon: <Landmark className="w-5 h-5 text-indigo-700 dark:text-indigo-300" />, view: 'government' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-indigo-50 dark:bg-indigo-950/40' },
+    { id: 'srv-krishi', label: isBengali ? 'কৃষি সংযোগ' : 'Krishi Connect', icon: <Sprout className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />, view: 'krishi-connect' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-emerald-50 dark:bg-emerald-950/40' },
     { id: 'srv-lostfound', label: isBengali ? 'হারানো ও প্রাপ্তি' : 'Lost & Found', icon: <HelpCircle className="w-5 h-5 text-orange-700 dark:text-orange-300" />, view: 'lost-found' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-orange-50 dark:bg-orange-950/40' },
     { id: 'srv-report', label: isBengali ? 'অভিযোগ' : 'Report Issue', icon: <AlertTriangle className="w-5 h-5 text-red-700 dark:text-red-400" />, view: 'report-problem' as const, cat: 'Services' as NearbyCategoryType, bg: 'bg-red-100/50 dark:bg-red-950/60' }
   ];
@@ -265,71 +268,8 @@ export const HomeView: React.FC = () => {
             </button>
           </div>
 
-        {/* JALPAIGURI LOCAL MARKETPLACE & SHOPS COMPACT SHOWCASE CARD */}
-        <div id="home-marketplace-card" className="bg-white dark:bg-[#0B1224] border border-blue-100 dark:border-blue-900/50 rounded-2xl p-3.5 shadow-2xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md hover:scale-[1.01] transition-all duration-300 ease-out space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900/40">
-                <Store className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-[#007AFF] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/70 px-2 py-0.2 rounded-md">
-                    {isBengali ? 'স্থানীয় বাজার' : 'Local Marketplace'}
-                  </span>
-                </div>
-                <h3 className="text-xs sm:text-sm font-black text-gray-900 dark:text-white truncate mt-0.5">
-                  {isBengali ? 'দোকান ও পণ্যের ক্যাটালগ' : 'Neighborhood Shops & Live Catalog'}
-                </h3>
-              </div>
-            </div>
-            <span className="text-[10px] font-extrabold text-[#007AFF] dark:text-blue-300 bg-blue-50 dark:bg-blue-950/80 px-2 py-0.5 rounded-full shrink-0 border border-blue-100 dark:border-blue-900/40">
-              {isBengali ? '৩৪+ দোকান' : '34+ Shops'}
-            </span>
-          </div>
-
-          <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-snug line-clamp-2">
-            {isBengali
-              ? 'মুদিখানা, মিষ্টি, ওষুধ, ইলেকট্রনিক্স ও পোশাক—সরাসরি দোকানদারের সাথে হোয়াটসঅ্যাপে যোগাযোগ ও পণ্যের দাম জানুন।'
-              : 'Discover local grocery, sweets, pharmacy, electronics & apparel stores with direct WhatsApp order.'}
-          </p>
-
-          <div className="grid grid-cols-2 gap-2 pt-0.5">
-            <button
-              id="btn-home-browse-shops"
-              onClick={() => navigate('shop-marketplace')}
-              className="py-1.5 px-2.5 rounded-xl bg-[#007AFF] text-white font-bold text-[11px] flex items-center justify-center gap-1 shadow-2xs hover:bg-blue-600 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>{isBengali ? 'দোকান ব্রাউজ' : 'Browse Shops'}</span>
-            </button>
-            <button
-              id="btn-home-smart-search"
-              onClick={() => navigate('smart-shopping-search')}
-              className="py-1.5 px-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 font-bold text-[11px] flex items-center justify-center gap-1 border border-blue-200/60 dark:border-blue-800/40 hover:bg-blue-100/60 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
-            >
-              <PackageSearch className="w-3.5 h-3.5" />
-              <span>{isBengali ? 'পণ্য খুঁজুন' : 'Find Any Item'}</span>
-            </button>
-          </div>
-
-          <div className="pt-2 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between text-[10px] text-gray-500 dark:text-gray-400 font-medium">
-            <button
-              onClick={() => navigate('add-shop')}
-              className="hover:text-[#007AFF] dark:hover:text-blue-400 flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <PlusCircle className="w-3 h-3 text-[#007AFF]" />
-              <span>{isBengali ? 'দোকান রেজিস্টার (+)' : 'Register Shop (+)'}</span>
-            </button>
-            <button
-              onClick={() => navigate('merchant-dashboard')}
-              className="font-bold text-[#007AFF] dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-0.5"
-            >
-              <span>{isBengali ? 'মার্চেন্ট ড্যাশবোর্ড' : 'Merchant Portal'}</span>
-              <ChevronRight className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
+        {/* MYJPG Smart Discover — Real-Time Personalized Recommendations */}
+        <SmartDiscoverCarousel />
 
         {/* MYJPG Live City Pulse Widget */}
         <CityPulseCard onNavigate={navigate} />
@@ -458,27 +398,59 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
 
-        {/* Small Live Map of Jalpaiguri According to User Location */}
-        <div id="home-live-map">
-          <div className="flex items-center justify-between mb-2.5 px-1">
-            <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-white tracking-tight flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#007AFF] dark:text-[#38BDF8]" />
-              <span>{isBengali ? 'লাইভ অবস্থান ও মানচিত্র' : 'Live Location & Civic Map'}</span>
+        {/* Explore Jalpaiguri Map Section */}
+        <section id="home-live-map" className="space-y-3">
+          <div className="px-0.5">
+            <h3 className="text-[17px] font-extrabold text-[#0F172A] dark:text-white tracking-tight leading-snug">
+              {isBengali ? 'জলপাইগুড়ি ঘুরে দেখুন' : 'Explore Jalpaiguri'}
             </h3>
-            <button
-              onClick={() => navigate('maps-explorer')}
-              className="text-xs font-bold text-[#007AFF] dark:text-[#38BDF8] hover:underline cursor-pointer flex items-center gap-0.5"
-            >
-              <span>{isBengali ? 'সম্পূর্ণ মানচিত্র' : 'Explore Full Map'}</span>
-              <ChevronRight className="w-3 h-3" />
-            </button>
+            <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {isBengali ? 'আপনার চারপাশের জায়গা খুঁজুন' : 'Discover places around you'}
+            </p>
           </div>
 
-          <HomeMapSearchBar onSearch={(query) => {
-              setMapSearchQuery(query);
-          }} />
-          <LiveJalpaiguriMap height={200} showDetails={true} searchQuery={mapSearchQuery} />
-        </div>
+          <HomeMapSearchBar
+            searchValue={mapSearchQuery}
+            onSearchChange={setMapSearchQuery}
+            selectedCategory={activeMapCategory}
+            onSelectCategory={setActiveMapCategory}
+            origin={location ? { lat: location.lat, lng: location.lng } : null}
+            onSelectDestination={(dest: SelectedMapDestination) => {
+              navigate('maps-explorer', {
+                viewMode: 'map',
+                autoRoute: true,
+                category: activeMapCategory,
+                targetPlace: {
+                  id: dest.placeId || `dest-${dest.lat}-${dest.lng}`,
+                  placeId: dest.placeId || `dest-${dest.lat}-${dest.lng}`,
+                  name: dest.name,
+                  category: 'Commercial & Markets',
+                  subcategory: dest.category || 'Destination',
+                  formattedAddress: dest.formattedAddress,
+                  lat: dest.lat,
+                  lng: dest.lng,
+                  rating: dest.rating ?? 0,
+                  userRatingCount: dest.userRatingCount ?? 0,
+                  phone: dest.phone,
+                  openStatus: dest.openStatus,
+                  googleMapsUri:
+                    dest.googleMapsUri ||
+                    `https://www.google.com/maps/search/?api=1&query=${dest.lat},${dest.lng}`
+                }
+              });
+            }}
+          />
+
+          <LiveJalpaiguriMap
+            selectedCategory={activeMapCategory}
+            onExploreFullMap={() =>
+              navigate('maps-explorer', {
+                viewMode: 'map',
+                category: activeMapCategory
+              })
+            }
+          />
+        </section>
 
         {/* Live Traffic & Waterlogging Highlights */}
         <div id="home-traffic-card">

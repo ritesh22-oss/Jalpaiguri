@@ -1,17 +1,19 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
-  Bus, Train, Search, MapPin, Clock, ArrowRightLeft, 
-  Filter, ChevronRight, Bookmark, RefreshCw, AlertCircle, CheckCircle2, Compass, X, Camera
+  Bus, Train, Search, MapPin,
+  Filter, ChevronRight, RefreshCw, AlertCircle, X, Camera, ExternalLink
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
-import { BUS_ROUTES, TRAIN_SERVICES, CORRIDORS } from '../../data/transportData';
+import { BUS_ROUTES, TRAIN_SERVICES } from '../../data/transportData';
 import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
 import { getAdminPlaceThumbnails } from '../../utils/placesPhotoClient';
+import { apiUrl } from '../../lib/apiUrl';
+import { PublicTransportHubRecord } from '../../types/cityUpgrade';
 
 export const TransportView: React.FC = () => {
-  const { goBack } = useNav();
+  const { goBack, navigate } = useNav();
   const { transports } = useApp();
   const { isBengali } = useLanguage();
   const [activeTab, setActiveTab] = useState<'ALL' | 'BUSES' | 'MINI' | 'TRAINS'>('ALL');
@@ -20,6 +22,25 @@ export const TransportView: React.FC = () => {
   const [filter, setFilter] = useState({ destination: 'ALL', station: 'ALL' });
   const [uploadItem, setUploadItem] = useState<any | null>(null);
   const [customThumbs, setCustomThumbs] = useState<Record<string, string>>({});
+  const [verifiedHubs, setVerifiedHubs] = useState<PublicTransportHubRecord[]>([]);
+  const [officialLinks, setOfficialLinks] = useState<{ nbstc?: string; ntes?: string; railOne?: string }>({});
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl('/api/city/public-transport'))
+      .then((res) => (res.ok ? res.json() : { hubs: [], officialLinks: {} }))
+      .then((data) => {
+        if (!active) return;
+        setVerifiedHubs(Array.isArray(data?.hubs) ? data.hubs : []);
+        setOfficialLinks(data?.officialLinks || {});
+      })
+      .catch(() => {
+        if (active) setVerifiedHubs([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -117,8 +138,106 @@ export const TransportView: React.FC = () => {
           </button>
         </div>
 
+        {/* Verified Jalpaiguri Transport Hubs & Live Official Schedule Links */}
+        <section className="bg-white dark:bg-[#111B2E] border border-sky-200/80 dark:border-blue-900/40 rounded-3xl p-4 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-black text-gray-900 dark:text-white">
+                {isBengali ? 'যাচাইকৃত স্টেশন, বাস টার্মিনাস ও লাইভ লিংক' : 'Verified Stations, Terminals & Live Official Inquiries'}
+              </h2>
+              <p className="text-[11px] text-gray-500 dark:text-blue-200/80">
+                {isBengali
+                  ? 'লাইভ ট্রেন বা বাসের সময়ের জন্য সরকারি NTES / RailOne / NBSTC পোর্টাল দেখুন।'
+                  : 'Use official NTES, RailOne, and NBSTC portals for real-time running status.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <a
+                href={officialLinks.ntes || 'https://enquiry.indianrail.gov.in/'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-blue-950/60 border border-sky-200 dark:border-blue-800 text-[11px] font-bold text-[#007AFF] dark:text-sky-300 inline-flex items-center gap-1"
+              >
+                <span>NTES Live</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <a
+                href={officialLinks.nbstc || 'https://www.nbstc.in/'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-blue-950/60 border border-sky-200 dark:border-blue-800 text-[11px] font-bold text-[#007AFF] dark:text-sky-300 inline-flex items-center gap-1"
+              >
+                <span>NBSTC</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              {officialLinks.railOne && (
+                <a
+                  href={officialLinks.railOne}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-blue-950/60 border border-sky-200 dark:border-blue-800 text-[11px] font-bold text-[#007AFF] dark:text-sky-300 inline-flex items-center gap-1"
+                >
+                  <span>RailOne / IRCTC</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {verifiedHubs.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {verifiedHubs.map((hub) => (
+                <div
+                  key={hub.id}
+                  className="p-3 rounded-2xl bg-sky-50/50 dark:bg-blue-950/25 border border-sky-100 dark:border-blue-900/30 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+                      {hub.hubType} · {hub.locality}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate('maps-explorer', { lat: hub.lat, lng: hub.lng, query: hub.name })}
+                      className="text-[10px] font-bold text-[#007AFF] dark:text-sky-300 inline-flex items-center gap-0.5 cursor-pointer hover:underline"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>Map</span>
+                    </button>
+                  </div>
+                  <h3 className="text-xs font-extrabold text-gray-900 dark:text-white whitespace-normal break-words">
+                    {isBengali && hub.nameBn ? hub.nameBn : hub.name}
+                  </h3>
+                  <p className="text-[11px] text-gray-600 dark:text-slate-300 whitespace-normal break-words">
+                    {hub.publishedTimingsNote}
+                  </p>
+                  {hub.officialScheduleUrl && (
+                    <a
+                      href={hub.officialScheduleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#007AFF] dark:text-sky-300 hover:underline"
+                    >
+                      <span>Verify Live Timings</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              {isBengali
+                ? 'নিচের তালিকাভুক্ত সময়গুলি শুধুমাত্র সাধারণ রেফারেন্স — লাইভ ট্রেন বা বাসের সময়সূচী নয়। যাত্রার আগে NTES বা NBSTC থেকে নিশ্চিত করুন।'
+                : 'Route timings below are baseline static reference entries, not live tracking. Always verify current departures via NTES, RailOne, or NBSTC counters.'}
+            </span>
+          </div>
+        </section>
+
         <section>
-          <h2 className="text-sm font-black mb-3">Transport Results</h2>
+          <h2 className="text-sm font-black mb-3">Baseline Corridor &amp; Route Directory</h2>
           <div className="space-y-3">
             {transportData.map((item, idx) => {
               const approvedThumbs = getAdminPlaceThumbnails(item.id);

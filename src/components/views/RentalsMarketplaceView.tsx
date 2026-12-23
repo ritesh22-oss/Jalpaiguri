@@ -357,6 +357,8 @@ export const RentalsMarketplaceView: React.FC = () => {
       if (hit) {
         setSelectedListing(hit);
         setCarouselIdx(0);
+      } else {
+        showToast('This rental listing is no longer available — showing active alternatives.');
       }
     }
   }, [params?.rentalId, mergedListings]);
@@ -614,7 +616,7 @@ export const RentalsMarketplaceView: React.FC = () => {
                     type="text"
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Search bikes, scooty, rooms, cars, equipment..."
+                    placeholder="Search bikes, scooty, rooms, cars, event halls, equipment..."
                     className="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-sky-300/60 focus:outline-none"
                   />
                   {searchInput && (

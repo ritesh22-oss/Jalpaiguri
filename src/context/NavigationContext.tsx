@@ -12,6 +12,7 @@ const isFileOrigin = (): boolean =>
 const pathFor = (view: ViewType, params?: Record<string, any>) => {
   const pathMapping: Partial<Record<ViewType, string>> = {
     'shop-marketplace': '/shops',
+    'connect': '/connect',
     'blood': '/blood',
     'discover': '/discover',
     'profile': '/profile',
@@ -23,7 +24,8 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     'vehicle': '/vehicle-services',
     'animal-care': '/animal-care',
     'animal': '/animal-care',
-    'rentals': '/rentals'
+    'rentals': '/rentals',
+    'krishi-connect': '/krishi-connect'
   };
 
   if (view === 'city-pulse-detail') {
@@ -42,6 +44,10 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     const rentalId = typeof params?.rentalId === 'string' ? params.rentalId.trim() : '';
     return rentalId ? `/rentals/${encodeURIComponent(rentalId)}` : '/rentals';
   }
+  if (view === 'blood-camp-detail') {
+    const campId = typeof params?.campId === 'string' ? params.campId.trim() : '';
+    return campId ? `/blood/camps/${encodeURIComponent(campId)}` : '/blood';
+  }
   return pathMapping[view] || `/${view}`;
 };
 
@@ -53,6 +59,7 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
   const [head, section, third] = cleanPath.split('/');
   const pathMapping: Record<string, ViewType> = {
     shops: 'shop-marketplace',
+    connect: 'connect',
     blood: 'blood',
     discover: 'discover',
     profile: 'profile',
@@ -65,9 +72,22 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
     'animal-care': 'animal-care',
     animal: 'animal-care',
     rentals: 'rentals',
+    'krishi-connect': 'krishi-connect',
     auth: 'auth',
     onboarding: 'onboarding'
   };
+  if (head === 'blood' && section === 'camps' && third) {
+    return {
+      view: 'blood-camp-detail',
+      params: { campId: decodeURIComponent(third) }
+    };
+  }
+  if (head === 'blood' && section === 'organize') {
+    return { view: 'blood', params: { action: 'organize' } };
+  }
+  if (head === 'blood' && section === 'activity') {
+    return { view: 'blood', params: { action: 'activity' } };
+  }
   if (head === 'city-pulse' && section === 'news' && third) {
     return {
       view: 'city-pulse-detail',

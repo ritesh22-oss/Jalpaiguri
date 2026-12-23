@@ -43,3 +43,15 @@ export function adminServices() {
   };
 }
 
+export function isFirestorePermissionError(err: any): boolean {
+  const code = err?.code;
+  const msg = String(err?.message || '');
+  return (
+    code === 7 ||
+    code === 'PERMISSION_DENIED' ||
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('has not been used in project') ||
+    msg.includes('is disabled') ||
+    msg.includes('Could not load the default credentials')
+  );
+}

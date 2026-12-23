@@ -1,4 +1,4 @@
-import { openResidentContact } from '../../lib/developerTestMode';
+import { isDeveloperTestMode, openResidentContact } from '../../lib/developerTestMode';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   Search,
@@ -32,6 +32,7 @@ import { getDistance } from '../../utils/location';
 import { collection, query, where, getDocs, onSnapshot, limit } from 'firebase/firestore';
 import { db, auth } from '../../lib/firebase';
 import { demoDonors } from '../../data/demoDonors';
+import { requestDonorContactConsent } from '../../services/bloodConnectService';
 
 enum OperationType {
   CREATE = 'create',
@@ -92,7 +93,8 @@ export const EmergencyBloodFinder: React.FC = () => {
   const { navigate } = useNav();
   const { location: userLocation } = useLocation();
   const { isBengali } = useLanguage();
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
+  const { showToast } = useApp();
   
   const [selectedGroup, setSelectedGroup] = useState<BloodGroup | 'All'>('All');
   const [selectedGender, setSelectedGender] = useState<'All' | 'Male' | 'Female' | 'Other'>('All');
@@ -101,6 +103,7 @@ export const EmergencyBloodFinder: React.FC = () => {
   const [radius, setRadius] = useState(10);
   const [donors, setDonors] = useState<BloodDonor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [consentedDonorIds, setConsentedDonorIds] = useState<Record<string, boolean>>({});
   
   const [activeModal, setActiveModal] = useState<string | null>(null);
   
@@ -147,15 +150,16 @@ export const EmergencyBloodFinder: React.FC = () => {
         });
         let fetchedDonors: BloodDonor[] = [];
         
-        // Add Demo donors first for testing purposes
-        const allDonors = [...demoDonors, ...querySnapshot.docs.map(doc => ({ ...doc.data() as BloodDonor, id: doc.id }))];
+        // Only include demo donors in Developer Test Mode sandbox; production strictly uses consented Firestore donors
+        const realDonors = querySnapshot.docs.map((doc) => ({ ...doc.data() as BloodDonor, id: doc.id }));
+        const allDonors = isDeveloperTestMode() ? [...demoDonors, ...realDonors] : realDonors;
         
         allDonors.forEach((data) => {
           
           // Apply filters
           if (selectedGroup !== 'All' && data.bloodGroup !== selectedGroup) return;
           if (selectedGender !== 'All' && data.gender !== selectedGender) return;
-          if ((data.age || 0) < ageRange[0] || (data.age || 0) > ageRange[1]) return;
+          if (typeof data.age === 'number' && (data.age < ageRange[0] || data.age > ageRange[1])) return;
           if (selectedAvailability !== 'All' && data.availability !== selectedAvailability) return;
           
           // Distance filtering
@@ -230,6 +234,28 @@ export const EmergencyBloodFinder: React.FC = () => {
     };
     addMarkers();
   }, [donors, mapLoaded]);
+
+  const handleRequestConsentContact = async (donor: BloodDonor) => {
+    if (!isDeveloperTestMode() && !firebaseUser) {
+      showToast('Please sign in to send a consent contact request.', 'error');
+      navigate('auth');
+      return;
+    }
+    try {
+      await requestDonorContactConsent({
+        donorUid: donor.userId || donor.id,
+        donorName: donor.name,
+        requesterName: user?.name || 'Community Member',
+        bloodGroupNeeded: donor.bloodGroup,
+        hospitalName: 'Jalpaiguri Hospital',
+        message: `Urgent request for ${donor.bloodGroup} blood support.`
+      });
+      setConsentedDonorIds((prev) => ({ ...prev, [donor.id]: true }));
+      showToast(`Consent request sent to ${donor.name}. Wait for donor acceptance in My Blood Activity.`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to send contact request.', 'error');
+    }
+  };
 
   const handleCall = (phone: string) => {
     openResidentContact(`tel:${phone}`);
@@ -337,18 +363,21 @@ export const EmergencyBloodFinder: React.FC = () => {
                 </div>
 
                 <div className="flex gap-2 pt-1">
-                  <button
-                    onClick={() => handleCall(donor.phone)}
-                    className="flex-1 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 flex items-center justify-center gap-1.5 font-bold text-xs hover:scale-[1.02] active:scale-[0.98] transition-transform"
-                  >
-                    <Phone className="w-3.5 h-3.5" /> Call
-                  </button>
-                  <button
-                    onClick={() => handleWhatsApp(donor.phone, donor.bloodGroup)}
-                    className="flex-1 py-2 rounded-xl bg-green-500 text-white flex items-center justify-center gap-1.5 font-bold text-xs hover:scale-[1.02] active:scale-[0.98] transition-transform"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
-                  </button>
+                  {consentedDonorIds[donor.id] ? (
+                    <div className="w-full min-h-[44px] rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5 font-bold text-xs px-3">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Consent request sent · donor phone remains private until approved</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequestConsentContact(donor)}
+                      className="flex-1 min-h-[44px] py-2 rounded-xl bg-[#007AFF] text-white flex items-center justify-center gap-1.5 font-bold text-xs hover:bg-blue-700 transition-colors cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>{firebaseUser || isDeveloperTestMode() ? 'Request Consent Contact' : 'Sign In to Request Contact'}</span>
+                    </button>
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -362,7 +391,7 @@ export const EmergencyBloodFinder: React.FC = () => {
                 <div className="relative z-10">
                     <div className="text-[10px] font-black text-red-500 uppercase tracking-widest">Be a hero</div>
                     <h3 className="text-sm font-black mt-1">Save Lives in Jalpaiguri</h3>
-                    <p className="text-[10px] mt-2 opacity-80 mb-5">Join 1,200+ local donors who stepped up for medical emergencies.</p>
+                    <p className="text-[10px] mt-2 opacity-80 mb-5">Volunteer with your consent for verified hospital blood emergencies across Jalpaiguri District.</p>
                     <button 
                         onClick={() => navigate('donor-settings')}
                         className="w-full py-3 bg-red-600 text-white rounded-xl font-black text-xs uppercase"

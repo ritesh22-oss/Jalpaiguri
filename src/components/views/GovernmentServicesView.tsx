@@ -40,7 +40,11 @@ import {
   Users,
   ShieldAlert,
   RefreshCw,
-  FolderCheck
+  FolderCheck,
+  Zap,
+  Phone,
+  Navigation,
+  MapPin
 } from 'lucide-react';
 import {
   collection,
@@ -92,6 +96,11 @@ import {
 import { SchemeDetailModal } from '../government/SchemeDetailModal';
 import { DocumentGuideModal } from '../government/DocumentGuideModal';
 import { EligibilityCheckerPanel } from '../government/EligibilityCheckerPanel';
+import { useLocation } from '../../context/LocationContext';
+import { BskCentreRecord, ElectricityOfficeRecord } from '../../types/cityUpgrade';
+import { VERIFIED_BSK_CENTRES, VERIFIED_ELECTRICITY_OFFICES } from '../../data/cityUpgradeData';
+import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
+import { openResidentContact } from '../../lib/developerTestMode';
 
 interface SectionDef {
   id: GovernmentSectionId;
@@ -125,6 +134,8 @@ const SECTION_NAV: SectionDef[] = [
   { id: 'transport', label: 'Transport & Driving', icon: <Car className="w-3.5 h-3.5" /> },
   { id: 'land-property', label: 'Land & Property', icon: <MapIcon className="w-3.5 h-3.5" /> },
   { id: 'municipal', label: 'Municipal', icon: <Landmark className="w-3.5 h-3.5" /> },
+  { id: 'electricity', label: 'Electricity (WBSEDCL)', icon: <Zap className="w-3.5 h-3.5" /> },
+  { id: 'bsk', label: 'BSK Finder', icon: <Building2 className="w-3.5 h-3.5" /> },
   { id: 'recruitment', label: 'Recruitment', icon: <Users className="w-3.5 h-3.5" /> },
   { id: 'saved', label: 'Saved Schemes', icon: <Bookmark className="w-3.5 h-3.5" /> },
   { id: 'my-apps', label: 'My Applications', icon: <FolderCheck className="w-3.5 h-3.5" /> }
@@ -141,13 +152,16 @@ const NOTIF_CATEGORIES = [
 ];
 
 export const GovernmentServicesView: React.FC = () => {
-  const { goBack, params } = useNav();
+  const { goBack, navigate, params } = useNav();
   const { isDarkMode } = useTheme();
   const { govServices } = useApp();
   const { firebaseUser } = useAuth();
+  const { location } = useLocation();
 
   const [activeSection, setActiveSection] = useState<GovernmentSectionId>('overview');
   const [searchQuery, setSearchQuery] = useState('');
+  const [bskCentres, setBskCentres] = useState<BskCentreRecord[]>(VERIFIED_BSK_CENTRES);
+  const [electricityOffices, setElectricityOffices] = useState<ElectricityOfficeRecord[]>(VERIFIED_ELECTRICITY_OFFICES);
 
   useEffect(() => {
     if (typeof params?.section === 'string' && params.section.trim()) {
@@ -255,6 +269,17 @@ export const GovernmentServicesView: React.FC = () => {
 
   useEffect(() => {
     void fetchUpdates();
+    fetch('/api/city/government-extras')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.bskCentres) && data.bskCentres.length > 0) {
+          setBskCentres(data.bskCentres);
+        }
+        if (Array.isArray(data?.electricityOffices) && data.electricityOffices.length > 0) {
+          setElectricityOffices(data.electricityOffices);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   // Sync user's saved schemes / checklist / notification prefs when signed in
@@ -850,20 +875,6 @@ export const GovernmentServicesView: React.FC = () => {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 py-4 space-y-5">
-        {/* Independent Platform Disclaimer (removes misleading official govt branding) */}
-        <div
-          className={`rounded-2xl p-3.5 border flex items-start gap-2.5 text-xs ${
-            isDarkMode
-              ? 'bg-sky-500/10 border-sky-400/25 text-sky-100'
-              : 'bg-white/90 border-sky-200 text-sky-900'
-          }`}
-        >
-          <Info className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong>Independent Citizen Guide:</strong> MYJPG is not a government department and does not submit applications or issue certificates. It organizes verified Central, West Bengal, Jalpaiguri District, and Municipal information and redirects you safely to official government portals. Never upload Aadhaar, PAN, marksheets, or bank documents here.
-          </p>
-        </div>
-
         {/* OVERVIEW */}
         {activeSection === 'overview' && (
           <div className="space-y-5">
@@ -943,6 +954,10 @@ export const GovernmentServicesView: React.FC = () => {
                   { id: 'healthcare' as const, title: 'Healthcare', sub: 'PM-JAY, Swasthya Sathi', icon: <HeartPulse className="w-5 h-5" /> },
                   { id: 'women-child' as const, title: 'Women & Child', sub: 'Lakshmir Bhandar, Kanyashree', icon: <Baby className="w-5 h-5" /> },
                   { id: 'agriculture' as const, title: 'Agriculture', sub: 'PM-KISAN, Krishak Bandhu', icon: <Wheat className="w-5 h-5" /> },
+                  { id: 'electricity' as const, title: 'Electricity (WBSEDCL)', sub: 'Bills, outages, nearby CCCs', icon: <Zap className="w-5 h-5" /> },
+                  { id: 'bsk' as const, title: 'BSK Centres', sub: 'Nearest Bangla Sahayata Kendras', icon: <Building2 className="w-5 h-5" /> },
+                  { id: 'municipal' as const, title: 'Municipal Services', sub: 'Holding tax, trade licence, civic help', icon: <Landmark className="w-5 h-5" /> },
+                  { id: 'food-ration' as const, title: 'Ration & Food', sub: 'Aamar Ration & FPS guide', icon: <Utensils className="w-5 h-5" /> },
                   { id: 'websites' as const, title: 'Official Websites', sub: `${VERIFIED_OFFICIAL_WEBSITES.length} verified portals`, icon: <Globe className="w-5 h-5" /> },
                   { id: 'services' as const, title: 'All Services', sub: `${allServices.length} directory entries`, icon: <Building2 className="w-5 h-5" /> }
                 ].map((tile) => (
@@ -1370,9 +1385,230 @@ export const GovernmentServicesView: React.FC = () => {
           </div>
         )}
 
+        {/* ELECTRICITY (WBSEDCL VIDYUT SAHAYOGI & LOCAL CCCs) */}
+        {activeSection === 'electricity' && (
+          <div className="space-y-4">
+            <div className={`p-4 rounded-2xl border space-y-3 ${cardSurface}`}>
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="font-extrabold text-sm flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-sky-500" /> Electricity & Utilities (WBSEDCL Vidyut Sahayogi)
+                  </h3>
+                  <p className="text-xs opacity-80 mt-1">
+                    Pay electricity bills, submit outage/meter complaints, or apply for new connections exclusively via official WBSEDCL portals. MYJPG does not invent outage restoration times.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { label: 'Pay Electricity Bill', url: 'https://www.wbsedcl.in/irj/go/km/docs/internet/new_website/Home.html' },
+                  { label: 'Outage / Meter Complaint', url: 'https://www.wbsedcl.in' },
+                  { label: 'New Connection Portal', url: 'https://www.wbsedcl.in' }
+                ].map((act) => (
+                  <button
+                    key={act.label}
+                    onClick={() => openExternal(act.url, act.label)}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-500 to-cyan-500 text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>{act.label}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[...electricityOffices]
+                .map((off) => {
+                  const dist =
+                    typeof off.lat === 'number' && typeof off.lng === 'number'
+                      ? calculateHaversineDistance(location.lat, location.lng, off.lat, off.lng)
+                      : null;
+                  return { off, dist };
+                })
+                .sort((a, b) => (a.dist ?? 999) - (b.dist ?? 999))
+                .map(({ off, dist }) => (
+                  <div key={off.id} className={`p-4 rounded-2xl border space-y-2 ${cardSurface}`}>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-sky-600 dark:text-sky-300">{off.name}</span>
+                      {dist !== null && <span className="opacity-70">{formatDistanceString(dist)}</span>}
+                    </div>
+                    <p className="text-xs opacity-80">{off.address}</p>
+                    <p className="text-[11px] opacity-70">Office & Locality: {off.officeType} · {off.locality}</p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {off.phone && (
+                        <button
+                          onClick={() => openResidentContact(`tel:${off.phone!.replace(/\s+/g, '')}`)}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Phone className="w-3.5 h-3.5" /> {off.phone}
+                        </button>
+                      )}
+                      {typeof off.lat === 'number' && typeof off.lng === 'number' && (
+                        <button
+                          onClick={() =>
+                            navigate('maps-explorer', {
+                              viewMode: 'map',
+                              autoRoute: true,
+                              targetPlace: {
+                                id: off.id,
+                                name: off.name,
+                                category: 'Government & Utilities',
+                                formattedAddress: off.address,
+                                lat: off.lat,
+                                lng: off.lng
+                              }
+                            })
+                          }
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800/50 text-xs font-bold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Navigation className="w-3.5 h-3.5" /> Directions
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* BANGLA SAHAYATA KENDRA (BSK) FINDER */}
+        {activeSection === 'bsk' && (
+          <div className="space-y-4">
+            <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 flex-wrap ${cardSurface}`}>
+              <div>
+                <h3 className="font-extrabold text-sm flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-sky-500" /> Bangla Sahayata Kendra (BSK) Finder
+                </h3>
+                <p className="text-xs opacity-75 mt-0.5">
+                  Free citizen service facilitation counters across Jalpaiguri sorted by distance from your location.
+                </p>
+              </div>
+              <button
+                onClick={() => openExternal('https://bsk.wb.gov.in/', 'BSK Official Portal')}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                BSK Portal <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[...bskCentres]
+                .filter((b) => !q || `${b.name} ${b.locality} ${b.blockOrMunicipality} ${b.servicesAvailable.join(' ')}`.toLowerCase().includes(q))
+                .map((b) => {
+                  const dist =
+                    typeof b.lat === 'number' && typeof b.lng === 'number'
+                      ? calculateHaversineDistance(location.lat, location.lng, b.lat, b.lng)
+                      : null;
+                  return { b, dist };
+                })
+                .sort((a, b) => (a.dist ?? 999) - (b.dist ?? 999))
+                .map(({ b, dist }) => (
+                  <div key={b.id} className={`p-4 rounded-2xl border space-y-2 ${cardSurface}`}>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-extrabold text-sky-700 dark:text-sky-300">{b.name}</span>
+                      {dist !== null && <span className="font-semibold opacity-75">{formatDistanceString(dist)}</span>}
+                    </div>
+                    <p className="text-xs opacity-80 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" /> {b.address}
+                    </p>
+                    <p className="text-[11px] opacity-75">
+                      Services: {b.servicesAvailable.join(' · ')}
+                    </p>
+                    <div className="pt-1 flex items-center justify-between text-[11px]">
+                      <span className="opacity-65">{b.openingHours || 'Mon–Fri 10 AM – 5 PM'}</span>
+                      {typeof b.lat === 'number' && typeof b.lng === 'number' && (
+                        <button
+                          onClick={() =>
+                            navigate('maps-explorer', {
+                              viewMode: 'map',
+                              autoRoute: true,
+                              targetPlace: {
+                                id: b.id,
+                                name: b.name,
+                                category: 'Bangla Sahayata Kendra',
+                                formattedAddress: b.address,
+                                lat: b.lat,
+                                lng: b.lng
+                              }
+                            })
+                          }
+                          className="font-bold text-sky-600 dark:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Navigation className="w-3.5 h-3.5" /> Directions
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
         {/* GENERIC SCHEME + SERVICE SECTIONS */}
-        {!['overview', 'eligibility', 'scholarships', 'loans', 'documents', 'websites', 'newly-launched', 'deadlines', 'my-apps'].includes(activeSection) && (
+        {!['overview', 'eligibility', 'scholarships', 'loans', 'documents', 'websites', 'newly-launched', 'deadlines', 'my-apps', 'electricity', 'bsk'].includes(activeSection) && (
           <div className="space-y-5">
+            {activeSection === 'municipal' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className={`p-4 rounded-2xl border space-y-2 ${cardSurface}`}>
+                  <h4 className="font-extrabold text-sm text-sky-700 dark:text-sky-300">
+                    Official Jalpaiguri Municipality / WB UDMA Services
+                  </h4>
+                  <p className="text-xs opacity-80">
+                    Birth & death certificates, holding property tax, mutation, trade licences, and building plans are processed only on official municipal/state portals.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      onClick={() => openExternal('https://jalpaigurimunicipality.org', 'Jalpaiguri Municipality')}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      Municipality Portal <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => openExternal('https://udma.wb.gov.in', 'WB UDMA Services')}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-sky-300 dark:border-sky-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      WB UDMA Portal <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className={`p-4 rounded-2xl border space-y-2 ${cardSurface}`}>
+                  <h4 className="font-extrabold text-sm text-amber-700 dark:text-amber-300">
+                    Internal MYJPG Civic Issue Report
+                  </h4>
+                  <p className="text-xs opacity-80">
+                    Use MYJPG community reporting to flag local garbage pileups, broken street lights, waterlogging, or road damage inside your ward. This is an internal MYJPG tracker, not a statutory municipal ticket.
+                  </p>
+                  <button
+                    onClick={() => navigate('report-problem')}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" /> Open MYJPG Civic Report
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'food-ration' && (
+              <div className={`p-4 rounded-2xl border space-y-2.5 ${cardSurface}`}>
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div>
+                    <h4 className="font-extrabold text-sm text-sky-700 dark:text-sky-300">
+                      Ration & Food (Aamar Ration / WB Food & Supplies)
+                    </h4>
+                    <p className="text-xs opacity-80 mt-1">
+                      Check fair-price shop (FPS) dealer locator, card entitlements (AAY, PHH, SPHH, RKSY-I, RKSY-II), member correction, Aadhaar linking, and application tracking on official portals. Never enter Aadhaar, PAN, or govt OTPs inside MYJPG.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => openExternal('https://food.wb.gov.in', 'WB Food & Supplies Portal')}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    Open Food Portal & FPS Locator <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             {filteredSchemesForSection.length > 0 && (
               <div>
                 <h3 className="font-extrabold text-base mb-2.5">

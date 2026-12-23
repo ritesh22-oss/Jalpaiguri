@@ -26,6 +26,8 @@ export type GovernmentSectionId =
   | 'transport'
   | 'land-property'
   | 'municipal'
+  | 'electricity'
+  | 'bsk'
   | 'recruitment'
   | 'websites'
   | 'newly-launched'

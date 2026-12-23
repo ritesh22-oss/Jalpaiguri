@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Store, Compass, User, Droplet } from 'lucide-react';
+import { Home, MessagesSquare, Compass, User, Droplet } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -8,19 +8,13 @@ export const BottomNav: React.FC = () => {
   const { isBengali, t } = useLanguage();
 
   const isHomeActive = currentView === 'home';
-  const isShopActive =
-    currentView === 'shop-marketplace' ||
-    currentView === 'businesses' ||
-    currentView === 'shop-detail' ||
-    currentView === 'business-detail' ||
-    currentView === 'merchant-dashboard' ||
-    currentView === 'add-shop' ||
-    currentView === 'smart-shopping-search';
+  const isConnectActive = currentView === 'connect' || currentView === 'connect-post-detail';
 
   const isBloodActive =
     currentView === 'blood' ||
     currentView === 'blood-request' ||
-    currentView === 'blood-donors';
+    currentView === 'blood-donors' ||
+    currentView === 'blood-camp-detail';
 
   const isDiscoverActive =
     currentView === 'discover' ||
@@ -37,7 +31,11 @@ export const BottomNav: React.FC = () => {
     currentView === 'rentals' ||
     currentView === 'government' ||
     currentView === 'banks-atms' ||
-    currentView === 'alerts';
+    currentView === 'alerts' ||
+    currentView === 'shop-marketplace' ||
+    currentView === 'businesses' ||
+    currentView === 'shop-detail' ||
+    currentView === 'business-detail';
 
   const isProfileActive =
     currentView === 'profile' ||
@@ -62,18 +60,18 @@ export const BottomNav: React.FC = () => {
           </span>
         </button>
 
-        {/* 2. Shops / Marketplace */}
+        {/* 2. Connect / Community */}
         <button
-          id="nav-shops"
-          onClick={() => navigate('shop-marketplace')}
+          id="nav-connect"
+          onClick={() => navigate('connect')}
           className="flex flex-col items-center justify-center py-1 px-2 min-w-[56px] transition-all duration-300 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Shops"
+          title="Connect"
         >
-          <div className={`p-1 rounded-xl transition-colors ${isShopActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
-            <Store className={`w-5 h-5 ${isShopActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
+          <div className={`p-1 rounded-xl transition-colors ${isConnectActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
+            <MessagesSquare className={`w-5 h-5 ${isConnectActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
           </div>
-          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isShopActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
-            {isBengali ? 'দোকান' : 'Shops'}
+          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isConnectActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
+            {isBengali ? 'কানেক্ট' : 'Connect'}
           </span>
         </button>
 

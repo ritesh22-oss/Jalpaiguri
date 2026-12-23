@@ -45,6 +45,19 @@ export function requireFirebaseUser(req: Request, res: Response, next: NextFunct
   verifiedBearer(req).then(decoded => { res.locals.firebaseUser = decoded; next(); })
     .catch(() => res.status(401).json({ error: 'Valid Firebase authentication required.' }));
 }
+// Reusable middleware for sensitive operations requiring recent authentication.
+export function requireRecentFirebaseAuth(maxAgeSeconds = 300) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    verifiedBearer(req).then(decoded => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (nowSec - Number(decoded.auth_time || 0) > maxAgeSeconds) {
+        return res.status(401).json({ error: 'Recent authentication required. Please sign in again.' });
+      }
+      res.locals.firebaseUser = decoded;
+      next();
+    }).catch(() => res.status(401).json({ error: 'Valid Firebase authentication required.' }));
+  };
+}
 phoneAuthRouter.post('/session', endpoint(async (req, res) => {
   await enforceRateLimit(`session-ip:${clientIp(req)}`, 120, 60_000);
   const decoded = await verifiedBearer(req);

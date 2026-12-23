@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { smartDiscoverService } from '../../services/smartDiscoverService';
 import {
   Search,
   X,
@@ -35,7 +36,8 @@ import {
   Newspaper,
   Loader2,
   WifiOff,
-  History
+  History,
+  Sprout
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -117,6 +119,7 @@ const renderSearchIcon = (icon: SearchIconKey, className = 'w-5 h-5 sm:w-5.5 sm:
     case 'alert': return <AlertTriangle className={className} />;
     case 'shield': return <ShieldCheck className={className} />;
     case 'newspaper': return <Newspaper className={className} />;
+    case 'sprout': return <Sprout className={className} />;
     default: return <Search className={className} />;
   }
 };
@@ -484,6 +487,9 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
         selectedEntityType: meta?.entityType,
         target
       });
+      if (query.trim()) {
+        smartDiscoverService.trackSearch(query.trim(), target.params?.id || target.params?.placeId);
+      }
       onClose();
       navigate(target.view as any, target.params);
     },

@@ -103,10 +103,14 @@ export function useAdminGuard(): UseAdminGuardReturn {
     return () => { isCurrent = false; };
   }, [firebaseUser]);
 
-  // Trusted authorization: Authenticated Firebase user whose email matches the predefined municipal administrator,
-  // who holds the admin role in their profile, OR who holds the verified Firebase custom claim.
-  const isPredefinedAdmin = isAuthorizedAdminEmail(currentEmail) || user?.role === 'admin';
-  const isAuthorized = Boolean(firebaseUser && (isPredefinedAdmin || hasAdminClaim));
+  // Trusted authorization: Authenticated Firebase user with a server-verified custom admin claim
+  // OR a verified email matching the authorized municipal administrator account.
+  // Never trust mutable localStorage or client-side profile role fields for admin access.
+  const isVerifiedAdminEmail = Boolean(
+    firebaseUser?.emailVerified === true && isAuthorizedAdminEmail(firebaseUser.email)
+  );
+  const isPredefinedAdmin = isVerifiedAdminEmail;
+  const isAuthorized = Boolean(firebaseUser && (isVerifiedAdminEmail || hasAdminClaim));
 
   let denialReason: string | null = null;
   if (!firebaseUser) {

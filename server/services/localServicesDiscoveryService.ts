@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { apiKeyService } from '../apiKeyService';
-import { adminServices } from '../firebaseAdmin';
+import { adminServices, isFirestorePermissionError } from '../firebaseAdmin';
 import {
   AnimalServiceItem,
   LocalServiceVertical,
@@ -169,6 +169,7 @@ class LocalServicesDiscoveryService {
     }
   };
   private inflight: Partial<Record<LocalServiceVertical, Promise<any>>> = {};
+  private firestoreAvailable = Boolean(db);
 
   public isCacheStale(vertical: LocalServiceVertical): boolean {
     const mem = this.memoryCache[vertical];
@@ -186,7 +187,7 @@ class LocalServicesDiscoveryService {
     if (mem.items.length > 0 && !this.isCacheStale(vertical)) {
       return { items: mem.items, syncState: mem.syncState, apiAvailable: hasKey || mem.items.length > 0 };
     }
-    if (db) {
+    if (db && this.firestoreAvailable) {
       try {
         const meta = cacheDocMeta(vertical);
         const snap = await db.collection(meta.cacheCol).doc(meta.docId).get();
@@ -211,7 +212,12 @@ class LocalServicesDiscoveryService {
           }
         }
       } catch (err: any) {
-        console.warn(`[LocalServicesDiscovery:${vertical}] Cache read error:`, err?.message || err);
+        if (isFirestorePermissionError(err)) {
+          this.firestoreAvailable = false;
+          console.info('[LocalServicesDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+        } else {
+          console.warn(`[LocalServicesDiscovery:${vertical}] Cache read error:`, err?.message || err);
+        }
       }
     }
     return {
@@ -411,7 +417,7 @@ class LocalServicesDiscoveryService {
 
       if (items.length > 0 || opts?.force) {
         this.memoryCache[vertical] = { items, syncState, fetchedAt: Date.now() };
-        if (db && items.length > 0) {
+        if (db && this.firestoreAvailable && items.length > 0) {
           try {
             const meta = cacheDocMeta(vertical);
             await db.collection(meta.cacheCol).doc(meta.docId).set({
@@ -424,7 +430,12 @@ class LocalServicesDiscoveryService {
               updatedAt: FieldValue.serverTimestamp()
             });
           } catch (err: any) {
-            console.warn(`[LocalServicesDiscovery:${vertical}] Cache write warning:`, err?.message || err);
+            if (isFirestorePermissionError(err)) {
+              this.firestoreAvailable = false;
+              console.info('[LocalServicesDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+            } else {
+              console.warn(`[LocalServicesDiscovery:${vertical}] Cache write warning:`, err?.message || err);
+            }
           }
         }
       }

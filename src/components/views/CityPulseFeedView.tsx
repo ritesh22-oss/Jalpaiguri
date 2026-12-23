@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, Check, ChevronRight, ExternalLink, Landmark, MapPin, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, ChevronRight, CloudRain, ExternalLink, Landmark, MapPin, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import {
   cacheArticleSnapshot,
   cityPulseService,
@@ -23,20 +23,26 @@ import {
 } from '../../utils/cityPulseUtils';
 import { Header } from '../common/Header';
 import { CityPulseBannerMedia } from '../common/CityPulseBannerMedia';
+import { apiUrl } from '../../lib/apiUrl';
+import { DisasterAlertRecord } from '../../types/cityUpgrade';
 
 interface CityPulseFeedViewProps {
   onBack: () => void;
   onNavigate: (view: any, params?: Record<string, any>) => void;
 }
 
-const CATEGORIES: Array<'All' | CityNewsCategory> = [
+type ExtendedFeedCategory = 'All' | CityNewsCategory | 'Weather Alerts' | 'Education & Jobs';
+
+const CATEGORIES: Array<ExtendedFeedCategory> = [
   'All',
   'Latest',
+  'Weather Alerts',
   'Government',
   'Traffic',
   'Events',
   'Safety',
   'Utilities',
+  'Education & Jobs',
   'Education',
   'Development',
   'Culture',
@@ -51,11 +57,12 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
   const { isBengali } = useLanguage();
   const [news, setNews] = useState<CityNewsItem[]>(() => getCachedNewsSnapshot());
   const [events, setEvents] = useState<CityNewsItem[]>([]);
+  const [disasterAlerts, setDisasterAlerts] = useState<DisasterAlertRecord[]>([]);
   const [syncStatus, setSyncStatus] = useState<CityPulseSyncStatus | null>(null);
   const [loading, setLoading] = useState(() => getCachedNewsSnapshot().length === 0);
   const [syncing, setSyncing] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<'All' | CityNewsCategory>('All');
+  const [selectedCategory, setSelectedCategory] = useState<ExtendedFeedCategory>('All');
   const [selectedTier, setSelectedTier] = useState<'all' | FreshnessTier>('all');
   const [selectedScope, setSelectedScope] = useState<'all' | GeoScope>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,12 +76,16 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    const [newsRes, evtRes] = await Promise.all([
+    const [newsRes, evtRes, alertsRes] = await Promise.all([
       cityPulseService.getNews(),
       cityPulseService.getEvents(),
+      fetch(apiUrl('/api/city/alerts/disaster'))
+        .then((r) => (r.ok ? r.json() : { items: [] }))
+        .catch(() => ({ items: [] })),
     ]);
     if (newsRes.items.length > 0) setNews(newsRes.items);
     setEvents(evtRes.events);
+    setDisasterAlerts(Array.isArray(alertsRes?.items) ? alertsRes.items : []);
     setSyncStatus(newsRes.syncStatus || evtRes.syncStatus || null);
     if (!silent) setLoading(false);
   }, []);
@@ -120,10 +131,17 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredNews = news.filter((item) => {
+    const textForCategory = `${item.title} ${item.summary} ${item.category}`.toLowerCase();
     const matchesCategory =
       selectedCategory === 'All' ||
       item.category === selectedCategory ||
-      (selectedCategory === 'Latest' && (item.freshnessTier === 'latest' || item.priority === 'important'));
+      (selectedCategory === 'Latest' && (item.freshnessTier === 'latest' || item.priority === 'important')) ||
+      (selectedCategory === 'Education & Jobs' &&
+        (item.category === 'Education' || /scholarship|exam|recruitment|job|utkarsh|school|college|university/i.test(textForCategory))) ||
+      (selectedCategory === 'Weather Alerts' &&
+        (/weather|rain|flood|teesta|imd|storm|cyclone|heatwave|fog|waterlog/i.test(textForCategory) ||
+          item.category === 'Safety' ||
+          item.category === 'Utilities'));
     const matchesTier = selectedTier === 'all' || (item.freshnessTier || 'recent') === selectedTier;
     const matchesScope = selectedScope === 'all' || (item.scope || 'city') === selectedScope;
     const matchesQuery =
@@ -287,7 +305,15 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                   ? isBengali
                     ? 'সব বিভাগ'
                     : 'All'
-                  : getCategoryLabel(cat, isBengali);
+                  : cat === 'Weather Alerts'
+                    ? isBengali
+                      ? 'আবহাওয়া সতর্কতা'
+                      : 'Weather Alerts'
+                    : cat === 'Education & Jobs'
+                      ? isBengali
+                        ? 'শিক্ষা ও নিয়োগ'
+                        : 'Education & Jobs'
+                      : getCategoryLabel(cat, isBengali);
               return (
                 <button
                   key={cat}
@@ -305,6 +331,103 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
             })}
           </div>
         </div>
+
+        {/* Official Weather & Disaster Early Warning Section */}
+        <section className="rounded-3xl bg-white dark:bg-[#0F172A] border border-sky-200/80 dark:border-sky-800/40 p-4 sm:p-5 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CloudRain className="w-5 h-5 text-[#007AFF] dark:text-sky-400" />
+              <div>
+                <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white">
+                  {isBengali ? 'সরকারি আবহাওয়া ও দুর্যোগ সতর্কতা' : 'Official Weather & Disaster Advisories'}
+                </h2>
+                <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">
+                  {isBengali
+                    ? 'NDMA SACHET এবং জেলা প্রশাসনের যাচাইকৃত সতর্কবার্তা — কোনো অনুমাননির্ভর বার্তা নয়'
+                    : 'Sourced from NDMA SACHET & Jalpaiguri District Administration — never simulated'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href="https://sachet.ndma.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[11px] font-bold text-[#0052CC] dark:text-sky-300 inline-flex items-center gap-1"
+              >
+                <span>NDMA SACHET</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => onNavigate('alerts')}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 text-[11px] font-bold text-[#11241C] dark:text-white cursor-pointer"
+              >
+                {isBengali ? 'জলজট মানচিত্র' : 'Alerts Map'}
+              </button>
+            </div>
+          </div>
+
+          {disasterAlerts.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {disasterAlerts.map((alert) => {
+                const isHigh = alert.severity === 'Warning' || alert.severity === 'Critical';
+                return (
+                  <div
+                    key={alert.id}
+                    className={`rounded-2xl p-3.5 border space-y-2 ${
+                      isHigh
+                        ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50'
+                        : 'bg-amber-50/60 dark:bg-amber-950/25 border-amber-200 dark:border-amber-800/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        {alert.severity} · {alert.alertType}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        {alert.affectedLocality}
+                      </span>
+                    </div>
+                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white whitespace-normal break-words">
+                      {isBengali && alert.titleBn ? alert.titleBn : alert.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed whitespace-normal break-words">
+                      {isBengali && alert.descriptionBn ? alert.descriptionBn : alert.description}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      {alert.officialInstructions}
+                    </p>
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span>{alert.sourceName}</span>
+                      {alert.sourceUrl && (
+                        <a
+                          href={alert.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-[#0052CC] dark:text-sky-300 inline-flex items-center gap-1"
+                        >
+                          <span>Official Notice</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-sky-50/60 dark:bg-slate-900/60 border border-sky-100 dark:border-white/5 px-3.5 py-2.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <ShieldAlert className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
+              <span>
+                {isBengali
+                  ? 'এই মুহূর্তে কোনো সক্রিয় প্রশাসনিক দুর্যোগ সতর্কতা প্রকাশিত হয়নি। সরকারি বুলেটিন দেখতে NDMA SACHET খুলুন।'
+                  : 'No active severe disaster advisory published for Jalpaiguri right now. Check NDMA SACHET for live IMD district bulletins.'}
+              </span>
+            </div>
+          )}
+        </section>
 
         {/* Verified Updates Feed */}
         <section className="space-y-4">
@@ -440,10 +563,10 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                         </p>
                       </div>
 
-                      <div className="pt-2 border-t border-[#F1EFE9] dark:border-white/5 flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-[#64748B] dark:text-slate-400 truncate pr-2">
+                      <div className="pt-2 border-t border-[#F1EFE9] dark:border-white/5 flex items-center justify-between text-[11px] gap-2">
+                        <span className="font-semibold text-[#64748B] dark:text-slate-400 truncate">
                           {getCategoryLabel(item.category, isBengali)} · {item.locality}
-                          {publisher ? ` · ${publisher}${sourceExtra}` : ''}
+                          {publisher ? ` · ${publisher}${sourceExtra}` : ' · Admin-listed'}
                         </span>
                         <span className="font-bold text-[#0052CC] dark:text-blue-400 inline-flex items-center gap-0.5 shrink-0">
                           <span>{isBengali ? 'বিস্তারিত' : 'Read'}</span>

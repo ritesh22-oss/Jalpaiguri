@@ -1,3 +1,4 @@
+import { clientIp, isAllowedAuthOrigin } from './server/authUtils';
 import { createPublicSandboxRouter } from './server/publicSandbox';
 import { validateServiceArea } from './src/utils/serviceArea';
 import { notificationsRouter } from './server/notifications';
@@ -10,8 +11,21 @@ import { localServicesRouter } from './server/localServices';
 import { localServicesDiscoveryService } from './server/services/localServicesDiscoveryService';
 import { governmentRouter } from './server/government';
 import { governmentDiscoveryService } from './server/services/governmentDiscoveryService';
+import { lostFoundRouter } from './server/lostFound';
+import {
+  getDiscoverConfigForScheduler,
+  markDiscoverEvaluatorRan,
+  recordDiscoverSchedulerMetric,
+  smartDiscoverRouter
+} from './server/smartDiscover';
+import { startDiscoverNotificationScheduler } from './server/smartDiscoverPush';
 import { universalSearchRouter } from './server/universalSearch';
 import { createMapsLocationRouter } from './server/mapsLocation';
+import { krishiRouter } from './server/krishi';
+import { cityUpgradeRouter } from './server/cityUpgrade';
+import { bloodConnectRouter } from './server/bloodConnect';
+import { healthConnectRouter } from './server/healthConnect';
+import { connectRouter } from './server/connect';
 import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
 import { truecallerRouter } from './server/truecallerAuth';
@@ -66,17 +80,81 @@ app.use('/api/truecaller', (error: any, _req: Request, res: Response, _next: Fun
 });
 app.use(express.json({ limit: '10mb' }));
 
-// CORS support for native WebView (appassets.androidplatform.net) and cross-origin API calls
+// Security headers for web responses (compatible with embedded preview iframes and Google Sign-In popups)
+app.use((_req: Request, res: Response, next: Function) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  next();
+});
+
+// Lightweight in-memory rate limiter for general /api protection (complements auth Firestore limits)
+const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const API_RATE_WINDOW_MS = 60_000;
+function apiRateLimiter(req: Request, res: Response, next: Function) {
+  if (req.method === 'OPTIONS' || req.path === '/health' || req.path === '/events') return next();
+  const now = Date.now();
+  const ip = clientIp(req);
+  const isMutation = !['GET', 'HEAD'].includes(req.method);
+  const key = `${ip}:${isMutation ? 'w' : 'r'}`;
+  const max = isMutation ? 90 : 300;
+  let bucket = apiRateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + API_RATE_WINDOW_MS };
+    apiRateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (apiRateBuckets.size > 5000) {
+    for (const [k, v] of apiRateBuckets) {
+      if (v.resetAt <= now) apiRateBuckets.delete(k);
+    }
+  }
+  if (bucket.count > max) {
+    res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'Too many requests. Please slow down and try again shortly.' });
+  }
+  next();
+}
+
+function isAllowedApiOrigin(origin: string | undefined, req: Request): boolean {
+  if (!origin) return true;
+  if (isAllowedAuthOrigin(origin)) return true;
+  if (origin === 'https://appassets.androidplatform.net') return true;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (host) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.host === host) return true;
+    } catch {
+      return false;
+    }
+  }
+  const appUrl = process.env.APP_URL?.trim();
+  if (appUrl && origin === appUrl.replace(/\/+$/, '')) return true;
+  if (!process.env.VERCEL && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  return false;
+}
+
+// Scoped CORS support for native WebView (appassets.androidplatform.net) and allowlisted origins
 app.use('/api', (req: Request, res: Response, next: Function) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  if (origin && isAllowedApiOrigin(origin, req)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-MYJPG-Test-Mode');
   if (req.method === 'OPTIONS') {
+    if (origin && !isAllowedApiOrigin(origin, req)) {
+      return res.status(403).end();
+    }
     return res.sendStatus(204);
   }
   next();
-});
+}, apiRateLimiter);
 
 // A server-managed test session blocks all production mutations, even if a client
 // omits its simulation marker. Auth/session operations above remain available.
@@ -1522,7 +1600,14 @@ app.use('/api/dining', diningRouter);
 app.use('/api/healthcare', healthcareRouter);
 app.use('/api/local-services', localServicesRouter);
 app.use('/api/government', governmentRouter);
+app.use('/api/lost-found', lostFoundRouter);
+app.use('/api/discover', smartDiscoverRouter);
 app.use('/api/search', universalSearchRouter);
+app.use('/api/krishi', krishiRouter);
+app.use('/api/city', cityUpgradeRouter);
+app.use('/api/blood-connect', bloodConnectRouter);
+app.use('/api/health-connect', healthConnectRouter);
+app.use('/api/connect', connectRouter);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
 
@@ -1599,6 +1684,10 @@ async function startServer() {
         freshAlert: syncRes.freshAlert,
         timestamp: Date.now(),
       });
+    });
+    startDiscoverNotificationScheduler(getDiscoverConfigForScheduler, {
+      recordMetric: recordDiscoverSchedulerMetric,
+      onEvaluated: () => markDiscoverEvaluatorRan()
     });
   });
 }

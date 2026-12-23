@@ -43,8 +43,8 @@ export const WorkerDetailView: React.FC = () => {
         <div className="max-w-3xl mx-auto p-6">
           <EmptyState
             icon={Wrench}
-            title="Worker Not Found"
-            description="No registered worker matches this profile yet."
+            title="Listing No Longer Available"
+            description="This service provider may have paused or removed their profile. Explore other verified workers nearby."
             actionLabel="Browse Workers"
             onAction={() => navigate('workers')}
           />
@@ -176,15 +176,81 @@ export const WorkerDetailView: React.FC = () => {
           </div>
         </div>
 
+        {/* Tutor Profile (when applicable) */}
+        {worker.tutorProfile && (
+          <div className="bg-sky-50/70 dark:bg-sky-950/30 rounded-3xl p-5 border border-sky-200 dark:border-sky-800/50 space-y-2.5 transition-colors">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold text-[#0284C7] dark:text-sky-300 uppercase tracking-wider">
+                Tutor & Coaching Profile
+              </h3>
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-600 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                Self-registered tutor
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">Subjects</span>
+                <span className="font-bold text-[#0F172A] dark:text-white">{worker.tutorProfile.subjects.join(', ')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">Classes & Board</span>
+                <span className="font-bold text-[#0F172A] dark:text-white">
+                  {worker.tutorProfile.classes.join(', ')} ({worker.tutorProfile.board})
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">Mode</span>
+                <span className="font-bold text-[#0F172A] dark:text-white">
+                  {worker.tutorProfile.mode}
+                  {worker.tutorProfile.homeTuition ? ' • Home tuition available' : ''}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">Fee Range</span>
+                <span className="font-bold text-[#007AFF] dark:text-sky-300">{worker.tutorProfile.feeRange || worker.startingPrice}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Portfolio Photos */}
+        {Array.isArray(worker.portfolioPhotos) && worker.portfolioPhotos.length > 0 && (
+          <div className="bg-white dark:bg-[#0F172A] rounded-3xl p-5 border border-[#E8E4DA] dark:border-white/10 shadow-xs space-y-2.5 transition-colors">
+            <h3 className="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider">
+              Work Portfolio Samples
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              {worker.portfolioPhotos.map((photo, idx) => (
+                <img
+                  key={idx}
+                  src={photo}
+                  alt={`${worker.name} sample ${idx + 1}`}
+                  className="w-full h-24 rounded-2xl object-cover border border-[#E8E4DA] dark:border-white/10"
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* About & Bio */}
         <div className="bg-white dark:bg-[#0F172A] rounded-3xl p-5 border border-[#E8E4DA] dark:border-white/10 shadow-xs space-y-2 transition-colors">
-          <h3 className="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider">
-            About Provider
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider">
+              About Provider
+            </h3>
+            {worker.contactPreference && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300">
+                Prefers {worker.contactPreference === 'in_app' ? 'In-App Chat' : worker.contactPreference}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {worker.bio || worker.description}
           </p>
         </div>
+
+        {/* Related Service Requests & Status Management */}
+        <WorkerRequestsForProvider workerId={worker.id} />
       </div>
 
       {/* Bottom Sticky Action Bar */}
@@ -219,6 +285,78 @@ export const WorkerDetailView: React.FC = () => {
             <span>Book</span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+};
+
+const WorkerRequestsForProvider: React.FC<{ workerId: string }> = ({ workerId }) => {
+  const { serviceRequests, updateServiceRequestStatus } = useApp();
+  const matching = serviceRequests.filter((r) => r.workerId === workerId);
+  if (matching.length === 0) return null;
+
+  return (
+    <div className="bg-white dark:bg-[#0F172A] rounded-3xl p-5 border border-[#E8E4DA] dark:border-white/10 shadow-xs space-y-3 transition-colors">
+      <h3 className="text-xs font-extrabold text-[#0F172A] dark:text-white uppercase tracking-wider">
+        Your Service Requests ({matching.length})
+      </h3>
+      <div className="space-y-2.5">
+        {matching.map((req) => (
+          <div
+            key={req.id}
+            className="rounded-2xl bg-[#FAF8F5] dark:bg-slate-900/70 border border-[#E8E4DA] dark:border-white/10 p-3 space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0F172A] dark:text-white">
+                  {req.preferredDate} • {req.approximateLocality || req.location}
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{req.description}</p>
+              </div>
+              <span className="shrink-0 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/60 text-[#0284C7] dark:text-sky-300">
+                {req.status}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {req.status === 'Pending' && (
+                <button
+                  type="button"
+                  onClick={() => void updateServiceRequestStatus(req.id, 'Accepted')}
+                  className="px-2.5 py-1 rounded-lg bg-[#007AFF] text-white text-[10px] font-bold cursor-pointer"
+                >
+                  Mark Accepted
+                </button>
+              )}
+              {req.status === 'Accepted' && (
+                <button
+                  type="button"
+                  onClick={() => void updateServiceRequestStatus(req.id, 'In progress')}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold cursor-pointer"
+                >
+                  Start Work
+                </button>
+              )}
+              {(req.status === 'Accepted' || req.status === 'In progress' || req.status === 'In Progress') && (
+                <button
+                  type="button"
+                  onClick={() => void updateServiceRequestStatus(req.id, 'Completed')}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                >
+                  Mark Completed
+                </button>
+              )}
+              {req.status !== 'Completed' && req.status !== 'Cancelled' && (
+                <button
+                  type="button"
+                  onClick={() => void updateServiceRequestStatus(req.id, 'Cancelled')}
+                  className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40 text-[10px] font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

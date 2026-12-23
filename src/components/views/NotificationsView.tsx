@@ -27,7 +27,8 @@ import {
   Check,
   Building2,
   RefreshCw,
-  Info
+  Info,
+  Sparkles
 } from 'lucide-react';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -40,6 +41,8 @@ import {
   deleteAllUserNotifications,
   markAllUserNotificationsRead
 } from '../../services/notificationService';
+import { smartDiscoverService } from '../../services/smartDiscoverService';
+import { resolveDiscoverDeepLink } from '../../utils/smartDiscoverEngine';
 import { AppNotification, NotificationCategory } from '../../types';
 
 export const NotificationsView: React.FC = () => {
@@ -68,6 +71,10 @@ export const NotificationsView: React.FC = () => {
   };
   const handleNotificationClick = async (notif: AppNotification) => {
     setSelectedNotification(notif);
+    if ((notif.category || notif.type || '').toLowerCase().includes('recommend')) {
+      const cat = (notif.actionData as any)?.category;
+      smartDiscoverService.trackNotificationOpened(typeof cat === 'string' ? cat : null);
+    }
     if (!notif.read && userId) await operate(() => markNotificationRead(userId, notif.notificationId));
   };
 
@@ -78,10 +85,15 @@ export const NotificationsView: React.FC = () => {
       navigate('city-pulse-detail', { newsId: decodeURIComponent(newsDeepLinkMatch[1]) });
     } else if (actionType === 'home') {
       navigate('home');
-    } else if (actionData && typeof actionData === 'object') {
-      navigate(actionType as any, actionData);
     } else {
-      navigate(actionType as any);
+      const resolved = resolveDiscoverDeepLink(actionType);
+      if (resolved) {
+        navigate(resolved.view as any, { ...resolved.params, ...(actionData && typeof actionData === 'object' ? actionData : {}) });
+      } else if (actionData && typeof actionData === 'object') {
+        navigate(actionType as any, actionData);
+      } else {
+        navigate(actionType as any);
+      }
     }
     setSelectedNotification(null);
   };
@@ -176,6 +188,14 @@ export const NotificationsView: React.FC = () => {
         cardBorder: 'border-l-4 border-l-slate-600'
       };
     }
+    if (key.includes('recommend') || key.includes('discover')) {
+      return {
+        label: isBengali ? 'আপনার জন্য' : 'For You',
+        icon: <Sparkles className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />,
+        badgeBg: 'bg-sky-50 dark:bg-sky-950/40 text-[#0284C7] dark:text-sky-300 border-sky-200 dark:border-sky-800/50',
+        cardBorder: 'border-l-4 border-l-[#0284C7]'
+      };
+    }
     return {
       label: isBengali ? 'সিস্টেম' : 'MYJPG Alert',
       icon: <Bell className="w-4 h-4 text-[#0756D9]" />,
@@ -233,6 +253,7 @@ export const NotificationsView: React.FC = () => {
   const categoriesTabs = [
     { id: 'all', label: isBengali ? 'সকল' : 'All', count: notifications.length },
     { id: 'unread', label: isBengali ? 'অপঠিত' : 'Unread', count: unreadCount },
+    { id: 'recommendation', label: isBengali ? 'আপনার জন্য' : 'For You' },
     { id: 'government', label: isBengali ? 'পৌরসভা' : 'Government' },
     { id: 'emergency', label: isBengali ? 'জরুরি' : 'Emergency' },
     { id: 'marketplace', label: isBengali ? 'মার্কেট' : 'Marketplace' },

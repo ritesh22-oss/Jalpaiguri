@@ -188,14 +188,20 @@ export const PlaceDetailsModal: React.FC<PlaceDetailsModalProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
               <span>{place.subcategory}</span>
-              <span>•</span>
-              <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                <Star className="w-3.5 h-3.5 fill-current" />
-                <span className="font-bold">{place.rating.toFixed(1)}</span>
-                <span className="text-gray-500 dark:text-gray-400">
-                  ({place.userRatingCount} reviews)
-                </span>
-              </div>
+              {place.rating > 0 && (
+                <>
+                  <span>•</span>
+                  <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                    <Star className="w-3.5 h-3.5 fill-current" />
+                    <span className="font-bold">{place.rating.toFixed(1)}</span>
+                    {place.userRatingCount > 0 && (
+                      <span className="text-gray-500 dark:text-gray-400">
+                        ({place.userRatingCount} reviews)
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
 
             <h2 className="text-xl font-extrabold leading-snug">

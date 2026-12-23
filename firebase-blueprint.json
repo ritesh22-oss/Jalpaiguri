@@ -847,6 +847,341 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "senderUid", "senderName", "recipientId", "text", "createdAt"]
+    },
+    "DiscoverConfig": {
+      "title": "Smart Discover Global Configuration",
+      "description": "Admin-managed Smart Discover 2.0 ranking weights, policy caps, approved sources, and kill switch",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "killSwitch": { "type": "boolean" },
+        "geminiCopyEnabled": { "type": "boolean" },
+        "defaultLanguage": { "type": "string", "enum": ["en", "bn", "banglish"] },
+        "rotationIntervalSec": { "type": "number" },
+        "maxCards": { "type": "number" },
+        "maxPerCategory": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "killSwitch", "defaultLanguage"]
+    },
+    "DiscoverMetrics": {
+      "title": "Smart Discover Category Aggregate Metrics",
+      "description": "Anonymized per-category impression, click, dismiss, and push telemetry",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string" },
+        "impressions": { "type": "number" },
+        "clicks": { "type": "number" },
+        "dismissals": { "type": "number" },
+        "notInterested": { "type": "number" },
+        "notificationsSent": { "type": "number" },
+        "notificationsOpened": { "type": "number" },
+        "deliveryFailures": { "type": "number" },
+        "errors": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category"]
+    },
+    "DiscoverCoOccurrence": {
+      "title": "Smart Discover Category Co-Occurrence",
+      "description": "Privacy-preserving aggregate category co-visit frequencies",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "DiscoverUserProfile": {
+      "title": "User Smart Discover Profile",
+      "description": "Owner-private behavioral affinity, feedback exclusions, language, and notification preferences",
+      "type": "object",
+      "properties": {
+        "personalizationEnabled": { "type": "boolean" },
+        "isMinorProfile": { "type": "boolean" },
+        "languagePreference": { "type": "string", "enum": ["app", "en", "bn", "banglish"] },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["personalizationEnabled", "languagePreference", "updatedAt"]
+    },
+    "FcmDevice": {
+      "title": "FCM Registered Android Device",
+      "description": "Hashed FCM device token metadata strictly scoped to the owning user",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "token": { "type": "string", "minLength": 32, "maxLength": 4096 },
+        "platform": { "type": "string", "maxLength": 24 },
+        "appVersion": { "type": "string", "maxLength": 24 },
+        "lastSeenMs": { "type": "number" }
+      },
+      "required": ["deviceId", "token", "platform", "lastSeenMs"]
+    },
+    "DiscoverNotificationLog": {
+      "title": "Smart Discover Notification Frequency Log",
+      "description": "Server-managed daily/weekly push quota and recent category suppression ledger",
+      "type": "object",
+      "properties": {
+        "lastSentAtMs": { "type": "number" },
+        "dayKey": { "type": "string" },
+        "dayCount": { "type": "number" },
+        "weekKey": { "type": "string" },
+        "weekCount": { "type": "number" }
+      }
+    },
+    "KrishiAdvisory": {
+      "title": "Krishi Advisory",
+      "description": "Verified agricultural advisory for Jalpaiguri crops and seasons",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "crop": { "type": "string" },
+        "area": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "publisher": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "lastUpdated": { "type": "string" },
+        "verificationStatus": { "type": "string" }
+      },
+      "required": ["crop", "title", "summary", "publisher", "verificationStatus"]
+    },
+    "KrishiMarketPrice": {
+      "title": "Krishi Market Price",
+      "description": "Admin-verified or AGMARKNET agricultural mandi market prices",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "commodity": { "type": "string" },
+        "marketName": { "type": "string" },
+        "district": { "type": "string" },
+        "modalPrice": { "type": "number" },
+        "unit": { "type": "string" },
+        "marketDate": { "type": "string" },
+        "source": { "type": "string" }
+      },
+      "required": ["commodity", "marketName", "district", "unit", "marketDate", "source"]
+    },
+    "DisasterAlert": {
+      "title": "Disaster Alert",
+      "description": "Authoritative weather, flood, road, or district emergency notice",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "alertType": { "type": "string" },
+        "severity": { "type": "string" },
+        "affectedLocality": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "issuedAt": { "type": "string" },
+        "expiresAt": { "type": "string" }
+      },
+      "required": ["title", "alertType", "severity", "affectedLocality", "sourceName", "issuedAt", "expiresAt"]
+    },
+    "BloodBank": {
+      "title": "Blood Bank",
+      "description": "Verified Jalpaiguri blood bank and optional eRaktKosh-linked stock metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "district": { "type": "string" },
+        "locality": { "type": "string" },
+        "phone": { "type": "string" },
+        "eraktkoshUrl": { "type": "string" },
+        "lastVerifiedAt": { "type": "string" }
+      },
+      "required": ["name", "district", "locality", "phone"]
+    },
+    "BloodCamp": {
+      "title": "Blood Camp",
+      "description": "Scheduled verified blood donation camp in Jalpaiguri",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "organizer": { "type": "string" },
+        "venue": { "type": "string" },
+        "date": { "type": "string" },
+        "expiryDate": { "type": "string" }
+      },
+      "required": ["title", "organizer", "venue", "date", "expiryDate"]
+    },
+    "VerifiedSource": {
+      "title": "Verified Source Registry",
+      "description": "Centralized source URL, publisher, verification status, and expiry ledger",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "publisher": { "type": "string" },
+        "lastCheckedAt": { "type": "string" },
+        "verificationStatus": { "type": "string" }
+      },
+      "required": ["title", "category", "sourceUrl", "publisher", "verificationStatus"]
+    },
+    "DiningUpdateRequest": {
+      "title": "Dining Update Request",
+      "description": "Restaurant owner edit request pending administrator approval",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "restaurantId": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["restaurantId", "requesterUid", "status", "createdAt"]
+    },
+    "BloodCampExtended": {
+      "title": "Blood Connect Camp",
+      "description": "Community-organized and partner-verified blood donation camp lifecycle record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "organizerUid": { "type": "string" },
+        "organizerName": { "type": "string" },
+        "organizerPhone": { "type": "string" },
+        "organizerOrg": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "venueName": { "type": "string" },
+        "address": { "type": "string" },
+        "locality": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "partnerBloodBankName": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "pending_review", "published", "ongoing", "completed", "cancelled", "rejected"] },
+        "verified": { "type": "boolean" },
+        "partnerVerified": { "type": "boolean" },
+        "interestedCount": { "type": "number" },
+        "registeredCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["organizerUid", "title", "eventDate", "venueName", "partnerBloodBankName", "status", "verified", "partnerVerified"]
+    },
+    "CampRegistration": {
+      "title": "Camp Registration",
+      "description": "User interest or voluntary donor intent registration for a blood camp",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "campId": { "type": "string" },
+        "userId": { "type": "string" },
+        "intent": { "type": "string", "enum": ["interested", "donor_intent", "withdrawn"] },
+        "reminderSet": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["campId", "userId", "intent", "createdAt", "updatedAt"]
+    },
+    "CampAnnouncement": {
+      "title": "Camp Announcement",
+      "description": "Timestamped announcement posted by camp organizer or admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "campId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["update", "timing", "started", "completed", "cancelled"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["campId", "authorUid", "message", "createdAt"]
+    },
+    "CampModeration": {
+      "title": "Camp Moderation Log",
+      "description": "Immutable moderation and edit log for a blood camp",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "campId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["admin", "organizer"] },
+        "action": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["campId", "actorUid", "actorRole", "action", "createdAt"]
+    },
+    "CampReport": {
+      "title": "Camp Safety Report",
+      "description": "Citizen accuracy or safety report on a blood camp",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "campId": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["campId", "reporterUid", "reason", "status", "createdAt"]
+    },
+    "NotificationJob": {
+      "title": "Notification Job",
+      "description": "Deduplicated push notification delivery record for Blood Connect",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "eventType": { "type": "string" },
+        "channelId": { "type": "string" },
+        "language": { "type": "string", "enum": ["en", "bn", "banglish"] },
+        "pushStatus": { "type": "string" },
+        "recipientsCount": { "type": "number" },
+        "deliveredCount": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["eventType", "channelId", "pushStatus", "createdAt"]
+    },
+    "BloodHelpResponse": {
+      "title": "Blood Help Response",
+      "description": "Consent-confirmed volunteer offer for an emergency blood request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requestId": { "type": "string" },
+        "helperUid": { "type": "string" },
+        "helperName": { "type": "string" },
+        "consentConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["offered", "connected", "withdrawn"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["requestId", "helperUid", "consentConfirmed", "status", "createdAt"]
+    },
+    "DonorContactRequest": {
+      "title": "Donor Contact Request",
+      "description": "Privacy-preserving request sent to an opted-in donor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "donorUid": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "bloodGroupNeeded": { "type": "string" },
+        "hospitalName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["donorUid", "requesterUid", "bloodGroupNeeded", "hospitalName", "status", "createdAt"]
+    },
+    "DonationHistoryEntry": {
+      "title": "Donation History Entry",
+      "description": "Self-recorded blood donation history per user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "centreName": { "type": "string" },
+        "donatedDate": { "type": "string" },
+        "component": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "centreName", "donatedDate", "component", "createdAt"]
     }
   },
   "firestore": {
@@ -945,6 +1280,158 @@
     "chats/{chatId}/messages/{messageId}": {
       "schema": "ChatMessage",
       "description": "Private real-time messages between citizens and local workers"
+    },
+    "discover_config/{docId}": {
+      "schema": "DiscoverConfig",
+      "description": "Global Smart Discover 2.0 configuration"
+    },
+    "discover_metrics/{docId}": {
+      "schema": "DiscoverMetrics",
+      "description": "Aggregate anonymized Smart Discover 2.0 category metrics"
+    },
+    "discover_cooccurrence/{docId}": {
+      "schema": "DiscoverCoOccurrence",
+      "description": "Aggregate privacy-preserving category co-occurrence pairs"
+    },
+    "users/{userId}/discoverProfile/{docId}": {
+      "schema": "DiscoverUserProfile",
+      "description": "Owner-private Smart Discover 2.0 profile and notification preferences"
+    },
+    "users/{userId}/fcmDevices/{deviceId}": {
+      "schema": "FcmDevice",
+      "description": "Owner-private Android FCM device registration tokens"
+    },
+    "users/{userId}/discoverNotificationLog/{docId}": {
+      "schema": "DiscoverNotificationLog",
+      "description": "Server-written push frequency and cooldown log (owner read-only)"
+    },
+    "krishi_advisories/{advisoryId}": {
+      "schema": "KrishiAdvisory",
+      "description": "Verified agricultural advisories for Jalpaiguri crops"
+    },
+    "krishi_market_prices/{priceId}": {
+      "schema": "KrishiMarketPrice",
+      "description": "Verified agricultural mandi price records"
+    },
+    "krishi_centers/{centerId}": {
+      "schema": "VerifiedSource",
+      "description": "Verified agricultural centers, soil labs, seed & vet points"
+    },
+    "blood_banks/{bankId}": {
+      "schema": "BloodBank",
+      "description": "Verified Jalpaiguri blood banks directory"
+    },
+    "blood_camps/{campId}": {
+      "schema": "BloodCamp",
+      "description": "Verified blood donation camp schedules"
+    },
+    "disaster_alerts/{alertId}": {
+      "schema": "DisasterAlert",
+      "description": "Authoritative weather and district disaster alerts"
+    },
+    "water_suppliers/{supplierId}": {
+      "schema": "VerifiedSource",
+      "description": "Verified drinking water and water jar suppliers"
+    },
+    "local_haats/{haatId}": {
+      "schema": "VerifiedSource",
+      "description": "Verified local haats and community markets"
+    },
+    "tourism_places/{placeId}": {
+      "schema": "VerifiedSource",
+      "description": "Verified Jalpaiguri tourism and heritage places"
+    },
+    "bsk_centres/{centreId}": {
+      "schema": "VerifiedSource",
+      "description": "Bangla Sahayata Kendra centres in Jalpaiguri"
+    },
+    "verified_sources/{sourceId}": {
+      "schema": "VerifiedSource",
+      "description": "Centralized official source registry managed by admins"
+    },
+    "dining_update_requests/{reqId}": {
+      "schema": "DiningUpdateRequest",
+      "description": "Restaurant owner update submissions awaiting admin approval"
+    },
+    "bloodCamps/{campId}": {
+      "schema": "BloodCampExtended",
+      "description": "Community-organized and partner-verified blood donation camps in Jalpaiguri"
+    },
+    "campRegistrations/{regId}": {
+      "schema": "CampRegistration",
+      "description": "User interest and donor-intent registrations per blood donation camp"
+    },
+    "campAnnouncements/{announcementId}": {
+      "schema": "CampAnnouncement",
+      "description": "Timestamped organizer announcements for blood donation camps"
+    },
+    "campModeration/{logId}": {
+      "schema": "CampModeration",
+      "description": "Immutable moderation and re-review audit log for blood donation camps"
+    },
+    "campReports/{reportId}": {
+      "schema": "CampReport",
+      "description": "Citizen safety and accuracy reports for blood donation camps"
+    },
+    "notificationJobs/{jobId}": {
+      "schema": "NotificationJob",
+      "description": "Server dispatch and deduplication ledger for Blood Connect push notifications"
+    },
+    "bloodHelpResponses/{responseId}": {
+      "schema": "BloodHelpResponse",
+      "description": "Authenticated consent-based responses to urgent blood requests"
+    },
+    "donorContactRequests/{reqId}": {
+      "schema": "DonorContactRequest",
+      "description": "Privacy-preserving donor coordination requests without public phone exposure"
+    },
+    "donationHistory/{entryId}": {
+      "schema": "DonationHistoryEntry",
+      "description": "Personal blood donation history records per citizen"
+    },
+    "healthCamps/{campId}": {
+      "schema": "BloodCampExtended",
+      "description": "Community and institutional health & vaccination camps in Jalpaiguri"
+    },
+    "healthCampRegistrations/{regId}": {
+      "schema": "CampRegistration",
+      "description": "User interest and registrations per health camp"
+    },
+    "healthCampAnnouncements/{announcementId}": {
+      "schema": "CampAnnouncement",
+      "description": "Organizer announcements for health camps"
+    },
+    "healthCampModeration/{logId}": {
+      "schema": "CampModeration",
+      "description": "Moderation and audit log for health camps"
+    },
+    "healthCampReports/{reportId}": {
+      "schema": "CampReport",
+      "description": "Citizen reports for health camps"
+    },
+    "communityPosts/{postId}": {
+      "schema": "CommunityPost",
+      "description": "Public discussions and posts in JPG Connect"
+    },
+    "communityComments/{commentId}": {
+      "schema": "CommunityComment",
+      "description": "Threaded replies and discussions on community posts"
+    },
+    "communityVotes/{voteId}": {
+      "schema": "CommunityVote",
+      "description": "Upvotes and downvotes on posts and comments"
+    },
+    "communityReports/{reportId}": {
+      "schema": "CommunityReport",
+      "description": "Citizen reports for content safety and moderation"
+    },
+    "usernameRegistry/{normalizedUsername}": {
+      "schema": "UsernameRegistryEntry",
+      "description": "Atomic unique username reservations in JPG Connect"
+    },
+    "userPrivateCommunity/{uid}": {
+      "schema": "UserPrivateCommunity",
+      "description": "Private mapping between Firebase UID and public username/opaque author ID"
     }
   }
 }

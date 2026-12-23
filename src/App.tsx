@@ -4,6 +4,12 @@ import { LocationVerificationView } from './components/views/LocationVerificatio
 import { isDeveloperTestMode, isActiveDeveloperTestSession, recordSandboxOperation } from './lib/developerTestMode';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { resolveDiscoverDeepLink } from './utils/smartDiscoverEngine';
+import {
+  consumePendingDeepLink,
+  NativeDeepLinkPayload,
+  registerTokenWithBackend
+} from './services/pushNotificationService';
 
 interface Props {
   children?: ReactNode;
@@ -87,6 +93,7 @@ import { SplashScreen, resolvePostSplashView } from './components/views/SplashSc
 import { OutsideAreaView } from './components/views/OutsideAreaView';
 import { LocationPermissionRequiredView } from './components/views/LocationPermissionRequiredView';
 import { consumeHomeScrollPosition } from './services/cityPulseService';
+import { smartDiscoverService } from './services/smartDiscoverService';
 import { ThemeProvider } from './context/ThemeContext';
 import { initializeUserNotifications } from './services/notificationService';
 import { BottomNav } from './components/common/BottomNav';
@@ -114,11 +121,14 @@ const AlertsMapView = lazyNamed(() => import('./components/views/AlertsMapView')
 const EmergencyView = lazyNamed(() => import('./components/views/EmergencyView'), 'EmergencyView');
 const MedicalView = lazyNamed(() => import('./components/views/MedicalView'), 'MedicalView');
 const BloodView = lazyNamed(() => import('./components/views/BloodView'), 'BloodView');
+const ConnectView = lazyNamed(() => import('./components/views/ConnectView'), 'ConnectView');
+const CampDetailsView = lazyNamed(() => import('./components/blood/CampDetailsView'), 'CampDetailsView');
 const JobsView = lazyNamed(() => import('./components/views/JobsView'), 'JobsView');
 const VehicleServicesView = lazyNamed(() => import('./components/views/VehicleServicesView'), 'VehicleServicesView');
 const AnimalCareView = lazyNamed(() => import('./components/views/AnimalCareView'), 'AnimalCareView');
 const RentalsMarketplaceView = lazyNamed(() => import('./components/views/RentalsMarketplaceView'), 'RentalsMarketplaceView');
 const GovernmentServicesView = lazyNamed(() => import('./components/views/GovernmentServicesView'), 'GovernmentServicesView');
+const KrishiConnectView = lazyNamed(() => import('./components/views/KrishiConnectView'), 'KrishiConnectView');
 const BanksAtmsView = lazyNamed(() => import('./components/views/BanksAtmsView'), 'BanksAtmsView');
 const TransportView = lazyNamed(() => import('./components/transport/TransportView'), 'TransportView');
 const CourierSectionView = lazyNamed(() => import('./components/courier/CourierView'), 'CourierSectionView');
@@ -192,25 +202,44 @@ const AppContent: React.FC = () => {
     return () => document.removeEventListener('click', guardContact, true);
   }, []);
 
-  // The application has one scroll owner. Reset it when changing routes so content from a
-  // previously scrolled route can never appear behind the next route's sticky header.
-  // When returning to Home from City Pulse, restore the saved scroll position.
+  const scrollPositionsRef = React.useRef<Map<string, number>>(new Map());
+  const prevViewRef = React.useRef<string>(currentView);
+
+  // Save the active view's scroll position passively so scrolling stays 60fps on mobile.
+  React.useEffect(() => {
+    const el = contentScrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      scrollPositionsRef.current.set(prevViewRef.current, el.scrollTop);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // The application has one scroll owner. Reset it cleanly on route changes with instant
+  // scrollTo so smooth CSS scroll-behavior never animates awkwardly from a prior route offset.
+  // Restore saved Home position (City Pulse return) or the previous route scroll position.
   React.useLayoutEffect(() => {
     const scrollContainer = contentScrollRef.current;
+    prevViewRef.current = currentView;
     if (!scrollContainer) return;
     if (currentView === 'home') {
-      const savedTop = consumeHomeScrollPosition();
-      if (savedTop !== null) {
+      const savedCityPulseTop = consumeHomeScrollPosition();
+      if (savedCityPulseTop !== null) {
         requestAnimationFrame(() => {
-          if (contentScrollRef.current) {
-            contentScrollRef.current.scrollTop = savedTop;
-          }
+          contentScrollRef.current?.scrollTo({ top: savedCityPulseTop, left: 0, behavior: 'auto' });
+        });
+        return;
+      }
+      const savedHomeTop = scrollPositionsRef.current.get('home');
+      if (typeof savedHomeTop === 'number' && savedHomeTop > 0) {
+        requestAnimationFrame(() => {
+          contentScrollRef.current?.scrollTo({ top: savedHomeTop, left: 0, behavior: 'auto' });
         });
         return;
       }
     }
-    scrollContainer.scrollTop = 0;
-    scrollContainer.scrollLeft = 0;
+    scrollContainer.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [currentView]);
 
   React.useEffect(() => {
@@ -227,6 +256,77 @@ const AppContent: React.FC = () => {
     }).catch(() => { /* The durable server event can be retried at the next login. */ });
     return () => { active = false; };
   }, [serviceAreaStatus, isAuthenticated, firebaseUser?.uid, developerAuthPending, isSimulating, serverSandboxLocked]);
+
+  // Smart Discover: sync profile on auth switch and capture non-sensitive view & dwell signals.
+  const discoverViewRef = React.useRef<{ view: string; params: Record<string, any>; enteredAt: number }>({
+    view: currentView,
+    params: params || {},
+    enteredAt: Date.now()
+  });
+
+  React.useEffect(() => {
+    const isMinorProfile = typeof user?.age === 'number' && user.age > 0 && user.age < 18;
+    void smartDiscoverService.loadProfile(firebaseUser?.uid || null, { isMinorProfile });
+  }, [firebaseUser?.uid, user?.age]);
+
+  React.useEffect(() => {
+    const prev = discoverViewRef.current;
+    const now = Date.now();
+    if (prev.view !== currentView) {
+      const dwellSec = (now - prev.enteredAt) / 1000;
+      if (dwellSec >= 5) {
+        smartDiscoverService.trackDwell(prev.view, dwellSec, prev.params);
+      }
+      discoverViewRef.current = { view: currentView, params: params || {}, enteredAt: now };
+    }
+    if (currentView && currentView !== 'splash') {
+      smartDiscoverService.trackViewOpen(currentView, params);
+    }
+  }, [currentView, params]);
+
+  // Native Android FCM token refresh & cold/warm notification deep-link handling.
+  React.useEffect(() => {
+    if (isLoading || !isAuthenticated || !firebaseUser) return;
+
+    const handleDeepLinkPayload = (payload: NativeDeepLinkPayload | null | undefined) => {
+      if (!payload?.deepLink) return;
+      if (payload.type === 'SMART_DISCOVER' || payload.type === 'recommendation' || payload.category) {
+        smartDiscoverService.trackNotificationOpened(payload.category || null);
+      }
+      const parsed = resolveDiscoverDeepLink(payload.deepLink);
+      if (parsed) {
+        navigate(parsed.view as ViewType, parsed.params);
+      } else {
+        navigate('home');
+      }
+    };
+
+    (window as any).onMYJPGDeepLink = (payload: NativeDeepLinkPayload) => {
+      handleDeepLinkPayload(payload);
+    };
+
+    (window as any).onMYJPGPushToken = (newToken: string) => {
+      if (typeof newToken === 'string' && newToken.length >= 20) {
+        firebaseUser
+          .getIdToken()
+          .then((idToken) => registerTokenWithBackend(newToken, idToken))
+          .catch(() => {});
+      }
+    };
+
+    let active = true;
+    consumePendingDeepLink()
+      .then((pending) => {
+        if (active && pending) handleDeepLinkPayload(pending);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      if ((window as any).onMYJPGDeepLink) delete (window as any).onMYJPGDeepLink;
+      if ((window as any).onMYJPGPushToken) delete (window as any).onMYJPGPushToken;
+    };
+  }, [isLoading, isAuthenticated, firebaseUser?.uid, navigate]);
 
   // Unified Router & Protection State Machine
   React.useEffect(() => {
@@ -318,7 +418,8 @@ const AppContent: React.FC = () => {
     'chat',
     'admin-dashboard',
     'admin-notifications',
-    'add-shop'
+    'add-shop',
+    'maps-explorer'
   ];
   const showBottomNav = !hideBottomNavViews.includes(activeMainView);
 
@@ -437,10 +538,15 @@ const AppContent: React.FC = () => {
       case 'hospital-detail':
       case 'pharmacy':
         return <MedicalView />;
+      case 'connect':
+      case 'connect-post-detail':
+        return <ConnectView />;
       case 'blood':
       case 'blood-request':
       case 'blood-donors':
         return <BloodView />;
+      case 'blood-camp-detail':
+        return <CampDetailsView />;
       case 'emergency-blood-finder':
         return <EmergencyBloodFinder />;
       case 'create-blood-request':
@@ -501,6 +607,8 @@ const AppContent: React.FC = () => {
         return <EducationView />;
       case 'government':
         return <GovernmentServicesView />;
+      case 'krishi-connect':
+        return <KrishiConnectView />;
       case 'banks-atms':
         return <BanksAtmsView />;
       case 'lost-found':

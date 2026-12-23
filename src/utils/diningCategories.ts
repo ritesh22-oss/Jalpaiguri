@@ -125,6 +125,51 @@ export const DINING_CATEGORIES: DiningCategoryMeta[] = [
     markerColor: '#E11D48',
     googleTypes: ['chinese_restaurant', 'asian_restaurant'],
     keywords: ['momo', 'momos', 'chinese', 'chowmein', 'noodles', 'thukpa', 'tibetan', 'darjeeling', 'asian', 'hakka', 'manchurian', 'soup', 'dimsum', 'wok']
+  },
+  {
+    key: 'Home Kitchens',
+    shortEn: 'Home Food',
+    labelEn: 'Home Kitchens',
+    labelBn: 'হোম কিচেন',
+    markerColor: '#059669',
+    googleTypes: ['meal_delivery', 'meal_takeaway'],
+    keywords: ['home kitchen', 'cloud kitchen', 'homemade', 'ghoroya', 'ghorer khabar', 'home food']
+  },
+  {
+    key: 'Tiffin Services',
+    shortEn: 'Tiffin',
+    labelEn: 'Tiffin Services',
+    labelBn: 'টিফিন সার্ভিস',
+    markerColor: '#0D9488',
+    googleTypes: ['meal_delivery', 'meal_takeaway'],
+    keywords: ['tiffin', 'meal box', 'monthly meal', 'lunch box', 'dabba', 'pg meal', 'hostel meal']
+  },
+  {
+    key: 'Home Bakers',
+    shortEn: 'Home Bakers',
+    labelEn: 'Home Bakers',
+    labelBn: 'হোম বেকার',
+    markerColor: '#DB2777',
+    googleTypes: ['bakery'],
+    keywords: ['home baker', 'custom cake', 'birthday cake', 'cupcake', 'brownie', 'homemade cake']
+  },
+  {
+    key: 'Catering Services',
+    shortEn: 'Catering',
+    labelEn: 'Catering Services',
+    labelBn: 'ক্যাটারিং সেবা',
+    markerColor: '#7C3AED',
+    googleTypes: ['catering_service', 'food_delivery'],
+    keywords: ['catering', 'caterer', 'banquet', 'event food', 'wedding food', 'pandal food']
+  },
+  {
+    key: 'Takeaway & Delivery',
+    shortEn: 'Takeaway',
+    labelEn: 'Takeaway & Delivery',
+    labelBn: 'টেকঅ্যাওয়ে ও ডেলিভারি',
+    markerColor: '#2563EB',
+    googleTypes: ['meal_takeaway', 'meal_delivery'],
+    keywords: ['takeaway', 'take away', 'parcel', 'delivery', 'home delivery']
   }
 ];
 
@@ -180,6 +225,16 @@ export function classifyDiningCategories(input: {
       result.add('Biryani & Rolls');
     } else if (lower.includes('chinese') || lower.includes('momo')) {
       result.add('Chinese & Momos');
+    } else if (lower.includes('home kitchen') || lower.includes('cloud kitchen')) {
+      result.add('Home Kitchens');
+    } else if (lower.includes('tiffin')) {
+      result.add('Tiffin Services');
+    } else if (lower.includes('home baker')) {
+      result.add('Home Bakers');
+    } else if (lower.includes('catering')) {
+      result.add('Catering Services');
+    } else if (lower.includes('takeaway') || lower.includes('delivery')) {
+      result.add('Takeaway & Delivery');
     }
   }
 

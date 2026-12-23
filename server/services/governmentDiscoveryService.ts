@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { apiKeyService } from '../apiKeyService';
-import { adminServices } from '../firebaseAdmin';
+import { adminServices, isFirestorePermissionError } from '../firebaseAdmin';
 import { isSafeGovUrl } from '../../src/data/governmentServices';
 import { GovUpdateItem, ImplementationStatus } from '../../src/types/government';
 
@@ -128,9 +128,10 @@ class GovernmentDiscoveryService {
   private memoryItems: GovUpdateItem[] = [];
   private isRefreshing = false;
   private schedulerStarted = false;
+  private firestoreAvailable = true;
 
   async getCachedUpdates(): Promise<{ items: GovUpdateItem[]; syncState: GovSyncState; geminiAvailable: boolean }> {
-    const db = getDb();
+    const db = this.firestoreAvailable ? getDb() : null;
     const geminiAvailable = apiKeyService.hasGeminiKey();
     if (db) {
       try {
@@ -152,7 +153,12 @@ class GovernmentDiscoveryService {
         }
         return { items: cachedItems, syncState, geminiAvailable };
       } catch (err: any) {
-        console.warn('[GovDiscovery] Cache read error:', err?.message || err);
+        if (isFirestorePermissionError(err)) {
+          this.firestoreAvailable = false;
+          console.info('[GovDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+        } else {
+          console.warn('[GovDiscovery] Cache read error:', err?.message || err);
+        }
       }
     }
     return { items: this.memoryItems, syncState: this.lastMemoryState, geminiAvailable };
@@ -287,25 +293,34 @@ Rules:
       this.memoryItems = normalized;
       this.lastMemoryState = syncState;
 
-      if (db) {
-        await Promise.all([
-          db.collection(CACHE_COL).doc(DOC_ID).set(
-            {
-              items: normalized,
-              citationCount: citations.length,
-              officialCitationCount: officialCitations.length,
-              updatedAt: FieldValue.serverTimestamp()
-            },
-            { merge: true }
-          ),
-          db.collection(SYNC_COL).doc(DOC_ID).set(
-            {
-              ...syncState,
-              updatedAt: FieldValue.serverTimestamp()
-            },
-            { merge: true }
-          )
-        ]);
+      if (db && this.firestoreAvailable) {
+        try {
+          await Promise.all([
+            db.collection(CACHE_COL).doc(DOC_ID).set(
+              {
+                items: normalized,
+                citationCount: citations.length,
+                officialCitationCount: officialCitations.length,
+                updatedAt: FieldValue.serverTimestamp()
+              },
+              { merge: true }
+            ),
+            db.collection(SYNC_COL).doc(DOC_ID).set(
+              {
+                ...syncState,
+                updatedAt: FieldValue.serverTimestamp()
+              },
+              { merge: true }
+            )
+          ]);
+        } catch (cacheErr: any) {
+          if (isFirestorePermissionError(cacheErr)) {
+            this.firestoreAvailable = false;
+            console.info('[GovDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+          } else {
+            console.warn('[GovDiscovery] Cache write error:', cacheErr?.message || cacheErr);
+          }
+        }
       }
 
       return { items: normalized, syncState, discoveredCount: normalized.length };
@@ -319,11 +334,15 @@ Rules:
         lastError: msg.slice(0, 200)
       };
       this.lastMemoryState = syncState;
-      if (db) {
+      if (db && this.firestoreAvailable) {
         await db.collection(SYNC_COL).doc(DOC_ID).set(
           { status: 'degraded', lastError: syncState.lastError, updatedAt: FieldValue.serverTimestamp() },
           { merge: true }
-        ).catch(() => {});
+        ).catch((syncErr: any) => {
+          if (isFirestorePermissionError(syncErr)) {
+            this.firestoreAvailable = false;
+          }
+        });
       }
       return { items: cached.items, syncState, discoveredCount: 0 };
     } finally {

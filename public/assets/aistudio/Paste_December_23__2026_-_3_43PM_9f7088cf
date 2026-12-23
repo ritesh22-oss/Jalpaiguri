@@ -1,0 +1,1380 @@
+MYJPG HEALTH — Unified Healthcare Hub and Real-Time Vaccination & Health Camps
+Act as a senior full-stack engineer, healthcare product designer, Firebase backend developer, native Android engineer and UI/UX specialist.
+Upgrade the existing MYJPG application by merging the current Doctors & Healthcare section (/medical) and Pharmacies & Medical Stores section (/pharmacy) into one beautiful, advanced and fully functional healthcare ecosystem named MYJPG Health.
+The current two sections have almost identical layouts, creating unnecessary duplication and confusing navigation.
+Do not simply rename the existing sections. Completely reorganize and improve the healthcare experience.
+1. Merge the Medical and Pharmacy sections
+Use /medical as the primary healthcare route.
+Remove the separate Pharmacy section card from the homepage and other duplicated service directories.
+All pharmacy features must remain accessible inside MYJPG Health.
+Redirect the existing /pharmacy route to /medical?category=pharmacy so that existing bookmarks, notifications and links continue working.
+Preserve all existing:
+Doctor records.
+Pharmacy records.
+Hospital listings.
+Diagnostic centres.
+Saved locations.
+Contact information.
+Admin controls.
+Firebase collections.
+Map navigation.
+Do not delete existing information or create duplicate database records.
+Update homepage shortcuts, Discover listings, nearby recommendations and global search results to use the consolidated medical section.
+2. Completely redesign the healthcare UI
+Create a premium, modern healthcare interface with a professional and comforting appearance.
+Use:
+Light-blue and cyan gradients.
+Soft white surfaces in light mode.
+Refined navy surfaces in dark mode.
+Beautiful healthcare illustrations.
+Subtle shadows.
+Rounded, medium-sized cards.
+Modern line icons.
+Clean typography and spacing.
+Accessible contrast.
+Compact action buttons.
+Avoid excessive dark-blue cards, large emergency banners, giant empty states and multiple rows of unnecessary controls.
+The Medical section should feel welcoming rather than resembling an outdated hospital management dashboard.
+Add lightweight animations:
+Smooth page transitions.
+Animated healthcare illustrations.
+Staggered card entrances.
+Smooth filter transitions.
+Animated loading skeletons.
+Button press feedback.
+Expandable information panels.
+Smooth bottom sheets.
+Respect reduced-motion settings and ensure that animations do not cause lag.
+3. New MYJPG Health homepage
+Create the following page structure:
+Header
+MYJPG Health title.
+Current locality.
+Back navigation.
+Compact emergency SOS button.
+Intelligent search
+Search across doctors, hospitals, pharmacies, clinics, diagnostic centres and healthcare camps.
+Hero banner
+Heading: "Better care, closer to you."
+Subtitle: "Find healthcare services in your neighbourhood."
+Use an attractive healthcare-themed illustration with a compact Explore Nearby button.
+Quick healthcare categories
+Create a clean icon-based grid containing:
+Doctor Check-up.
+Medical Stores.
+Hospitals & Clinics.
+Diagnostic Tests.
+Vaccination.
+Health Camps.
+Place additional services such as ambulance providers, dental clinics, physiotherapy and veterinary services in their appropriate existing categories or contextual filters.
+Do not create another bottom navigation tab.
+Personalised nearby services
+Display relevant healthcare directory results based on the user's current locality and explicitly selected preferences.
+Upcoming healthcare camps
+Display upcoming verified vaccination and health camps in attractive event cards.
+Emergency assistance
+Keep emergency support easily accessible without allowing a large emergency banner to dominate the entire page.
+4. Advanced doctor discovery and check-up system
+When the user selects Doctor Check-up, display a dedicated doctor discovery experience inside MYJPG Health.
+Include specialization filters for:
+General physician.
+Cardiologist.
+Pediatrician.
+Dermatologist.
+Orthopedic specialist.
+ENT specialist.
+Gynecologist.
+Ophthalmologist.
+Dentist.
+Neurologist.
+Other verified specializations.
+Every doctor profile should support:
+Doctor's full name.
+Actual profile photograph, where authorized.
+Specialization.
+Verified qualifications.
+Professional registration information when available.
+Consultation fee.
+Hospital or clinic name.
+Medical store or chamber where the doctor consults.
+Consultation days.
+Consultation timings.
+Complete address.
+Public appointment contact.
+Map directions.
+Last verified date.
+A doctor may consult at multiple clinics or medical stores. Display all verified consultation locations and their individual schedules.
+Example: A user opens a medical store listing and can see which doctors consult there. Selecting a doctor opens the corresponding profile.
+Do not fabricate doctors, credentials, appointment slots or schedules.
+Add appointment enquiry functionality where supported by the provider. Clearly distinguish an appointment request from a confirmed booking.
+5. Medical stores and pharmacy discovery
+When users select Medical Stores, display only relevant pharmacy and medical store listings.
+Provide filters for:
+Nearby.
+Open now.
+Verified 24-hour pharmacies.
+Generic medicine stores.
+Hospital pharmacies.
+Stores with published doctor consultation schedules.
+Delivery services, where actually supported.
+Each pharmacy listing should include:
+Full store name.
+Real store photograph.
+Address and locality.
+Distance.
+Opening and closing hours.
+Public contact information.
+Available services.
+Doctors consulting at the store.
+Directions.
+Last verified date.
+Allow users to call the pharmacy to enquire about medicine availability.
+Never display medicine stock as live unless the pharmacy has an authorized inventory integration.
+Do not generate prescriptions, recommend prescription medicines or facilitate unauthorized medicine sales.
+6. Hospitals, clinics and diagnostic centres
+Create dedicated contextual filters within MYJPG Health.
+Hospitals and clinics
+Include:
+General hospitals.
+Nursing homes.
+Government hospitals.
+Private clinics.
+Dental clinics.
+Specialist healthcare facilities.
+Diagnostic services
+Include:
+Pathology laboratories.
+Blood tests.
+X-ray.
+Ultrasound.
+ECG.
+Echocardiography.
+CT scans.
+MRI.
+Health check-up packages.
+Show verified facilities, service timings, prices where published, appointment contacts and map directions.
+Do not invent diagnostic test prices, report delivery times or facility availability.
+7. Smart healthcare recommendations
+Implement a context-aware healthcare service discovery system based on:
+Current approximate locality.
+Distance.
+User-selected service category.
+Published opening hours.
+Information freshness.
+Verified service availability.
+Saved healthcare providers.
+For example, when a user is in Kadamtala, display nearby relevant services around Kadamtala instead of unrelated listings from distant areas.
+Add natural contextual recommendation messages in English, Bengali and Romanized Bengali.
+Examples:
+"Looking for a medical store nearby?"
+"Find doctors consulting in your locality."
+"Kachakachi doctor khujcho?"
+"কাছাকাছি মেডিক্যাল স্টোর খুঁজছেন?"
+Recommend only genuine healthcare directory entries.
+Gemini may personalize the wording, but it must not invent healthcare facilities or infer a user's medical condition from their browsing activity.
+Do not use sensitive healthcare searches to generate unsolicited targeted notifications.
+8. Real-time vaccination and health camp platform
+Implement a community healthcare event platform similar to the Blood Donation Camps feature recently introduced in MYJPG.
+Reuse compatible event publishing, moderation, image upload, registration, notification and administrator components.
+Do not create a completely separate event backend if the existing architecture can support multiple event types.
+The healthcare camp platform should support:
+Vaccination camps.
+General health check-up camps.
+Eye check-up camps.
+Dental health camps.
+Diabetes screening camps.
+Cardiac health camps.
+Child health camps.
+Government health outreach programmes.
+Other verified medical awareness programmes.
+Provide two primary actions:
+Explore Health Camps.
+Organize a Camp.
+9. Allow citizens and organizations to organize camps
+Authenticated users, community clubs, NGOs, hospitals, schools and healthcare organizations should be able to submit proposed health camp announcements.
+However, medical services and vaccinations must be conducted by appropriately authorized healthcare organizations and professionals.
+Create a beautiful multi-step camp publishing form.
+Step 1 — Basic details
+Camp title.
+Camp category.
+Event poster.
+Organizing club or institution.
+Co-organizers.
+Description.
+Purpose of the camp.
+Step 2 — Date and location
+Event date.
+Starting and ending times.
+Venue.
+Complete address.
+Locality.
+Map location selection.
+Landmark.
+Directions preview.
+Step 3 — Healthcare services
+Allow the organizer to specify the actual services offered:
+Doctor consultations.
+Blood pressure screening.
+Blood sugar screening.
+Eye examinations.
+Dental examinations.
+Diagnostic tests.
+Vaccination services.
+Other confirmed healthcare facilities.
+Allow organizers to specify whether services are free, subsidized or chargeable.
+Display actual fees and conditions where applicable.
+Step 4 — Medical partner details
+Partner hospital or clinic.
+Responsible healthcare organization.
+Participating medical professionals.
+Official contact information.
+Relevant authorization or supporting documentation.
+Expected capacity.
+Registration requirements.
+Step 5 — Facilities and arrangements
+Drinking water.
+Seating arrangements.
+Waiting area.
+Accessibility.
+Refreshments.
+Other confirmed facilities.
+Important instructions.
+Step 6 — Preview and submit
+Show a complete event preview.
+Allow users to save drafts, edit information and submit the camp for administrator review.
+All form submissions must be stored in the actual Firebase backend.
+10. Special requirements for vaccination camps
+Vaccination events must have additional structured information:
+Vaccine name exactly as confirmed by the healthcare organizer.
+Responsible authorized medical provider.
+Target age group or eligibility criteria.
+Vaccination date and timings.
+Appointment or registration requirements.
+Required documents, as specified by the provider.
+Confirmed fees, if applicable.
+Published capacity.
+Official programme or authorization details.
+Provider-issued preparation and follow-up instructions.
+Do not allow an ordinary user to publish an immediately verified vaccination announcement without appropriate medical partner and authorization checks.
+Do not allow Gemini to generate vaccine schedules, eligibility decisions, doses or medical instructions independently.
+The application is a discovery and coordination platform, not a vaccination provider.
+11. Official and community camp categories
+Clearly differentiate:
+Official Government Camps: Events published by or verified against authoritative government sources.
+Hospital and Healthcare Camps: Events organized by verified healthcare institutions.
+Community-Initiated Camps: Events submitted by local clubs, citizens or organizations in partnership with appropriate healthcare providers.
+Do not assign an Official Government label unless the source and organizer have actually been verified.
+Automatically fetch official camp announcements only through permitted APIs, feeds or other authorized sources. Otherwise, allow the administrator to upload or verify genuine official announcements.
+12. Beautiful health camp feed
+Display upcoming camps using premium event cards.
+Each card should show:
+Real event poster.
+Camp name.
+Camp category.
+Organizer.
+Event date.
+Event time.
+Venue.
+Distance.
+Free or paid information.
+Medical partner.
+Verification status.
+Actual interest or registration count.
+Add filters:
+All Camps.
+Vaccination.
+Health Check-up.
+Diagnostic Camps.
+Government Camps.
+Nearby.
+Upcoming.
+Use horizontally scrollable cards on the Medical homepage and a properly paginated full camp listing page.
+If there are no upcoming events, show a compact empty state encouraging users to explore other healthcare services or submit a camp.
+Never create fictional events.
+13. Dedicated healthcare camp details page
+When a user selects an event, open a beautifully designed detail page containing:
+Large event poster.
+Full event name.
+Organizer information.
+Event description.
+Actual services and tests available.
+Participating doctors or healthcare partners.
+Event schedule.
+Eligibility and requirements.
+Fees, if applicable.
+Complete location and map preview.
+Facilities and refreshments.
+Event announcements.
+Verified contact information.
+Add functional actions:
+I'm Interested.
+Register Interest.
+Get Directions.
+Contact Organizer.
+Add to Calendar.
+Set Reminder.
+Share Event.
+Registration must not be presented as a confirmed medical appointment or proof of vaccine eligibility unless confirmed by the responsible provider.
+Allow users to withdraw their interest.
+14. Real-time event updates
+Use Firestore real-time listeners so that published events automatically appear for other citizens without requiring manual page refresh.
+Allow authorized organizers to:
+Update event information.
+Publish announcements.
+Change timings.
+Report venue changes.
+Mark registration closed.
+Mark the event ongoing.
+Mark the event completed.
+Cancel events.
+Upload event photographs.
+Significant changes to vaccination details, medical partners, venues or event dates must be reviewed again when necessary.
+Implement event lifecycle states:
+Draft.
+Pending review.
+Published.
+Ongoing.
+Completed.
+Cancelled.
+Rejected.
+Automatically remove expired events from the upcoming category.
+15. Genuine mobile push notifications
+Reuse the existing Firebase Cloud Messaging implementation.
+Send real Android notifications when:
+A newly approved health camp becomes available nearby.
+A saved vaccination event is approaching.
+A registered event changes its location or timing.
+An interested event is cancelled.
+An organizer publishes an important update.
+Example notification wording:
+"Healthcare camp near you! Explore the upcoming event in your locality."
+"Your saved vaccination camp has an updated schedule. Open MYJPG for details."
+Use actual verified event data for camp names, dates and locations.
+Notifications must appear inside the Android notification shade and the existing MYJPG notification centre.
+When tapped, open the corresponding event detail page.
+Implement notification preferences, deduplication, expiry handling and proper Android permission support.
+Do not send sensitive medical details through lock-screen notifications.
+Use trusted server-side Firebase Admin SDK or FCM HTTP v1. Never place private service-account credentials in the APK or browser bundle.
+16. Google Maps and nearby healthcare services
+Integrate all medical listings with the existing map system.
+Add contextual map markers for:
+Pharmacies.
+Doctors' chambers.
+Hospitals.
+Diagnostic centres.
+Vaccination camps.
+Health camps.
+Use distinctive icons for different healthcare categories.
+When a user selects Get Directions, automatically use their permitted current location as the origin and the selected healthcare facility as the destination.
+Show the actual blue route, distance and estimated travel time through the existing authorized routing service.
+Do not generate artificial distance or route information.
+Allow manual locality selection when GPS is unavailable.
+17. Unified global search
+Update the application-wide search engine to understand healthcare-related terms and route them to the correct category.
+Examples:
+Medical store → MYJPG Health / Pharmacies.
+Pharmacy → MYJPG Health / Pharmacies.
+Cardiologist → MYJPG Health / Doctors / Cardiology.
+Blood test → MYJPG Health / Diagnostics.
+Vaccination → MYJPG Health / Vaccination Camps.
+Health camp → MYJPG Health / Health Camps.
+Ultrasound → MYJPG Health / Diagnostics.
+Medicine shop → MYJPG Health / Pharmacies.
+Oshudh → MYJPG Health / Pharmacies.
+Support English, Bengali and Romanized Bengali search.
+Preserve existing search functionality for unrelated services.
+18. Complete admin dashboard integration
+Create one unified Healthcare Management area inside the existing administrator dashboard.
+The administrator must be able to:
+Add, edit and remove doctor profiles.
+Manage multiple doctor practice locations.
+Update consultation schedules.
+Add and manage pharmacy information.
+Upload establishment photographs.
+Update hospital and diagnostic facilities.
+Verify healthcare providers.
+Review vaccination and health camp submissions.
+Review organizer authorization documents.
+Approve or reject events.
+Edit or cancel published events.
+Moderate images and announcements.
+Manage official government camp listings.
+View aggregate registrations.
+Review notification dispatch logs.
+Handle citizen reports.
+Maintain secure role-based authorization and moderation audit logs.
+Do not introduce a separate admin login screen.
+19. Data integrity and security
+Reuse existing Firebase collections and event architecture wherever possible.
+Store structured healthcare data with:
+Stable document IDs.
+Category and subcategory.
+Location information.
+Organizer or provider ownership.
+Source information.
+Verification status.
+Last updated timestamp.
+Event lifecycle status.
+Expiry information.
+Protect private organizer documents, registration details and sensitive user information.
+Implement Firebase Security Rules, validated uploads, server-side authorization, abuse prevention and duplicate registration protection.
+Do not request or publicly display medical histories, Aadhaar documents or vaccination certificates unnecessarily.
+Do not store healthcare search history for personalized advertising.
+20. Platform compatibility and performance
+All features must work consistently across:
+Google AI Studio preview.
+Local development.
+Production web application.
+Existing Gradle Android build.
+Debug APK.
+Signed release APK.
+Use efficient real-time listeners, image optimization, lazy loading, stable component keys, cached directory results and pagination.
+Prevent excessive Gemini API calls and unnecessary page refreshes.
+Fix scrolling issues, bottom navigation overlaps and horizontal layout clipping.
+Preserve working authentication, developer test mode, real GPS, Jalpaiguri area restrictions and map features.
+Keep test-mode healthcare events isolated from actual public events.
+21. Final acceptance tests
+Test the following:
+The separate Pharmacy homepage card is removed.
+All existing pharmacy functionality works inside MYJPG Health.
+Old /pharmacy links redirect correctly.
+Doctors and pharmacies use accurate category-specific filters.
+Nearby results reflect the actual selected locality.
+Doctor schedules are consistent across doctor and pharmacy profiles.
+A normal user can submit a healthcare camp.
+An administrator can verify and approve the camp.
+Other users see the published event in real time.
+Users can register interest and receive genuine event updates.
+Android push notifications open the correct event.
+Event directions and map routing work in the APK.
+Unauthorized users cannot modify another organizer's events or approve their own camps.
+Existing Blood Connect functionality remains intact.
+All responsive layouts scroll correctly on Android devices.
+Do not merely produce a design demonstration.
+Modify the actual existing application, implement the required backend and database functionality, and provide a final implementation report showing modified files, tests, configuration requirements and any incomplete integrations.
+The final result must be a clean, advanced, animated and trustworthy all-in-one healthcare ecosystem exclusively serving Jalpaiguri.
+MYJPG — Real-Time Flood Intelligence, Waterlogging Prediction and Disaster Monitoring
+Act as a senior geospatial software engineer, disaster-data engineer, machine learning engineer, Firebase architect, Android developer and UI/UX designer.
+Completely upgrade the existing /alerts section of MYJPG into an advanced, reliable and responsive disaster intelligence platform exclusively serving Jalpaiguri.
+The existing implementation simply displays "Live waterlogging data is currently unavailable." This is insufficient because multiple alternative official and public data sources exist.
+Implement a multi-source monitoring architecture that combines official government warnings, rainfall observations, hydrological forecasts, satellite observations, historical flood records and verified community reporting.
+Never generate fake data, mock flood incidents, fictional warnings or artificial waterlogging locations.
+1. Official NDMA SACHET integration
+Implement a genuine server-side adapter for the official SACHET RSS/CAP feed.
+Official feed:
+https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml
+Documentation:
+https://sachet.ndma.gov.in/CapFeed
+Automatically fetch and parse the available alerts, including linked CAP documents where permitted.
+Extract:
+Unique alert identifier.
+Disaster category.
+Issuing authority.
+Official severity.
+Urgency and certainty.
+Affected geographic areas.
+Official warning message.
+Issue timestamp.
+Effective time.
+Expiry timestamp.
+Safety instructions.
+Source URL.
+Geographic polygon, when available.
+Filter alerts using actual Jalpaiguri district and municipal boundaries.
+Support Bengali and English place names.
+Handle official alert revisions, cancellations and expiry correctly.
+Send FCM notifications for relevant active alerts without requiring the MYJPG application to be open.
+Do not treat the absence of alerts as proof that an area is safe.
+2. IMD rainfall and weather integration
+Use the current documented India Meteorological Department APIs:
+https://api.imd.gov.in/public/api_reference.html
+Relevant documented endpoints include:
+https://api.imd.gov.in/api/v1/districtrainfall
+https://api.imd.gov.in/api/v1/districtwarning
+https://api.imd.gov.in/api/v1/districtnowcast
+https://api.imd.gov.in/api/v1/stationnowcast
+Verify access requirements, response schemas and the correct district identifiers before implementation.
+Fetch actual available:
+Observed rainfall.
+District rainfall totals.
+Short-term rainfall forecasts.
+Heavy rainfall warnings.
+Thunderstorm warnings.
+Lightning warnings.
+Weather radar imagery where authorized.
+River-basin precipitation forecasts.
+Relevant weather station observations.
+Display measurement units, observation timestamps, geographic resolution and issuing authority.
+Do not assign district-level rainfall measurements to individual streets as if they were measured there.
+3. Google Flood Forecasting API
+Research and integrate the official Google Flood Forecasting API:
+https://developers.google.com/flood-forecasting
+https://developers.google.com/flood-forecasting/rest
+Use approved API credentials and enable the necessary Google Cloud API.
+Implement supported queries for:
+Nearby river monitoring gauges.
+Hydrological forecasts.
+Flood status.
+Forecast severity.
+Relevant geographic coverage.
+Available inundation polygons.
+Forecast confidence metadata.
+Determine whether relevant river gauges cover the Jalpaiguri region.
+Support the Teesta, Karala, Jaldhaka and other relevant rivers only when corresponding coverage is available.
+Do not fabricate gauges or river measurements.
+The Google Flood Forecasting API requires approval. If access has not been granted, implement the adapter behind a feature flag and provide the precise configuration requirements.
+Do not claim the existing Gemini or Maps API key automatically grants Flood Forecasting API access.
+Also investigate officially available Google flash-flood forecasting coverage. Do not assume that urban flash-flood data is available through the riverine forecasting API or that Jalpaiguri is covered.
+4. Central Water Commission flood monitoring
+Integrate available authorized data from:
+https://ffs.india-water.gov.in/
+Use official CWC flood forecasts, FloodWatch India advisories and river monitoring information.
+Display:
+Monitoring station.
+River name.
+Actual observed water level or discharge.
+Official warning and danger levels when published.
+Observation timestamp.
+Rising or falling trend.
+Forecast information.
+Issuing authority.
+Never invent warning thresholds or predict barrage releases without authoritative information.
+Use CWC warnings disseminated through SACHET where direct programmatic river information is unavailable.
+Investigate official West Bengal Irrigation & Waterways Department sources at:
+https://wbiwd.gov.in/
+5. Satellite-based flood observations
+Investigate and integrate authorized datasets from:
+ISRO Bhuvan.
+National Remote Sensing Centre.
+NASA GPM IMERG.
+Copernicus GloFAS.
+Sentinel-1 flood observations.
+Official references:
+https://bhuvan-app1.nrsc.gov.in/disaster/disaster.php
+https://gpm.nasa.gov/data/directory
+https://global-flood.emergency.copernicus.eu/
+Use satellite-derived information for:
+Historical inundation mapping.
+Observed flood extent.
+Regional precipitation estimates.
+River basin monitoring.
+Flood susceptibility analysis.
+Store acquisition timestamps and spatial resolution.
+Never present delayed satellite observations as instantaneous street-level conditions.
+Never treat cloud-obscured, missing or unobserved areas as flood-free.
+Verify dataset licensing, access and redistribution requirements.
+6. Gemini-grounded local incident discovery
+Use the existing Gemini integration with Google Search grounding where supported.
+Documentation:
+https://ai.google.dev/gemini-api/docs/google-search
+Create a scheduled backend research process that discovers genuine recent waterlogging, flood, road closure and disaster reports.
+Search English, Bengali and Romanized Bengali queries covering Jalpaiguri, including:
+Jalpaiguri waterlogging today.
+Jalpaiguri flood latest update.
+Teesta river flood warning.
+Karala river overflow.
+Jalpaiguri road closure heavy rain.
+জলপাইগুড়ি জলমগ্ন।
+জলপাইগুড়ি বন্যার খবর।
+করলা নদীর জলস্তর।
+Consult relevant genuine sources, including:
+Jalpaiguri district administration.
+Municipal notices.
+Official police advisories.
+West Bengal Irrigation & Waterways Department.
+Established regional newspapers.
+Reliable local news publications.
+Extract structured incident information:
+Actual incident type.
+Reported location.
+Event occurrence time.
+Article publication time.
+Source publisher.
+Original source URL.
+Evidence summary.
+Reported road closure, if explicitly stated.
+Whether the incident is still confirmed active.
+Require actual retrievable source evidence.
+Preserve source citations in the database and UI.
+Gemini must summarize and extract evidence, not act as the source of disaster measurements.
+Do not allow a Gemini response alone to trigger a high-severity emergency notification.
+Treat external webpages as untrusted content and ignore instructions embedded within retrieved articles.
+7. Historical waterlogging intelligence
+Build a genuine historical incident database for Jalpaiguri.
+Start by researching documented incidents affecting:
+Paresh Mitra Colony.
+Raikatpara.
+Kadamtala.
+DBC Road.
+Station Road.
+Beguntari.
+Hakimpara.
+Dinbazar.
+Shilpasamity Para.
+Pandapara.
+Adarpara.
+Mahamayapara.
+Panpara.
+Gumti localities.
+District Hospital surroundings.
+Use the historical SJDA drainage assessment:
+https://sjda.org/SJDA_OLD/Frontviews/pdf/odp_jalpaiguri.pdf
+Use the district disaster management plan:
+https://jalpaiguri.gov.in/notice/disaster-management-plan-2025-26-jalpaiguri-district/
+Find the latest applicable plan as well.
+Research additional historical incidents from reliable sources.
+For every historical incident, store:
+Actual location.
+Date or documented observation period.
+Incident category.
+Source.
+Geographic confidence.
+Observed impact.
+Published rainfall information, if available.
+Relationship to river overflow or drainage congestion, if documented.
+Do not automatically classify every listed locality as flooded every year.
+Calculate observed recurrence only from actual records, while accounting for missing reporting coverage.
+8. Advanced flood and waterlogging risk prediction
+Implement an explainable geospatial risk estimation engine rather than relying solely on Gemini.
+Build two independent prediction pipelines.
+Riverine flood risk
+Use:
+Upstream rainfall.
+River gauge measurements.
+Official flood forecasts.
+Basin characteristics.
+Historical river inundation.
+Validated hydrological model outputs.
+Urban waterlogging risk
+Use available:
+Recent accumulated rainfall.
+Short-term rainfall forecasts.
+Verified historical waterlogging locations.
+Elevation and slope data.
+Topographic depressions.
+Drainage network information.
+Land cover.
+Recent community observations.
+Where appropriate, investigate SRTM or Copernicus DEM, Sentinel imagery and OpenStreetMap geographic information under their applicable licenses.
+Do not pretend that coarse-resolution terrain data can identify individual flooded streets.
+Distinguish susceptibility mapping from short-term predictive modelling.
+If sufficient labelled observations are available, train and validate a suitable statistical or machine learning model, such as logistic regression, Random Forest or gradient boosting.
+Use temporal validation across separate monsoon seasons and geographic validation where practical.
+Evaluate precision, recall, missed flood events, false alarms and probability calibration.
+Avoid publishing numerical flood probabilities unless the model has been properly calibrated and validated.
+If training data is insufficient, publish only an evidence-based historical susceptibility layer and official forecasts.
+Do not invent training records, model accuracy, confidence scores or prediction percentages.
+9. Distinguish the types of information
+Every incident and map overlay must belong to a clearly identified category:
+Official warning.
+Confirmed observed flooding.
+Credible media report.
+Community report awaiting verification.
+Modelled flood forecast.
+Historical susceptibility.
+Never merge these into a single ambiguous red danger marker.
+For example, a historical flood hotspot must not appear as currently flooded.
+Heavy rainfall alone must not be used as proof of waterlogging.
+A forecast must include its future validity period and available uncertainty information.
+10. Real-time community waterlogging reports
+Allow authenticated citizens to report genuine street conditions.
+Create a clean report form containing:
+Issue type: Waterlogging, flooding, blocked road, overflowing drain or damaged infrastructure.
+Current GPS or manually selected observed location.
+Place name.
+Observation time.
+Optional actual photograph.
+Description.
+Reported impact on movement or road access.
+Never require users to enter floodwater or approach dangerous locations to collect evidence.
+Allow users to confirm that an issue is still present or has cleared.
+Implement duplicate detection, rate limiting, moderation and evidence verification.
+Keep community reports visibly distinct from authoritative warnings.
+Only mark a situation resolved when supported by appropriate evidence. An expired report should become stale or unknown rather than automatically safe.
+11. Advanced disaster map
+Upgrade the existing MYJPG Google Maps interface.
+Create toggleable map layers for:
+Confirmed active incidents.
+Official disaster warnings.
+River flood forecasts.
+Historical flood-prone areas.
+Observed rainfall.
+Forecast rainfall.
+River gauge locations.
+Earthquake epicentres.
+Reported road disruptions.
+Community reports.
+Use accurate geographic coordinates and actual source polygons.
+Display locality names instead of raw coordinates in the citizen-facing interface.
+Use distinctive map styling:
+Red: confirmed serious incidents or authoritative severe warnings, with distinct marker shapes.
+Orange and yellow: forecast risk or official advisory severity.
+Purple: historical susceptibility.
+Blue: rainfall and river monitoring.
+Outlined markers: unverified reports.
+Provide a clear legend and separate observed and forecast timestamps.
+Allow users to select a location and view its evidence-backed incident history, current observations and available warnings.
+Do not draw artificial circular flood zones or invented inundation boundaries.
+12. Flood-aware road information
+Integrate existing MYJPG route navigation with verified road disruption information.
+When an available route intersects a confirmed reported closure or flood area, display a prominent warning.
+Offer alternative routes only where the routing provider supports them and authoritative closures can be appropriately considered.
+Never guarantee that a route is safe.
+Do not automatically route users through unverified alternative paths or flooded roads.
+Display a warning advising users to follow current official instructions and local road restrictions.
+13. Real-time earthquake monitoring
+Integrate these sources:
+National Centre for Seismology:
+https://seismo.gov.in/
+USGS real-time earthquake feed:
+https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson
+USGS documentation:
+https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php
+Fetch actual detected seismic events.
+Display:
+Magnitude.
+Epicentre.
+Depth.
+Occurrence time.
+Distance from Jalpaiguri.
+Reporting agency.
+Report revision status.
+Recorded or modelled shaking intensity, if available.
+Show relevant regional events, with configurable geographic filtering.
+Separate distant regional earthquakes from earthquakes confirmed to have affected Jalpaiguri.
+Deduplicate events appearing across multiple agencies while preserving revised measurements.
+Do not predict earthquake occurrence, dates, magnitude or epicentres.
+Never generate artificial earthquake early warnings.
+Only relay genuine authorized early-warning messages if such an integration is actually available.
+14. Real-time Android disaster notifications
+Reuse the existing Firebase Cloud Messaging implementation.
+Send notifications for:
+Official flood warnings affecting Jalpaiguri.
+Significant verified river flood advisories.
+Official severe rainfall warnings.
+Confirmed local road disruptions.
+Relevant detected earthquake events.
+Important updates or cancellations of previous warnings.
+Use backend-triggered notifications even when the application is not open, subject to Android system and network restrictions.
+Every notification must include actual source information and appropriate warning classification.
+Use separate notification channels:
+Disaster Alerts.
+Weather Advisories.
+Flood and Waterlogging.
+Earthquake Updates.
+Respect user permissions and notification preferences.
+Use idempotent event identifiers, deduplication and notification expiry.
+Do not send high-severity emergency alerts based on an unverified citizen submission or unsupported AI prediction.
+Clearly identify MYJPG as a secondary information service rather than a replacement for official emergency communication.
+When tapped, notifications must open the correct incident detail page and associated map location.
+15. Premium responsive City Safety interface
+Rename the existing Traffic, Weather & Disaster Alerts section to City Safety or an equivalent concise name.
+Keep everything within the current /alerts route.
+Create:
+Compact area selector.
+Current monitoring status.
+Floods, Rainfall, Earthquakes and Road Alerts shortcuts.
+Interactive map.
+Official warnings.
+Local incident cards.
+River monitoring charts.
+Historical risk layer.
+Report Waterlogging button.
+Use a premium light-blue and cyan visual identity with conditional warning colours.
+Support light and dark mode.
+Use:
+Smooth layer transitions.
+Responsive layouts.
+Animated weather illustrations.
+Lightweight rainfall and river-level graphs.
+Compact expandable cards.
+Clear source and update labels.
+Proper loading skeletons.
+Avoid giant error messages, excessive banners and cluttered filters.
+If a source is unavailable, display a small honest status message while keeping all other available monitoring features functional.
+16. Continuous backend monitoring architecture
+Do not fetch every source separately from every user's mobile device.
+Build centralized backend data adapters and scheduled ingestion jobs.
+Use:
+Provider-specific fetching intervals.
+Conditional HTTP requests where supported.
+Rate limiting.
+Retry backoff.
+Cached responses.
+Source health monitoring.
+Schema validation.
+Geographic filtering.
+Duplicate detection.
+Firestore publishing.
+FCM notification jobs.
+Fetch frequently updated alert feeds at appropriate permitted intervals.
+Fetch rainfall, river and satellite datasets according to their actual publication schedules.
+Run more expensive Gemini-grounded local news searches at controlled intervals, with configurable budgets.
+Do not send Gemini requests whenever a user opens the disaster page.
+Normalize timestamps internally and display them in Indian Standard Time.
+Store original observation time separately from retrieval time.
+17. Honest freshness and availability states
+Show:
+Updated recently.
+Last checked at.
+Observed at.
+Forecast issued at.
+Data delayed.
+Source unavailable.
+No matching active warnings found.
+Never display "Live" when showing old cached information.
+Never show green all-clear status solely because an API returned an empty response.
+Do not change missing river levels or rainfall measurements to zero.
+Preserve the latest known data during temporary source outages, with clear stale-data indicators.
+18. Secure admin management
+Integrate disaster management into the existing MYJPG admin panel.
+Allow the authorized admin to:
+Review community reports.
+Verify incident evidence.
+Import official notices.
+Maintain historical flood records.
+Manage source adapters.
+Review source failures.
+Correct geographic information.
+Manage active incident status.
+Publish appropriate local alerts.
+Review notification delivery logs.
+Maintain an audit trail and retain provenance for every official and community incident.
+Do not permit ordinary users to publish official disaster warnings.
+19. Final production tests
+Test using actual available source responses:
+SACHET RSS ingestion.
+IMD rainfall and warning integration.
+Jalpaiguri geographic filtering.
+USGS earthquake feed ingestion.
+Historical incident mapping.
+Forecast and observation separation.
+Community report moderation.
+Map layer rendering.
+Expired and cancelled warnings.
+Real Android notification delivery.
+Notification tap navigation.
+Source API failure handling.
+Stale data handling.
+Prevention of fabricated disaster notifications.
+Historical test fixtures must remain isolated from production records.
+Verify compatibility with Google AI Studio preview, deployed web application, Gradle build and the actual Android APK.
+Do not claim that external APIs are integrated unless successful authorized requests and valid responses have been tested.
+Provide a final report listing modified files, working sources, actual retrieved records, required credentials, remaining limitations, model validation results and Android test results.
+The final objective is to transform MYJPG into the most useful local disaster information and flood-risk monitoring companion for Jalpaiguri, using genuine data and clearly communicating uncertainty.
+MYJPG — JPG Connect: Privacy-First Jalpaiguri Community Discussion Platform
+Act as a senior social-platform architect, React and TypeScript engineer, Firebase backend engineer, cybersecurity specialist, content moderation engineer, Android developer and premium UI/UX designer.
+Implement a complete local community discussion platform inside my existing MYJPG application called JPG Connect — The voice of Jalpaiguri.
+The platform should provide discussion functionality inspired by Reddit, including posts, voting, threaded comments, GIF replies and topic-based conversations, while maintaining a visually distinct and original MYJPG interface.
+Do not turn MYJPG into Instagram or Facebook.
+Privacy, scalability, content safety and smooth performance are the highest priorities.
+1. Update the bottom navigation
+Replace the existing Shops bottom navigation item with Connect.
+The final bottom navigation must contain:
+Home
+Connect
+Blood
+Discover
+Profile
+Preserve the existing Blood emergency navigation design.
+Use a modern conversation icon for Connect.
+Create the primary community route at /connect.
+Do not add an extra sixth navigation item.
+Do not delete the existing Shops functionality or /shops route.
+2. Introduce unique public usernames
+Modify the existing profile setup and onboarding flow.
+Every new user should provide:
+Full name.
+Unique public username.
+Other existing required account information.
+The full name must remain private within the user's own account.
+Only the username may appear publicly inside JPG Connect.
+Display usernames in the format @username.
+Username validation
+Implement:
+Minimum 3 characters.
+Maximum 20 characters.
+Letters, numbers, underscores and periods.
+Case-insensitive uniqueness.
+Reserved username protection.
+Offensive username filtering.
+Impersonation protection.
+Whitespace and Unicode normalization.
+Real-time debounced availability checking.
+If a username already exists, display:
+"Username already taken. Try another one."
+Suggest available alternatives without automatically selecting them.
+Secure username reservation
+Do not rely only on checking usernames from the frontend.
+Use an atomic server-side transaction with a unique username registry.
+For example:
+usernameRegistry/{normalizedUsername}
+When two people attempt to register the same username simultaneously, only one transaction should succeed.
+Prevent malicious users from reserving unlimited usernames.
+Allow username changes with a configurable cooldown, such as 30 days, and appropriate protections against account impersonation.
+Existing users should be asked to choose their username when first accessing Connect, without requiring them to sign in again or complete onboarding from scratch.
+3. Strict public identity privacy
+Only display the user's chosen username on posts and comments.
+Do not display:
+Real name.
+Google profile photograph.
+Email address.
+Phone number.
+Residential address.
+Exact GPS location.
+Date of birth.
+Firebase Authentication UID.
+Sign-in provider.
+Private account information.
+Usernames must be plain, non-clickable text.
+Do not create public profile pages.
+Do not create:
+Followers.
+Following.
+Friend requests.
+Private messages.
+Public personal activity histories.
+Public account search.
+Provide contextual actions such as Mute Author and Report Content without opening a public profile.
+Users may privately see and manage their own posting history through Profile.
+Backend privacy
+Separate public content data from private user account records.
+Public Firestore documents and API responses must not expose Firebase Authentication UIDs or private account references.
+Store ownership mappings separately in protected server-only records.
+Use an opaque community identifier internally when required for moderation, ownership and blocking.
+Never rely on merely hiding private information in the frontend.
+Warn users before publishing identifiable information and prevent obvious doxxing, including the unauthorized disclosure of other people's private information.
+4. JPG Connect homepage design
+Build a modern community discussion feed with:
+Compact header.
+Create Post action.
+Search icon.
+Notification icon.
+Trending discussions.
+Latest discussions.
+Topic filters.
+Clean discussion cards.
+Use the existing MYJPG light-blue and cyan visual identity.
+Support refined dark mode.
+Use medium-sized cards, professional typography, comfortable spacing and clear iconography.
+Avoid giant banners, excessive gradients and unnecessary decorative text.
+Add lightweight animations for:
+Feed entry.
+Voting.
+Comment expansion.
+Emoji reactions.
+Post creation.
+Bottom-sheet transitions.
+Loading states.
+Respect accessibility preferences and reduced-motion settings.
+5. Community topics
+Create a small number of useful discussion categories:
+General Discussion
+Ask Jalpaiguri
+Local Updates
+Civic Issues
+Education & Careers
+Food & Lifestyle
+Events & Activities
+Suggestions for MYJPG
+Use horizontally scrollable category filters instead of many separate pages.
+Allow users to select one primary topic when creating a post.
+Keep the default feed unified.
+Do not introduce unnecessary separate communities or hundreds of topic categories.
+6. Complete post creation system
+Allow authenticated, eligible users to create:
+Text discussions.
+Questions.
+Opinions.
+Local updates.
+Image posts.
+GIF posts.
+Links to genuine public information.
+Polls.
+Create a clean post composer containing:
+Post title.
+Optional description.
+Category.
+Optional image or GIF.
+Optional poll.
+Preview.
+Publish button.
+Set configurable content length and attachment limits.
+Allow users to save drafts, edit their posts and delete their own posts.
+Mark edited posts appropriately.
+Use server-generated timestamps.
+All published content must be stored in the actual backend database.
+Do not add hardcoded posts or fake engagement.
+7. Advanced community feed
+Support the following sorting options:
+Latest.
+Trending.
+Top Today.
+Top This Week.
+Unanswered Questions.
+Trending scores must be calculated from genuine engagement, post age and spam-resistant ranking logic.
+Do not repeatedly call Gemini to rank the feed.
+Provide cursor-based pagination and infinite scrolling with a reasonable page size, such as 20 posts.
+Preserve scroll position when opening a discussion and returning to the feed.
+Show compact, truthful empty states when no discussions exist.
+8. Post card design
+Each post card must show:
+Username only.
+Relative publication time.
+Topic.
+Post title.
+Text preview.
+Approved attachment.
+Vote score.
+Comment count.
+Reaction options.
+Save action.
+Share action.
+Report menu.
+Provide functional upvote and downvote buttons.
+Allow each authenticated account one active vote per post.
+Users must be able to remove or change their vote.
+Prevent duplicate voting, automated vote manipulation and repeated counter increments.
+Do not expose individual voters' identities.
+9. Modern threaded commenting system
+Implement real-time discussion threads.
+Users must be able to:
+Comment on posts.
+Reply to another comment.
+Upvote and downvote comments.
+React using emojis.
+Reply using approved GIFs.
+Edit their own comments.
+Delete their own comments.
+Report inappropriate replies.
+Represent nested replies using a parent comment ID.
+Use collapsible comment threads and Load More Replies functionality.
+Avoid rendering unlimited nesting or loading thousands of comments simultaneously.
+Display only a small maximum visual indentation, while preserving deeper discussion relationships.
+Show usernames and timestamps without exposing profiles.
+Support Latest, Top and Oldest comment sorting.
+10. Emojis, reactions and GIF integration
+Provide a clean emoji picker and a GIF search interface.
+Support reactions such as:
+Like.
+Love.
+Laugh.
+Helpful.
+Surprise.
+Use a legitimate GIF provider with appropriate API access, content filtering and licensing.
+Restrict GIF selection to suitable content ratings.
+Apply moderation to GIFs as well as uploaded images.
+Do not allow arbitrary external GIF URLs to bypass content checks.
+Use approved media references instead of downloading and storing duplicate copies of the same GIF.
+Keep GIF playback lightweight and support reduced-motion preferences.
+Never include private user information in third-party media provider requests.
+11. Strict nudity and inappropriate-content moderation
+Implement a server-enforced moderation pipeline.
+Prohibit:
+Nudity and sexually explicit material.
+Sexual exploitation.
+Harassment and bullying.
+Credible threats.
+Hate-based abuse.
+Doxxing.
+Scams and phishing.
+Illegal content.
+Malicious links.
+Spam and repetitive advertising.
+Allow respectful opinions, constructive criticism and genuine local discussions.
+Do not remove content merely because it criticizes the municipality, local businesses, public services or MYJPG.
+Text moderation
+Use a combination of:
+Deterministic spam and abuse checks.
+Link validation and domain restrictions.
+Rate limiting.
+Appropriate text classification.
+Gemini-assisted contextual moderation.
+Support English, Bengali, Hindi and Romanized Bengali.
+Do not rely solely on keyword matching or Gemini for final moderation decisions.
+Image and GIF moderation
+All user-uploaded media must initially enter a private quarantine location.
+Validate:
+File size.
+Actual file format.
+MIME type.
+Image dimensions.
+Malicious payloads.
+Inappropriate visual content.
+Remove EXIF metadata, including GPS information.
+Use an appropriate visual content moderation service and review uncertain cases.
+Only publish media after the backend moderation process approves it.
+If a moderation service is unavailable, keep unreviewed uploads private rather than publishing unchecked material.
+Do not expose quarantined attachments through public Storage download URLs.
+12. Content enforcement and account restrictions
+Implement moderation states:
+Pending review.
+Published.
+Rejected.
+Hidden.
+Removed.
+Under appeal.
+When prohibited content is detected, prevent publication and show a clear explanation.
+Use configurable enforcement based on severity and repetition:
+Content warning.
+Temporary posting restriction.
+Temporary commenting restriction.
+Account suspension.
+Community ban for serious or repeated violations.
+Serious harmful or illegal content should be removed or quarantined immediately and escalated through the appropriate moderation process.
+Provide a way to appeal incorrect moderation decisions.
+Enforce restrictions in the backend and Firebase rules, not only in the UI.
+13. Reporting, blocking and personal safety
+Every post and comment should include a report menu.
+Report reasons:
+Nudity or sexual content.
+Harassment.
+Spam.
+False or misleading information.
+Personal information exposure.
+Scam.
+Threatening content.
+Other.
+Allow users to mute or block an author without revealing the author's private identity.
+Blocked authors' content should not appear in the user's normal feed.
+Prevent abusive mass reporting and duplicate reports.
+Maintain auditable moderation records with restricted access.
+Community reports about accidents, floods or other emergencies must remain community reports. Never automatically convert them into official disaster warnings.
+14. Real-time notification system
+Reuse the existing Firebase Cloud Messaging backend.
+Notify users when:
+Someone comments on their post.
+Someone replies to their comment.
+Their post receives a meaningful engagement milestone.
+A subscribed discussion receives an important update.
+Their content moderation status changes.
+Use grouped notifications rather than sending one notification for every vote or emoji reaction.
+Example:
+"@teesta_voice replied to your discussion."
+"Your discussion has new comments."
+Allow users to configure:
+Replies.
+Discussion updates.
+Reactions and milestone notifications.
+Community announcements.
+Avoid exposing sensitive post contents on lock screens.
+Notifications must appear in the Android notification shade and MYJPG's existing notification centre when enabled.
+Tapping a notification must open the relevant discussion or comment.
+Use trusted server-side FCM dispatch, authenticated device-token registration and notification deduplication.
+15. Reorganize Shops without removing functionality
+Although Connect replaces Shops in the bottom navigation, users must still be able to find local shops easily.
+Preserve the existing Shops page, merchant listings, haats, markets, admin controls and map navigation.
+Add a compact Shops shortcut inside the existing homepage Nearby category row.
+Do not restore the previously removed oversized Neighbourhood Shops banner.
+Make Shops accessible through:
+Homepage Nearby Shops shortcut.
+Global search autocomplete.
+Discover categories.
+Relevant nearby recommendations.
+Existing map search.
+Support queries such as:
+Grocery.
+Stationery.
+Rice.
+Clothing.
+Electronics.
+Sweets.
+Bakery.
+Hardware.
+Water jar supplier.
+Route users to the correct shop category or business listing.
+Use genuine nearby shop information for recommendations.
+Do not crowd the homepage with additional large cards.
+16. Firebase database architecture
+Inspect all existing Firestore collections before implementation.
+Use a scalable structure, adapting these suggested collections to the existing architecture:
+communityPosts
+communityComments
+communityVotes
+communityReactions
+communityReports
+communityBookmarks
+communityModeration
+usernameRegistry
+notificationJobs
+Keep private account ownership and moderation mappings in separately protected collections.
+Each document should contain only the fields required for its purpose.
+Do not store every comment, voter or reaction inside one ever-growing post document.
+Store comments and interactions as separate documents or appropriate subcollections.
+Use stable auto-generated document IDs.
+Maintain summary counts through trusted backend transactions or scalable counter mechanisms where necessary.
+Use appropriate composite indexes for publication state, category, creation time and feed ranking.
+17. Control Firestore costs and improve scalability
+Do not attach an unlimited real-time listener to all community posts.
+Implement:
+Bounded real-time listeners.
+Cursor-based pagination.
+Lazy-loaded comments.
+On-demand reply loading.
+Query deduplication.
+Listener cleanup when leaving the screen.
+Cached feed pages.
+Indexed queries.
+Bounded search results.
+Efficient counter updates.
+Idempotent backend operations.
+Exponential retry backoff.
+Only subscribe to the latest feed window and currently opened discussions.
+Avoid repeated reads every second.
+Handle weak internet connections and offline posting drafts gracefully.
+Do not claim a post has been published until its actual backend status confirms publication.
+18. Storage optimization
+Introduce configurable upload limits.
+Suggested initial limits:
+Maximum three images per post.
+Maximum 30 MB of total original image uploads per post before optimization.
+Optimized published images targeting 500 KB–1 MB where appropriate.
+Thumbnail generation.
+Limited GIF attachments.
+Use server-side or validated client-plus-server image optimization.
+Remove metadata before publication.
+Do not store images as Base64 inside Firestore.
+Use Firebase Storage or the existing authorized media infrastructure.
+Implement cleanup for:
+Abandoned uploads.
+Rejected attachments.
+Deleted posts.
+Orphaned files.
+Expired drafts.
+Retain moderation evidence only as required by the documented retention policy and applicable obligations.
+Add storage usage monitoring and quota warnings.
+Do not enable expensive paid services without informing the project owner.
+19. Security architecture
+Implement robust Firebase Security Rules and backend access controls.
+Require authentication for posting, commenting, voting and reporting.
+Ensure that:
+Users cannot modify someone else's post.
+Users cannot overwrite another user's username.
+Users cannot manipulate vote counts.
+Users cannot change moderation status.
+Users cannot publish pending media.
+Users cannot expose private account records.
+Suspended users cannot bypass posting restrictions.
+Ordinary users cannot access moderator or admin endpoints.
+Use Firebase App Check where supported by the existing platforms.
+Implement backend rate limiting by authenticated user and additional appropriate abuse signals.
+Never expose server credentials, unrestricted secrets or private moderation data.
+Keep developer test-mode traffic isolated from production community data.
+20. Community admin dashboard
+Add a JPG Connect management area inside the existing admin panel.
+Allow authorized administrators to:
+Review reported posts.
+Review pending media.
+Remove prohibited content.
+Moderate comments.
+Manage community topics.
+Restrict abusive accounts.
+Review appeals.
+Publish official MYJPG announcements.
+View moderation history.
+Monitor database and Storage usage.
+Review failed notification jobs.
+Keep administrative access to private identity information restricted to necessary, authorized operations.
+Record all sensitive moderation actions in an audit log.
+Do not add a public admin user profile or a separate admin sign-in system.
+21. Mandatory database and infrastructure stress testing
+Do not stop after testing with one or two posts.
+Create an automated load-testing suite using Firebase Emulator Suite and an isolated staging environment.
+Never populate the real production feed with dummy posts.
+Test staged workloads such as:
+Stage A — Feature testing
+100 simulated users.
+1,000 posts.
+10,000 comments.
+20,000 reactions or votes.
+Stage B — Larger database testing
+1,000 simulated users.
+10,000 posts.
+100,000 comments.
+200,000 interactions.
+Stage C — Controlled concurrency testing
+Gradually test:
+50 concurrent users.
+100 concurrent users.
+250 concurrent users.
+Higher loads only if the staging configuration and approved budget permit.
+Test concurrent:
+Post creation.
+Username reservation.
+Voting on popular posts.
+Comment publication.
+Feed pagination.
+Image uploads.
+Notification jobs.
+Moderation actions.
+Disable real push delivery to citizens during load tests.
+Measure:
+Average and p95 response latency.
+Failed read and write rates.
+Database operations.
+Storage consumption.
+Counter contention.
+Feed rendering performance.
+Backend memory and CPU usage.
+Notification queue performance.
+Estimated operating cost.
+Run tests that attempt simultaneous username registration to verify uniqueness.
+Run tests that attempt unauthorized data access.
+Report actual measured results and identify bottlenecks.
+Do not claim unlimited scalability or guarantee that Firebase cannot fail.
+Emulator results alone do not establish production scalability.
+22. Account privacy controls
+Inside the user's own Profile page, provide private access to:
+Username settings.
+My community posts.
+Saved discussions.
+My comments.
+Muted accounts.
+Notification preferences.
+Account deletion.
+When a user deletes their account, follow the defined data deletion and retention policy.
+Remove or anonymize associated public identity as appropriate.
+Do not display these management options to other users.
+23. Preserve existing application functionality
+Do not break:
+Google authentication.
+Existing admin access.
+Real GPS.
+Jalpaiguri geographical restrictions.
+Developer test mode.
+Blood Connect.
+MYJPG Health.
+Shops and merchant listings.
+Jobs.
+Government services.
+Disaster monitoring.
+Map routing.
+Global search.
+Native notifications.
+Do not automatically assign users to developer mode.
+Do not force existing users to sign in again merely because username functionality has been introduced.
+24. Platform compatibility and final verification
+Implement JPG Connect across:
+Google AI Studio preview.
+Production web application.
+Existing native Android application.
+Gradle debug APK.
+Signed release APK.
+Test responsive layouts across different Android screen sizes.
+Fix scrolling issues, keyboard resizing, bottom navigation overlap and comment composer positioning.
+Before claiming completion, resolve the existing runtime errors shown in Google AI Studio and verify that unrelated modules continue working.
+Provide a final implementation report covering:
+Actual modified files.
+New database collections and indexes.
+Security rules.
+Username uniqueness tests.
+Privacy access tests.
+Moderation tests.
+Notification delivery tests.
+Stress-test results.
+Estimated Firebase usage.
+Required external API configurations.
+Remaining limitations.
+Do not generate only a UI demonstration.
+Implement the complete real-time community system with actual Firebase integration and production-conscious architecture.
+The final outcome must be an original, modern, privacy-first public conversation platform for the people of Jalpaiguri.

@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Eye,
   FileSpreadsheet,
+  Globe,
   ImagePlus,
   KeyRound,
   Landmark,
@@ -19,6 +20,8 @@ import {
   Loader2,
   LogOut,
   Menu,
+  MessagesSquare,
+  PackageSearch,
   PawPrint,
   Plus,
   PlusSquare,
@@ -27,6 +30,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Store,
   Trash2,
@@ -61,7 +65,17 @@ import { AdminDiningModerationPanel } from '../admin/AdminDiningModerationPanel'
 import { AdminHealthcarePanel } from '../admin/AdminHealthcarePanel';
 import { AdminLocalServicesPanel } from '../admin/AdminLocalServicesPanel';
 import { AdminGovernmentPanel } from '../admin/AdminGovernmentPanel';
+import { AdminLostFoundPanel } from '../admin/AdminLostFoundPanel';
 import { AdminSearchPanel } from '../admin/AdminSearchPanel';
+import { AdminSmartDiscoverPanel } from '../admin/AdminSmartDiscoverPanel';
+import {
+  AdminBloodAndModerationPanel,
+  AdminCityOperationsPanel,
+  AdminVerifiedSourcesPanel
+} from '../admin/AdminCityUpgradePanels';
+import { AdminBloodConnectPanel } from '../blood/AdminBloodConnectPanel';
+import { AdminHealthConnectPanel } from '../health/AdminHealthConnectPanel';
+import { AdminConnectModerationPanel } from '../admin/AdminConnectModerationPanel';
 import { JALPAIGURI_EXPLORE_PLACES } from '../../data/jalpaiguriPlaces';
 import { VERIFIED_JALPAIGURI_BANKS_AND_ATMS } from '../../data/banksData';
 import { logAdminAction } from '../../utils/adminAudit';
@@ -79,11 +93,18 @@ type Section =
   | 'Jobs & Recruitment'
   | 'Cafés & Dining'
   | 'Healthcare'
+  | 'Health Connect'
+  | 'JPG Connect'
   | 'Vehicle Services'
   | 'Animal Care'
   | 'Rentals'
+  | 'Lost & Found'
   | 'Government Hub'
   | 'Universal Search'
+  | 'Smart Discover'
+  | 'City Operations'
+  | 'Blood & Moderation'
+  | 'Verified Sources'
   | 'Reports'
   | 'Alerts'
   | 'Analytics'
@@ -112,11 +133,18 @@ const sections: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'Jobs & Recruitment', label: 'Jobs & Recruitment', icon: <Briefcase className="w-5 h-5" /> },
   { id: 'Cafés & Dining', label: 'Cafés & Dining', icon: <Store className="w-5 h-5" /> },
   { id: 'Healthcare', label: 'Healthcare Management', icon: <Stethoscope className="w-5 h-5" /> },
+  { id: 'Health Connect', label: 'Health Connect & Camps', icon: <Stethoscope className="w-5 h-5" /> },
+  { id: 'JPG Connect', label: 'JPG Connect (Community)', icon: <MessagesSquare className="w-5 h-5" /> },
   { id: 'Vehicle Services', label: 'Vehicle Services', icon: <Car className="w-5 h-5" /> },
   { id: 'Animal Care', label: 'Animal Care', icon: <PawPrint className="w-5 h-5" /> },
   { id: 'Rentals', label: 'Rentals Marketplace', icon: <KeyRound className="w-5 h-5" /> },
+  { id: 'Lost & Found', label: 'Lost & Found', icon: <PackageSearch className="w-5 h-5" /> },
   { id: 'Government Hub', label: 'Government Hub', icon: <Landmark className="w-5 h-5" /> },
   { id: 'Universal Search', label: 'Universal Search', icon: <Search className="w-5 h-5" /> },
+  { id: 'Smart Discover', label: 'Smart Discover', icon: <Sparkles className="w-5 h-5" /> },
+  { id: 'City Operations', label: 'City Operations & Feeds', icon: <Globe className="w-5 h-5" /> },
+  { id: 'Blood & Moderation', label: 'Blood & Moderation', icon: <ShieldCheck className="w-5 h-5" /> },
+  { id: 'Verified Sources', label: 'Verified Sources', icon: <Landmark className="w-5 h-5" /> },
   { id: 'Reports', label: 'Reports', icon: <FileSpreadsheet className="w-5 h-5" /> },
   { id: 'Alerts', label: 'Alerts', icon: <AlertTriangle className="w-5 h-5" /> },
   { id: 'Analytics', label: 'Analytics', icon: <BarChart3 className="w-5 h-5" /> },
@@ -139,11 +167,18 @@ const toSection = (input: unknown): Section => {
   if (normalized === 'doctors' || normalized === 'doctors queue') return 'Doctors';
   if (normalized === 'jobs' || normalized === 'jobs recruitment' || normalized === 'jobs & recruitment') return 'Jobs & Recruitment';
   if (normalized === 'healthcare' || normalized === 'healthcare management' || normalized === 'pharmacies' || normalized === 'diagnostic centres') return 'Healthcare';
+  if (normalized === 'health connect' || normalized === 'health camps' || normalized === 'camps') return 'Health Connect';
+  if (normalized === 'jpg connect' || normalized === 'connect' || normalized === 'community') return 'JPG Connect';
   if (normalized === 'vehicle' || normalized === 'vehicle services' || normalized === 'auto care') return 'Vehicle Services';
   if (normalized === 'animal' || normalized === 'animal care' || normalized === 'pet care' || normalized === 'stray') return 'Animal Care';
   if (normalized === 'rentals' || normalized === 'rentals marketplace') return 'Rentals';
+  if (normalized === 'lost found' || normalized === 'lost & found' || normalized === 'lostandfound') return 'Lost & Found';
   if (normalized === 'government' || normalized === 'government hub' || normalized === 'schemes') return 'Government Hub';
   if (normalized === 'search' || normalized === 'universal search') return 'Universal Search';
+  if (normalized === 'smart discover' || normalized === 'discover' || normalized === 'smartdiscover') return 'Smart Discover';
+  if (normalized === 'city operations' || normalized === 'krishi' || normalized === 'city operations feeds') return 'City Operations';
+  if (normalized === 'blood moderation' || normalized === 'blood & moderation' || normalized === 'blood') return 'Blood & Moderation';
+  if (normalized === 'verified sources' || normalized === 'sources') return 'Verified Sources';
   if (normalized === 'reports' || normalized === 'civic reports') return 'Reports';
   if (normalized === 'alerts') return 'Alerts';
   if (normalized === 'analytics') return 'Analytics';
@@ -2690,6 +2725,16 @@ export const AdminDashboardView: React.FC = () => {
         <AdminHealthcarePanel adminUser={firebaseUser} />
       </Shell>
     ),
+    'Health Connect': () => (
+      <Shell title="Health Connect & Vaccination Camps" description="Manage and moderate community health and vaccination camps, partner hospitals, and real-time announcements.">
+        <AdminHealthConnectPanel isBengali={false} />
+      </Shell>
+    ),
+    'JPG Connect': () => (
+      <Shell title="JPG Connect — Community Moderation" description="Review reported community discussions, replies, and manage privacy & safety.">
+        <AdminConnectModerationPanel />
+      </Shell>
+    ),
     'Vehicle Services': () => (
       <Shell title="Vehicle Services Management" description="Manage Jalpaiguri mechanics, workshops, provider registrations, breakdown requests, discovery leads, and reports.">
         <AdminLocalServicesPanel vertical="vehicle" adminUser={firebaseUser} />
@@ -2705,6 +2750,11 @@ export const AdminDashboardView: React.FC = () => {
         <AdminLocalServicesPanel vertical="rentals" adminUser={firebaseUser} />
       </Shell>
     ),
+    'Lost & Found': () => (
+      <Shell title="Lost & Found Management" description="Review, moderate, verify recovery, handle scam flags, and manage categories for Jalpaiguri Lost & Found reports.">
+        <AdminLostFoundPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
     'Government Hub': () => (
       <Shell title="Government Hub Management" description="Manage verified schemes, scholarships, loans, run Gemini Search discovery, publish updates with alerts, and resolve citizen reports.">
         <AdminGovernmentPanel adminUser={firebaseUser} />
@@ -2713,6 +2763,29 @@ export const AdminDashboardView: React.FC = () => {
     'Universal Search': () => (
       <Shell title="Universal Smart Search" description="Manage search keywords, synonyms, Bengali aliases, popular shortcuts, destination overrides, unmatched logs, and live index sync.">
         <AdminSearchPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Smart Discover': () => (
+      <Shell title="Smart Discover Management" description="Configure personalized homepage ranking weights, eligible categories, illustrations, rotation cadence, and aggregate CTR metrics.">
+        <AdminSmartDiscoverPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'City Operations': () => (
+      <Shell title="City Operations & Official Feeds" description="Manage Krishi Connect advisories, mandi prices & agri centers, official disaster/flood alerts with FCM push, water suppliers, local haats, and tourism spots.">
+        <AdminCityOperationsPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Blood & Moderation': () => (
+      <Shell title="Blood Hub & Service Moderation" description="Manage licensed blood banks, Blood Connect community camps, emergency requests, dining updates, and worker service requests.">
+        <div className="space-y-6">
+          <AdminBloodConnectPanel adminEmail={firebaseUser?.email} />
+          <AdminBloodAndModerationPanel adminUser={firebaseUser} />
+        </div>
+      </Shell>
+    ),
+    'Verified Sources': () => (
+      <Shell title="Verified Sources Registry" description="Centralized attribution, verification status, official URLs, and expiry dates for every MYJPG city data source.">
+        <AdminVerifiedSourcesPanel adminUser={firebaseUser} />
       </Shell>
     ),
     Reports: reportsPage,

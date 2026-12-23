@@ -516,6 +516,8 @@ export const JobsView: React.FC = () => {
       if (currentView === 'job-apply') {
         setApplyModalJob(found);
       }
+    } else {
+      showToast('info', 'This job listing is no longer available — showing active alternatives.');
     }
   }, [params?.jobId, currentView, enrichedJobs]);
 
@@ -1349,6 +1351,43 @@ export const JobsView: React.FC = () => {
                   </span>
                 )}
               </button>
+            </div>
+
+            {/* Compact Learning, Skill Training (Utkarsh Bangla) & Student Filter Bar */}
+            <div className="rounded-2xl bg-gradient-to-r from-sky-50 to-cyan-50 dark:from-sky-950/40 dark:to-slate-900 border border-sky-200/80 dark:border-sky-800/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Award className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-slate-900 dark:text-white whitespace-normal break-words">
+                    {isBengali ? 'দক্ষতা প্রশিক্ষণ ও ইন্টার্নশিপ (উৎকর্ষ বাংলা)' : 'Skill Training & Internships (Utkarsh Bangla / PBSSD)'}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 whitespace-normal break-words">
+                    {isBengali ? 'পশ্চিমবঙ্গ সরকারি কারিগরি প্রশিক্ষণ ও শিক্ষানবিশ সুযোগ' : 'WB Govt free skill courses & local youth apprenticeships'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(selectedCategory === 'Internships' ? 'All' : 'Internships')}
+                  className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-bold cursor-pointer border ${
+                    selectedCategory === 'Internships'
+                      ? 'bg-[#007AFF] text-white border-[#007AFF]'
+                      : 'bg-white dark:bg-slate-800 text-[#007AFF] dark:text-sky-300 border-sky-200 dark:border-sky-800/50'
+                  }`}
+                >
+                  {isBengali ? 'ইন্টার্নশিপ' : 'Internships'}
+                </button>
+                <a
+                  href="https://pbssd.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-800/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                >
+                  <span>PBSSD</span>
+                  <ChevronRight className="w-3 h-3" />
+                </a>
+              </div>
             </div>
 
             {/* Expandable Advanced Filter Drawer */}

@@ -1,5 +1,5 @@
 import { openResidentContact } from '../../lib/developerTestMode';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -24,10 +24,16 @@ import {
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
+import { useLocation } from '../../context/LocationContext';
+import { apiFetch } from '../../lib/firebase';
 import { Shop } from '../../types';
+import { LocalHaatRecord, WaterSupplierRecord } from '../../types/cityUpgrade';
+import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 
 const CATEGORIES: { key: string; labelEn: string; labelBn: string; icon: string }[] = [
   { key: 'All', labelEn: 'All Stores', labelBn: 'সব দোকান', icon: '🏬' },
+  { key: 'Drinking Water & Water Jar Suppliers', labelEn: 'Water Jars', labelBn: 'পানীয় জল ও জার', icon: '💧' },
+  { key: 'Local Haats & Markets', labelEn: 'Local Haats', labelBn: 'স্থানীয় হাট ও বাজার', icon: '🧺' },
   { key: 'Grocery & Departmental', labelEn: 'Grocery & Ration', labelBn: 'মুদিখানা ও রেশন', icon: '🛒' },
   { key: 'Pharmacy & Medical', labelEn: 'Pharmacy', labelBn: 'ওষুধের দোকান', icon: '💊' },
   { key: 'Bakery & Sweets', labelEn: 'Sweets & Bakery', labelBn: 'মিষ্টি ও বেকারি', icon: '🍬' },
@@ -42,9 +48,31 @@ const CATEGORIES: { key: string; labelEn: string; labelBn: string; icon: string 
 ];
 
 export const ShopMarketplaceView: React.FC = () => {
-  const { navigate, goBack } = useNav();
+  const { navigate, goBack, activeParams } = useNav();
   const { language } = useLanguage();
   const { shops } = useApp();
+  const { location } = useLocation();
+
+  const [waterSuppliers, setWaterSuppliers] = useState<WaterSupplierRecord[]>([]);
+  const [localHaats, setLocalHaats] = useState<LocalHaatRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const data: any = await apiFetch('/api/city/commerce-extras');
+        if (active) {
+          setWaterSuppliers(Array.isArray(data?.waterSuppliers) ? data.waterSuppliers : []);
+          setLocalHaats(Array.isArray(data?.localHaats) ? data.localHaats : []);
+        }
+      } catch {
+        // graceful fallback
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState(() => {
@@ -65,6 +93,19 @@ export const ShopMarketplaceView: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
+  useEffect(() => {
+    if (activeParams?.tab === 'water-suppliers') {
+      setSelectedCategory('Drinking Water & Water Jar Suppliers');
+    } else if (activeParams?.tab === 'haats') {
+      setSelectedCategory('Local Haats & Markets');
+    } else if (typeof activeParams?.category === 'string' && activeParams.category.trim()) {
+      setSelectedCategory(activeParams.category.trim());
+    }
+    if (typeof activeParams?.query === 'string' && activeParams.query.trim()) {
+      handleSearchChange(activeParams.query.trim());
+    }
+  }, [activeParams?.tab, activeParams?.category, activeParams?.query]);
+
   // Filters
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -81,8 +122,35 @@ export const ShopMarketplaceView: React.FC = () => {
     minRating4 ||
     selectedLocality !== 'All';
 
+  const filteredWaterSuppliers = useMemo(() => {
+    if (selectedCategory !== 'All' && selectedCategory !== 'Drinking Water & Water Jar Suppliers') return [];
+    const q = searchQuery.trim().toLowerCase();
+    return waterSuppliers.filter((w) => {
+      if (!q) return true;
+      return `${w.name} ${w.locality} ${(w.deliveryAreas || []).join(' ')} ${(w.products || []).map((p) => p.label).join(' ')}`.toLowerCase().includes(q);
+    });
+  }, [waterSuppliers, selectedCategory, searchQuery]);
+
+  const filteredHaats = useMemo(() => {
+    if (selectedCategory !== 'All' && selectedCategory !== 'Local Haats & Markets') return [];
+    const q = searchQuery.trim().toLowerCase();
+    return localHaats
+      .map((h) => ({
+        ...h,
+        distanceKm: calculateHaversineDistance(location.lat, location.lng, h.lat, h.lng)
+      }))
+      .filter((h) => {
+        if (!q) return true;
+        return `${h.name} ${h.nameBn || ''} ${h.locality} ${(h.operatingDays || []).join(' ')} ${(h.specialties || []).join(' ')}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+  }, [localHaats, selectedCategory, searchQuery, location.lat, location.lng]);
+
   // Filter logic: match shop name, bengali name, category, products, locality, address, landmark, pincode
   const filteredShops = (shops || []).filter((shop) => {
+    if (selectedCategory === 'Drinking Water & Water Jar Suppliers' || selectedCategory === 'Local Haats & Markets') {
+      return shop.category === selectedCategory;
+    }
     if (selectedCategory !== 'All' && shop.category !== selectedCategory) {
       return false;
     }
@@ -128,7 +196,13 @@ export const ShopMarketplaceView: React.FC = () => {
 
   // Calculate shop count per category
   const getCategoryCount = (categoryKey: string) => {
-    if (categoryKey === 'All') return (shops || []).length;
+    if (categoryKey === 'All') return (shops || []).length + waterSuppliers.length + localHaats.length;
+    if (categoryKey === 'Drinking Water & Water Jar Suppliers') {
+      return waterSuppliers.length + (shops || []).filter((s) => s.category === categoryKey).length;
+    }
+    if (categoryKey === 'Local Haats & Markets') {
+      return localHaats.length + (shops || []).filter((s) => s.category === categoryKey).length;
+    }
     return (shops || []).filter(s => s.category === categoryKey).length;
   };
 
@@ -490,8 +564,148 @@ export const ShopMarketplaceView: React.FC = () => {
           </div>
         )}
 
+        {/* LOCAL HAATS & WATER JAR SUPPLIERS SECTIONS */}
+        {filteredHaats.length > 0 && (
+          <section className="space-y-2.5 w-full min-w-0">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-black text-[#0F172A] dark:text-white uppercase tracking-wide">
+                {language === 'bn' ? 'জলপাইগুড়ির স্থানীয় হাট ও বাজার' : 'Jalpaiguri Local Haats & Markets'}
+              </h3>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                {filteredHaats.length} {language === 'bn' ? 'টি' : 'markets'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredHaats.map((haat) => (
+                <div
+                  key={haat.id}
+                  className="bg-white dark:bg-[#1E293B] border border-sky-200/80 dark:border-sky-800/40 rounded-2xl p-3.5 shadow-2xs space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-black text-[#0F172A] dark:text-white whitespace-normal">
+                        {language === 'bn' && haat.nameBn ? haat.nameBn : haat.name}
+                      </h4>
+                      <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
+                        {haat.operatingDays.join(' · ')} • {haat.openingHours}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-900/50 text-sky-700 dark:text-sky-200">
+                      {formatDistanceString(calculateHaversineDistance(location.lat, location.lng, haat.lat, haat.lng))}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {haat.specialties.slice(0, 4).join(', ')} • {haat.locality}
+                  </p>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] text-slate-400">Checked: {haat.lastVerifiedAt}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate('maps-explorer', {
+                          viewMode: 'map',
+                          autoRoute: true,
+                          targetPlace: {
+                            id: haat.id,
+                            name: haat.name,
+                            category: 'Local Haats & Markets',
+                            formattedAddress: `${haat.locality}, Jalpaiguri`,
+                            lat: haat.lat,
+                            lng: haat.lng
+                          }
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      {language === 'bn' ? 'দিকনির্দেশ' : 'Directions'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {(selectedCategory === 'Drinking Water & Water Jar Suppliers' || filteredWaterSuppliers.length > 0) && (
+          <section className="space-y-2.5 w-full min-w-0">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-black text-[#0F172A] dark:text-white uppercase tracking-wide">
+                {language === 'bn' ? 'পানীয় জল ও ২০ লিটার জার সরবরাহকারী' : 'Drinking Water & Water Jar Suppliers'}
+              </h3>
+            </div>
+            {filteredWaterSuppliers.length === 0 ? (
+              <div className="bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+                <p>
+                  {language === 'bn'
+                    ? 'কোনো যাচাইকৃত পানীয় জলের জার সরবরাহকারী এখনও যুক্ত হয়নি। আপনি সরবরাহকারী হলে আপনার ব্যবসা নিবন্ধন করুন।'
+                    : 'No verified water jar suppliers are listed yet for this query. Register your local water supply service to appear here after verification.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('add-shop')}
+                  className="px-3.5 py-2 rounded-xl bg-[#007AFF] text-white text-xs font-bold cursor-pointer"
+                >
+                  {language === 'bn' ? 'সরবরাহকারী নিবন্ধন করুন' : 'Register Water Supplier'}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredWaterSuppliers.map((sup) => (
+                  <div
+                    key={sup.id}
+                    className="bg-white dark:bg-[#1E293B] border border-sky-200/80 dark:border-sky-800/40 rounded-2xl p-3.5 shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-black text-[#0F172A] dark:text-white">{sup.name}</h4>
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-300">
+                          {sup.locality} • Areas: {sup.deliveryAreas.join(', ')}
+                        </p>
+                      </div>
+                      {sup.products?.[0]?.verifiedPriceInr && (
+                        <span className="shrink-0 text-[11px] font-black text-sky-700 dark:text-sky-300">
+                          ₹{sup.products[0].verifiedPriceInr} / {sup.products[0].unit}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {sup.products.map((p) => p.label).join(' • ')} {sup.openingHours ? `• ${sup.openingHours}` : ''}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[10px] text-slate-400">Updated: {sup.lastVerifiedAt}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openResidentContact(`tel:${sup.phone.replace(/\s+/g, '')}`)}
+                          className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/40 text-[#007AFF] dark:text-blue-300 text-[11px] font-bold cursor-pointer"
+                        >
+                          Call
+                        </button>
+                        {sup.whatsapp && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openResidentContact(
+                                `https://wa.me/91${sup.whatsapp!.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hello ${sup.name}, I found you on MYJPG.`)}`,
+                                '_blank'
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            WhatsApp
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* SHOP LIST VIEW */}
-        {filteredShops.length === 0 ? (
+        {filteredShops.length === 0 && filteredHaats.length === 0 && filteredWaterSuppliers.length === 0 ? (
           <div className="py-10 text-center bg-white dark:bg-[#1E293B] rounded-3xl border border-[#E8E4DA] dark:border-white/10 p-5 sm:p-6 space-y-3 w-full">
             <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center mx-auto text-[#007AFF] dark:text-blue-300 shadow-2xs">
               <Store className="w-7 h-7" />
@@ -595,7 +809,7 @@ export const ShopMarketplaceView: React.FC = () => {
                   <div className="space-y-2 min-w-0">
                     <div className="flex items-start justify-between gap-2 min-w-0">
                       <div className="flex-1 min-w-0">
-                        <h3 className="text-sm font-black text-[#11241C] dark:text-white leading-snug group-hover:text-[#007AFF] dark:group-hover:text-blue-400 transition-colors line-clamp-2 break-words">
+                        <h3 className="text-sm font-black text-[#11241C] dark:text-white leading-snug group-hover:text-[#007AFF] dark:group-hover:text-blue-400 transition-colors whitespace-normal break-words">
                           {shop.name}
                         </h3>
                         {shop.nameBengali && (

@@ -16,9 +16,12 @@ export type ViewType =
   | 'worker-request-tracking'
   | 'offer-services'
   | 'emergency'
+  | 'connect'
+  | 'connect-post-detail'
   | 'blood'
   | 'blood-request'
   | 'blood-donors'
+  | 'blood-camp-detail'
   | 'emergency-blood-finder'
   | 'donor-details'
   | 'donor-settings'
@@ -93,7 +96,8 @@ export type ViewType =
   | 'shop-detail'
   | 'smart-shopping-search'
   | 'puja-pandals'
-  | 'pandal-detail';
+  | 'pandal-detail'
+  | 'krishi-connect';
 
 export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | "I don't know";
 
@@ -212,6 +216,7 @@ export interface UserProfile {
   emailVerified?: boolean;
   authMethod?: 'google' | 'phone' | 'email';
   cityPulseNotifications?: boolean;
+  themePreference?: 'light' | 'dark' | 'system';
   createdAt: string;
 }
 
@@ -311,6 +316,13 @@ export interface Worker {
     | 'Maid / Domestic Helper'
     | 'Elderly Care / Patient Attendant'
     | 'Cook / Maharaj'
+    | 'Home Tutors & Coaching'
+    | 'Computer & Mobile Repair'
+    | 'Drivers & Mechanics'
+    | 'Beauticians & Photographers'
+    | 'Cleaning & Pest Control'
+    | 'Packers & Movers'
+    | 'Event Services'
     | 'Other';
   avatarUrl: string;
   verified: boolean;
@@ -335,22 +347,41 @@ export interface Worker {
   skills: string[];
   description: string;
   completedJobs: number;
+  portfolioPhotos?: string[];
+  contactPreference?: 'call' | 'whatsapp' | 'in_app';
+  tutorProfile?: {
+    subjects: string[];
+    classes: string[];
+    board: string;
+    mode: 'Online' | 'Offline' | 'Both';
+    homeTuition: boolean;
+    locality: string;
+    feeRange?: string;
+    selfDeclared: boolean;
+  };
   reviews?: { author: string; rating: number; date: string; comment: string }[];
 }
 
 export interface ServiceRequest {
   id: string;
   workerId?: string;
+  workerOwnerUid?: string;
   workerName?: string;
+  requesterUid?: string;
+  requesterName?: string;
   serviceCategory: string;
   description: string;
   photoUrl?: string;
   location: string;
+  approximateLocality?: string;
+  preciseAddress?: string;
+  preciseAddressConsented?: boolean;
   preferredDate: string;
   preferredTime: string;
   budget?: string;
-  status: 'Submitted' | 'Provider Reviewing' | 'Accepted' | 'On The Way' | 'In Progress' | 'Completed' | 'Cancelled';
+  status: 'Pending' | 'Accepted' | 'In progress' | 'Completed' | 'Cancelled' | 'Submitted' | 'Provider Reviewing' | 'On The Way' | 'In Progress';
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type CivicCategory =
@@ -457,17 +488,20 @@ export interface BloodRequest {
   userId: string;
   patientName: string;
   bloodGroup: BloodGroup;
+  component?: 'Whole Blood' | 'PRBC' | 'Platelets' | 'Plasma';
   units: number;
   urgency: 'Emergency' | 'Urgent' | 'Normal';
   hospitalName: string;
   hospitalAddress: string;
+  district?: string;
   lat: number;
   lng: number;
   contactName: string;
   contactPhone: string;
   requiredDate?: string;
+  expiresAt?: string;
   note?: string;
-  status: 'Open' | 'Searching' | 'Fulfilled' | 'Cancelled';
+  status: 'Open' | 'Searching' | 'Fulfilled' | 'Cancelled' | 'Expired';
   createdAt: string;
 }
 
@@ -502,6 +536,8 @@ export interface Hospital {
   hasBloodBank: boolean;
   hasAmbulance: boolean;
   departments: string[];
+  govtSchemesEmpaneled?: string[];
+  lastVerifiedAt?: string;
   phone: string;
   address: string;
 }
@@ -563,17 +599,79 @@ export interface RentalProperty {
   description: string;
 }
 
+export type LostFoundCategoryName =
+  | 'Wallet'
+  | 'Mobile Phone'
+  | 'Phone'
+  | 'Keys'
+  | 'Documents'
+  | 'Bag'
+  | 'Pet'
+  | 'Jewellery'
+  | 'Electronics'
+  | 'Vehicle'
+  | 'Other';
+
+export interface LostFoundStatusHistoryEntry {
+  status: string;
+  note?: string;
+  at: string;
+  by?: string;
+}
+
 export interface LostFoundItem {
   id: string;
   type: 'Lost' | 'Found';
-  category: 'Phone' | 'Wallet' | 'Documents' | 'Bag' | 'Keys' | 'Pet' | 'Other';
+  category: LostFoundCategoryName;
   title: string;
   location: string;
+  locality?: string;
+  approximateLocation?: string;
+  lat?: number;
+  lng?: number;
+  hideExactLocation?: boolean;
   date: string;
+  incidentDate?: string;
+  incidentTime?: string;
   description: string;
   imageUrl?: string;
+  photos?: string[];
   contactPreference: string;
-  status: 'Open' | 'Resolved';
+  contactMethod?: 'call' | 'whatsapp' | 'sms' | 'in_app';
+  reward?: string;
+  status: 'Open' | 'Resolved' | 'Recovered' | 'Pending' | 'Rejected';
+  moderationStatus?: 'approved' | 'pending' | 'rejected' | 'flagged';
+  ownerUid?: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  recoveredAt?: string;
+  statusHistory?: LostFoundStatusHistoryEntry[];
+  scamReportsCount?: number;
+  isFlaggedScam?: boolean;
+  potentialMatchIds?: string[];
+}
+
+export interface LostFoundFlag {
+  id: string;
+  reportId: string;
+  reportTitle?: string;
+  reporterUid: string;
+  reporterName?: string;
+  reason: string;
+  status: 'open' | 'reviewed' | 'dismissed' | 'action_taken';
+  createdAt: string;
+}
+
+export interface LostFoundCategoryConfig {
+  id: string;
+  name: string;
+  label: string;
+  labelBn: string;
+  sensitiveByDefault?: boolean;
+  enabled: boolean;
+  order: number;
 }
 
 export type NotificationCategory =
@@ -743,6 +841,8 @@ export type ShopCategory =
   | 'Dairy & Milk'
   | 'Personal Care'
   | 'Personal Care & Salon'
+  | 'Drinking Water & Water Jar Suppliers'
+  | 'Local Haats & Markets'
   | 'Other';
 
 export interface Shop {
@@ -846,6 +946,11 @@ export type RestaurantCategory =
   | 'Tea & Snacks'
   | 'Biryani & Rolls'
   | 'Chinese & Momos'
+  | 'Home Kitchens'
+  | 'Tiffin Services'
+  | 'Home Bakers'
+  | 'Catering Services'
+  | 'Takeaway & Delivery'
   // Legacy compatibility values
   | 'Cafe'
   | 'Restaurant'
@@ -1195,4 +1300,7 @@ export interface PandalReview {
   updatedAt?: string;
   isEdited?: boolean;
 }
+
+export * from './community';
+
 

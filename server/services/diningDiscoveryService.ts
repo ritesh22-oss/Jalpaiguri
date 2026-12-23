@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { apiKeyService } from '../apiKeyService';
-import { adminServices } from '../firebaseAdmin';
+import { adminServices, isFirestorePermissionError } from '../firebaseAdmin';
 import {
   JALPAIGURI_DISCOVERY_CENTERS,
   classifyDiningCategories,
@@ -264,6 +264,7 @@ class DiningDiscoveryService {
   };
   private refreshPromise: Promise<{ businesses: DiscoveredFoodBusiness[]; syncState: DiningDiscoverySyncState }> | null = null;
   private schedulerTimer: NodeJS.Timeout | null = null;
+  private firestoreAvailable = Boolean(db);
 
   public getSyncState(): DiningDiscoverySyncState {
     return { ...this.syncState };
@@ -275,7 +276,7 @@ class DiningDiscoveryService {
   }
 
   public async loadFromFirestore(): Promise<void> {
-    if (!db) return;
+    if (!db || !this.firestoreAvailable) return;
     try {
       const snap = await db.collection('dining_discovery_cache').doc(CACHE_DOC_ID).get();
       if (snap.exists) {
@@ -293,7 +294,12 @@ class DiningDiscoveryService {
         }
       }
     } catch (err) {
-      console.warn('[DiningDiscovery] Failed to load Firestore cache:', (err as any)?.message || err);
+      if (isFirestorePermissionError(err)) {
+        this.firestoreAvailable = false;
+        console.info('[DiningDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+      } else {
+        console.warn('[DiningDiscovery] Failed to load Firestore cache:', (err as any)?.message || err);
+      }
     }
   }
 
@@ -545,7 +551,7 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
         note: 'Covers online-discoverable businesses within Jalpaiguri municipal service area; add missing local stalls anytime.'
       };
 
-      if (db && discovered.length > 0) {
+      if (db && this.firestoreAvailable && discovered.length > 0) {
         try {
           await db.collection('dining_discovery_cache').doc(CACHE_DOC_ID).set(
             {
@@ -566,7 +572,12 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
             { merge: true }
           );
         } catch (err) {
-          console.warn('[DiningDiscovery] Firestore cache persist failed:', (err as any)?.message || err);
+          if (isFirestorePermissionError(err)) {
+            this.firestoreAvailable = false;
+            console.info('[DiningDiscovery] Firestore Admin cache unavailable; using in-memory cache.');
+          } else {
+            console.warn('[DiningDiscovery] Firestore cache persist failed:', (err as any)?.message || err);
+          }
         }
       }
 

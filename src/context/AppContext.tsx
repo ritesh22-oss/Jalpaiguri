@@ -34,7 +34,9 @@ import {
   increment,
   addDoc,
   getDocs,
-  deleteDoc
+  deleteDoc,
+  query,
+  where
 } from '../lib/firestore';
 import confetti from 'canvas-confetti';
 import { useLanguage } from './LanguageContext';
@@ -299,7 +301,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         { name: 'jobs', setter: setJobs },
         { name: 'rentals', setter: setRentals },
         { name: 'lost_found', setter: setLostFound },
-        { name: 'service_requests', setter: setServiceRequests },
         { name: 'admin_verifications', setter: setAdminVerificationQueue },
         { name: 'shops', setter: setShops },
         { name: 'restaurants', setter: setRestaurants },
@@ -333,7 +334,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           { name: 'jobs', setter: setJobs },
           { name: 'rentals', setter: setRentals },
           { name: 'lost_found', setter: setLostFound },
-          { name: 'service_requests', setter: setServiceRequests },
           { name: 'admin_verifications', setter: setAdminVerificationQueue },
           { name: 'shops', setter: setShops },
           { name: 'restaurants', setter: setRestaurants },
@@ -401,6 +401,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (user) {
           collections.push({ name: 'blood_requests', setter: setBloodRequests });
+          if (isAuthorizedAdminEmail(user.email)) {
+            collections.push({ name: 'service_requests', setter: setServiceRequests });
+          } else {
+            const uid = auth.currentUser?.uid || user.id;
+            const reqMap = new Map<string, ServiceRequest>();
+            const syncMergedRequests = () => {
+              setServiceRequests(
+                Array.from(reqMap.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+              );
+            };
+            unsubscribers.push(
+              onSnapshot(
+                query(collection(db, 'service_requests'), where('requesterUid', '==', uid)),
+                (snap) => {
+                  snap.forEach((d) => reqMap.set(d.id, { ...(d.data() as any), id: d.id }));
+                  syncMergedRequests();
+                },
+                (err) => handleFirestoreError(err, 'list', 'service_requests(requester)')
+              )
+            );
+            unsubscribers.push(
+              onSnapshot(
+                query(collection(db, 'service_requests'), where('workerOwnerUid', '==', uid)),
+                (snap) => {
+                  snap.forEach((d) => reqMap.set(d.id, { ...(d.data() as any), id: d.id }));
+                  syncMergedRequests();
+                },
+                (err) => handleFirestoreError(err, 'list', 'service_requests(worker)')
+              )
+            );
+          }
         }
 
         const handleFirestoreError = (error: any, operation: string, path: string) => {
@@ -850,20 +881,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const submitServiceRequest = async (req: Omit<ServiceRequest, 'id' | 'status' | 'createdAt'>): Promise<ServiceRequest> => {
+    const uid = req.requesterUid || auth.currentUser?.uid || user?.id || '';
+    const matchedWorker = req.workerId ? workers.find((w) => w.id === req.workerId) : undefined;
+    const nowIso = new Date().toISOString();
     const newReq: ServiceRequest = {
       ...req,
       id: 'req-' + Date.now(),
-      status: 'Submitted',
-      createdAt: new Date().toISOString()
+      requesterUid: uid,
+      requesterName: req.requesterName || user?.name || auth.currentUser?.displayName || 'Citizen',
+      workerOwnerUid: req.workerOwnerUid || matchedWorker?.userId || '',
+      approximateLocality: req.approximateLocality || req.location,
+      status: 'Pending',
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
+
+    if (isDeveloperTestMode()) {
+      setServiceRequests((prev) => [newReq, ...prev]);
+      showToast(`Sandbox preview: Service request prepared for ${req.workerName || 'provider'}.`, 'info');
+      return newReq;
+    }
+
+    if (!auth.currentUser) {
+      showToast('Please sign in to submit a service request.', 'error');
+      throw new Error('Authentication required');
+    }
 
     if (isFirebaseConfigured && db) {
       try {
         await setDoc(doc(db, 'service_requests', newReq.id), newReq);
+        setServiceRequests((prev) => [newReq, ...prev.filter((r) => r.id !== newReq.id)]);
         showToast(`Service request sent to ${req.workerName}!`, 'success');
       } catch (e) {
         console.error('Firestore service request error:', e);
         showToast('Failed to send service request.', 'error');
+        throw e;
       }
     }
 
@@ -871,12 +923,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateServiceRequestStatus = async (id: string, status: ServiceRequest['status']) => {
+    if (isDeveloperTestMode()) {
+      setServiceRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status, updatedAt: new Date().toISOString() } : r)));
+      showToast(`Request updated to ${status}`);
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    try {
+      const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+      if (token) {
+        await apiFetch(`/api/city/workers/service-requests/${encodeURIComponent(id)}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ status })
+        });
+        setServiceRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status, updatedAt: nowIso } : r)));
+        showToast(`Request updated to ${status}`);
+        return;
+      }
+    } catch {
+      // Fallback to direct Firestore rule-guarded update below
+    }
     if (isFirebaseConfigured && db) {
       try {
-        await updateDoc(doc(db, 'service_requests', id), { status });
+        await updateDoc(doc(db, 'service_requests', id), { status, updatedAt: nowIso });
+        setServiceRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status, updatedAt: nowIso } : r)));
         showToast(`Request updated to ${status}`);
       } catch (e) {
         console.error('Firestore service request update error:', e);
+        showToast('Unable to update service request status.', 'error');
       }
     }
   };

@@ -15,23 +15,29 @@ import {
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
+import { useApp } from '../../context/AppContext';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { BloodGroup, BloodRequest } from '../../types';
-import { collection, addDoc, serverTimestamp } from '../../lib/firestore';
-import { db } from '../../lib/firebase';
+import { BloodGroup } from '../../types';
+import { BloodComponentType } from '../../types/cityUpgrade';
+import { collection, addDoc } from '../../lib/firestore';
+import { db, auth } from '../../lib/firebase';
 
 const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_COMPONENTS: BloodComponentType[] = ['Whole Blood', 'PRBC', 'Platelets', 'Plasma'];
 const URGENCY_LEVELS = ['Emergency', 'Urgent', 'Normal'] as const;
 
 export const CreateBloodRequestView: React.FC = () => {
   const { goBack, navigate } = useNav();
   const { location: userLocation } = useLocation();
   const { isBengali } = useLanguage();
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
+  const { showToast } = useApp();
 
   const [patientName, setPatientName] = useState('');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
+  const [component, setComponent] = useState<BloodComponentType>('Whole Blood');
+  const [district, setDistrict] = useState('Jalpaiguri');
   const [units, setUnits] = useState(1);
   const [urgency, setUrgency] = useState<'Emergency' | 'Urgent' | 'Normal'>('Urgent');
   const [hospitalName, setHospitalName] = useState('');
@@ -43,33 +49,67 @@ export const CreateBloodRequestView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !userLocation) return;
-    
+    if (!isDeveloperTestMode() && !firebaseUser) {
+      showToast('Please sign in first to broadcast an urgent blood request.', 'error');
+      navigate('auth');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
       const requestData = {
-        userId: user.id,
-        patientName,
+        userId: firebaseUser?.uid || user?.id || 'guest',
+        patientName: patientName.trim() || 'Confidential Hospital Case',
         bloodGroup,
+        component,
         units,
         urgency,
         hospitalName,
-        hospitalAddress,
-        lat: userLocation.lat,
-        lng: userLocation.lng,
-        contactName,
+        hospitalAddress: hospitalAddress || `${district} Hospital / Blood Bank`,
+        district,
+        lat: userLocation?.lat ?? 26.52,
+        lng: userLocation?.lng ?? 88.72,
+        contactName: contactName || user?.name || 'Attendant',
         contactPhone,
         status: 'Open',
+        expiresAt,
         note,
         createdAt: new Date().toISOString()
       };
 
-      await addDoc(collection(db, 'blood_requests'), requestData);
-      alert(isDeveloperTestMode() ? 'Sandbox blood request recorded locally. No real donors or residents were notified.' : isBengali ? 'অনুরোধ সফলভাবে পোস্ট করা হয়েছে!' : 'Blood request posted successfully!');
+      const docRef = await addDoc(collection(db, 'blood_requests'), requestData);
+
+      if (!isDeveloperTestMode() && auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        fetch('/api/city/blood/notify-donors', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            bloodGroup,
+            hospitalName,
+            locality: district,
+            requestId: docRef.id,
+            urgency
+          })
+        }).catch(() => {});
+      }
+
+      showToast(
+        isDeveloperTestMode()
+          ? 'Sandbox blood request recorded locally. No real donors were notified.'
+          : isBengali
+          ? 'অনুরোধ সফলভাবে পোস্ট করা হয়েছে!'
+          : 'Blood request posted & matching opted-in donors alerted!',
+        'success'
+      );
       navigate('blood');
     } catch (err) {
       console.error('Error creating blood request:', err);
-      alert(isBengali ? 'অনুরোধ পোস্ট করতে সমস্যা হয়েছে।' : 'Failed to post blood request.');
+      showToast(isBengali ? 'অনুরোধ পোস্ট করতে সমস্যা হয়েছে।' : 'Failed to post blood request.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -116,18 +156,19 @@ export const CreateBloodRequestView: React.FC = () => {
             
             <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-[32px] p-6 space-y-4 shadow-xs">
               <div>
-                <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">Patient Name</label>
+                <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">
+                  Ward / Hospital Requisition Ref (Optional — kept private)
+                </label>
                 <input
                   type="text"
-                  required
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
-                  placeholder="Full name or Hospital Bed Ref"
+                  placeholder="Optional: e.g. Ward B / Bed 4 (Not shown publicly)"
                   className="w-full bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 text-sm font-bold text-[#11241C] dark:text-white focus:outline-none focus:border-red-500 transition-colors"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">Blood Group</label>
                   <select
@@ -141,6 +182,18 @@ export const CreateBloodRequestView: React.FC = () => {
                   </select>
                 </div>
                 <div>
+                  <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">Component</label>
+                  <select
+                    value={component}
+                    onChange={(e) => setComponent(e.target.value as BloodComponentType)}
+                    className="w-full bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 text-sm font-bold text-[#11241C] dark:text-white focus:outline-none transition-colors"
+                  >
+                    {BLOOD_COMPONENTS.map(comp => (
+                      <option key={comp} value={comp}>{comp}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">Units (Bags)</label>
                   <input
                     type="number"
@@ -148,10 +201,23 @@ export const CreateBloodRequestView: React.FC = () => {
                     max="10"
                     required
                     value={units}
-                    onChange={(e) => setUnits(parseInt(e.target.value))}
+                    onChange={(e) => setUnits(parseInt(e.target.value, 10) || 1)}
                     className="w-full bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 text-sm font-bold text-[#11241C] dark:text-white focus:outline-none focus:border-red-500 transition-colors"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-2 pl-1">District</label>
+                <select
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  className="w-full bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-4 text-sm font-bold text-[#11241C] dark:text-white focus:outline-none transition-colors"
+                >
+                  <option value="Jalpaiguri">Jalpaiguri</option>
+                  <option value="Siliguri / Darjeeling">Siliguri / Darjeeling</option>
+                  <option value="Alipurduar">Alipurduar</option>
+                  <option value="Cooch Behar">Cooch Behar</option>
+                </select>
               </div>
             </div>
           </div>

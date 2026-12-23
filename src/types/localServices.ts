@@ -362,7 +362,8 @@ export const RENTAL_SUBCATEGORIES: Record<RentalGroup, readonly string[]> = {
     'Hostel Accommodation',
     'Shop Rental',
     'Office Space',
-    'Warehouse Rental'
+    'Warehouse Rental',
+    'Event Hall Rental'
   ],
   equipment: [
     'Camera Rental',

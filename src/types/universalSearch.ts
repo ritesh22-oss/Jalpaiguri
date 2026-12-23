@@ -25,7 +25,10 @@ export type SearchEntityType =
   | 'bank'
   | 'education'
   | 'transport'
-  | 'civic';
+  | 'civic'
+  | 'krishi'
+  | 'tourism'
+  | 'emergency';
 
 export type SearchGroupKey =
   | 'services'
@@ -63,6 +66,7 @@ export type SearchIconKey =
   | 'alert'
   | 'shield'
   | 'newspaper'
+  | 'sprout'
   | 'search';
 
 export interface SearchRouteTarget {
@@ -143,6 +147,11 @@ export interface ResolvedSearchIntent {
     | 'courier'
     | 'civic'
     | 'news'
+    | 'krishi'
+    | 'water_haat'
+    | 'disaster_alert'
+    | 'tourism'
+    | 'emergency'
     | 'ambiguous';
   confidence: number;
   target?: SearchRouteTarget;
@@ -210,6 +219,7 @@ export const SEARCH_GROUP_META: Record<SearchGroupKey, { label: string; labelBn:
 
 export const ALLOWED_SEARCH_VIEWS = new Set([
   'nearby',
+  'workers',
   'worker-detail',
   'medical',
   'doctor-detail',
@@ -238,5 +248,8 @@ export const ALLOWED_SEARCH_VIEWS = new Set([
   'alerts',
   'maps-explorer',
   'city-pulse',
-  'city-pulse-detail'
+  'city-pulse-detail',
+  'krishi-connect',
+  'emergency',
+  'discover'
 ]);

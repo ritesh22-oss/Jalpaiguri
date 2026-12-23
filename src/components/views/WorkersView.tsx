@@ -24,26 +24,46 @@ import { NearbyGoogleMapPanel } from '../nearby/NearbyGoogleMapPanel';
 import { getWorkerDistance, isWorkerActive, isWorkerAvailable } from '../../utils/workerLocation';
 
 export const WorkersView: React.FC = () => {
-  const { goBack, navigate, setIsFilterOpen } = useNav();
-  const { workers, workerFilters, setWorkerFilters } = useApp();
+  const { goBack, navigate, setIsFilterOpen, activeParams } = useNav();
+  const { workers, workerFilters, setWorkerFilters, serviceRequests, updateServiceRequestStatus } = useApp();
   const { location } = useLocation();
 
   const [search, setSearch] = useState('');
+
+  React.useEffect(() => {
+    if (typeof activeParams?.category === 'string' && activeParams.category.trim()) {
+      setWorkerFilters((prev) => ({ ...prev, category: activeParams.category.trim() }));
+    }
+    if (typeof activeParams?.query === 'string' && activeParams.query.trim()) {
+      setSearch(activeParams.query.trim());
+    }
+  }, [activeParams?.category, activeParams?.query, setWorkerFilters]);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [selectedMarkerItem, setSelectedMarkerItem] = useState<NearbyItem | null>(null);
+  const [tutorSubjectFilter, setTutorSubjectFilter] = useState('');
+  const [tutorClassFilter, setTutorClassFilter] = useState('');
+  const [tutorBoardFilter, setTutorBoardFilter] = useState('All');
+  const [tutorModeFilter, setTutorModeFilter] = useState<'All' | 'Online' | 'Offline'>('All');
 
   const categories = [
     'All',
-    'Masi / Household Helper',
-    'Maid / Domestic Helper',
-    'Cook / Maharaj',
-    'Elderly Care / Patient Attendant',
+    'Home Tutors & Coaching',
     'Electrician',
     'Plumber',
     'Carpenter',
     'Painter',
-    'Cleaner',
-    'AC Repair'
+    'AC Repair',
+    'Computer & Mobile Repair',
+    'Drivers & Mechanics',
+    'Beauticians & Photographers',
+    'Cleaning & Pest Control',
+    'Packers & Movers',
+    'Event Services',
+    'Masi / Household Helper',
+    'Maid / Domestic Helper',
+    'Cook / Maharaj',
+    'Elderly Care / Patient Attendant',
+    'Cleaner'
   ];
 
   // Enrich active registered workers with live Haversine distance & coordinates
@@ -68,6 +88,7 @@ export const WorkersView: React.FC = () => {
 
   // Apply filters
   const filteredWorkers = useMemo(() => {
+    const isTutorCat = workerFilters.category === 'Home Tutors & Coaching';
     return liveWorkersWithDistance.filter(({ worker: w, distanceKm, locality }) => {
       if (workerFilters.category !== 'All' && w.category !== workerFilters.category) {
         return false;
@@ -78,7 +99,28 @@ export const WorkersView: React.FC = () => {
         const matchProf = w.profession.toLowerCase().includes(q);
         const matchArea = locality.toLowerCase().includes(q) || (w.serviceArea || '').toLowerCase().includes(q);
         const matchSkills = (w.skills || []).some((s) => s.toLowerCase().includes(q));
-        if (!matchName && !matchProf && !matchArea && !matchSkills) return false;
+        const matchTutor = (w.tutorProfile?.subjects || []).some((s) => s.toLowerCase().includes(q));
+        if (!matchName && !matchProf && !matchArea && !matchSkills && !matchTutor) return false;
+      }
+      if (isTutorCat) {
+        if (tutorSubjectFilter.trim()) {
+          const subQ = tutorSubjectFilter.toLowerCase().trim();
+          const subHay = `${(w.tutorProfile?.subjects || []).join(' ')} ${(w.skills || []).join(' ')} ${w.profession}`.toLowerCase();
+          if (!subHay.includes(subQ)) return false;
+        }
+        if (tutorClassFilter.trim()) {
+          const clsQ = tutorClassFilter.toLowerCase().trim();
+          const clsHay = `${(w.tutorProfile?.classes || []).join(' ')} ${w.description || ''}`.toLowerCase();
+          if (!clsHay.includes(clsQ)) return false;
+        }
+        if (tutorBoardFilter !== 'All') {
+          const b = (w.tutorProfile?.board || '').toLowerCase();
+          if (!b.includes(tutorBoardFilter.toLowerCase())) return false;
+        }
+        if (tutorModeFilter !== 'All') {
+          const m = w.tutorProfile?.mode || (w.tutorProfile?.homeTuition ? 'Offline' : 'Both');
+          if (m !== 'Both' && m !== tutorModeFilter) return false;
+        }
       }
       if (workerFilters.distance === '< 2 km' && distanceKm > 2.0) return false;
       if (workerFilters.distance === '< 5 km' && distanceKm > 5.0) return false;
@@ -99,7 +141,7 @@ export const WorkersView: React.FC = () => {
       }
       return true;
     });
-  }, [liveWorkersWithDistance, workerFilters, search]);
+  }, [liveWorkersWithDistance, workerFilters, search, tutorSubjectFilter, tutorClassFilter, tutorBoardFilter, tutorModeFilter]);
 
   const mapItems: NearbyItem[] = useMemo(() => {
     return filteredWorkers.map(({ worker: w, distanceKm, distanceText, lat, lng, locality }) => ({
@@ -277,6 +319,112 @@ export const WorkersView: React.FC = () => {
           })}
         </div>
 
+        {/* Conditional Home Tutors & Coaching Discovery Filter Strip */}
+        {workerFilters.category === 'Home Tutors & Coaching' && (
+          <div className="bg-sky-50/80 dark:bg-[#0F172A] border border-sky-200 dark:border-sky-800/50 rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold text-[#0284C7] dark:text-sky-300">
+                Tutor Discovery Filters • Self-declared tutor profiles
+              </span>
+              {(tutorSubjectFilter || tutorClassFilter || tutorBoardFilter !== 'All' || tutorModeFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTutorSubjectFilter('');
+                    setTutorClassFilter('');
+                    setTutorBoardFilter('All');
+                    setTutorModeFilter('All');
+                  }}
+                  className="text-[11px] font-bold text-[#007AFF] hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <input
+                type="text"
+                value={tutorSubjectFilter}
+                onChange={(e) => setTutorSubjectFilter(e.target.value)}
+                placeholder="Subject (Maths, Science...)"
+                className="bg-white dark:bg-[#1E293B] border border-[#D2CEBE] dark:border-white/10 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none"
+              />
+              <input
+                type="text"
+                value={tutorClassFilter}
+                onChange={(e) => setTutorClassFilter(e.target.value)}
+                placeholder="Class (6-10, HS...)"
+                className="bg-white dark:bg-[#1E293B] border border-[#D2CEBE] dark:border-white/10 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none"
+              />
+              <select
+                value={tutorBoardFilter}
+                onChange={(e) => setTutorBoardFilter(e.target.value)}
+                className="bg-white dark:bg-[#1E293B] border border-[#D2CEBE] dark:border-white/10 rounded-xl px-2.5 py-2 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none"
+              >
+                <option value="All">All Boards</option>
+                <option value="WBBSE">WBBSE</option>
+                <option value="WBCHSE">WBCHSE</option>
+                <option value="CBSE">CBSE</option>
+                <option value="ICSE">ICSE</option>
+              </select>
+              <select
+                value={tutorModeFilter}
+                onChange={(e) => setTutorModeFilter(e.target.value as 'All' | 'Online' | 'Offline')}
+                className="bg-white dark:bg-[#1E293B] border border-[#D2CEBE] dark:border-white/10 rounded-xl px-2.5 py-2 text-xs font-bold text-[#0F172A] dark:text-white focus:outline-none"
+              >
+                <option value="All">Online & Offline</option>
+                <option value="Offline">Offline / Home Tuition</option>
+                <option value="Online">Online</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Active Service Requests Summary Strip */}
+        {serviceRequests.length > 0 && (
+          <div className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-[#0B2A4A] dark:text-white">
+                Service Requests ({serviceRequests.length})
+              </span>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Approx. locality shared first
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {serviceRequests.slice(0, 3).map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5] dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-[#E8E4DA] dark:border-white/5"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-[#0F172A] dark:text-white">
+                      {req.workerName || req.serviceCategory}
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-1.5">
+                      • {req.approximateLocality || req.location}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/50 text-[#0284C7] dark:text-sky-300">
+                      {req.status}
+                    </span>
+                    {req.status === 'Pending' && (
+                      <button
+                        type="button"
+                        onClick={() => void updateServiceRequestStatus(req.id, 'Cancelled')}
+                        className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* MAP VIEW */}
         {viewMode === 'map' && (
           <NearbyGoogleMapPanel
@@ -379,10 +527,27 @@ export const WorkersView: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Tutor metadata or pricing row */}
+                    {worker.tutorProfile && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200 dark:border-sky-800/50">
+                          {worker.tutorProfile.subjects.slice(0, 3).join(', ')}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {worker.tutorProfile.board} • {worker.tutorProfile.mode}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">
+                          Self-registered tutor
+                        </span>
+                      </div>
+                    )}
+
                     {/* Pricing row */}
                     <div className="flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-white px-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-[#007AFF] dark:text-blue-400">{worker.startingPrice}</span>
+                        <span className="text-[#007AFF] dark:text-blue-400">
+                          {worker.tutorProfile?.feeRange || worker.startingPrice}
+                        </span>
                         {worker.monthlyRate && (
                           <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold bg-[#FAF8F5] dark:bg-white/5 px-2 py-0.5 rounded-md border border-[#E8E4DA] dark:border-white/10">
                             {worker.monthlyRate}

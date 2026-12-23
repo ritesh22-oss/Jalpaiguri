@@ -10,17 +10,24 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { EmptyState } from '../common/EmptyState';
 
+import { useLocation } from '../../context/LocationContext';
+
 export const WorkerRequestModalView: React.FC = () => {
   const { goBack, navigate, activeParams } = useNav();
   const { workers, requestWorkerService, showToast } = useApp();
   const { user } = useAuth();
+  const { location } = useLocation();
 
   const workerId = activeParams?.workerId;
   const worker = workerId ? workers.find((w) => w.id === workerId) : workers[0];
 
   const [serviceDate, setServiceDate] = useState('Tomorrow (Morning 9:00 AM - 12:00 PM)');
   const [problemDescription, setProblemDescription] = useState('');
-  const [address, setAddress] = useState(user?.location || 'Kadamtala, Jalpaiguri, WB');
+  const [approximateLocality, setApproximateLocality] = useState(
+    location?.locality ? `${location.locality}, Jalpaiguri` : 'Kadamtala, Jalpaiguri'
+  );
+  const [sharePreciseAddress, setSharePreciseAddress] = useState(false);
+  const [preciseAddress, setPreciseAddress] = useState(user?.location || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDone, setIsDone] = useState(false);
 
@@ -55,15 +62,23 @@ export const WorkerRequestModalView: React.FC = () => {
       showToast('Please describe what needs repair or servicing', 'error');
       return;
     }
+    if (!approximateLocality.trim()) {
+      showToast('Please enter your approximate locality (e.g. Kadamtala)', 'error');
+      return;
+    }
     setIsSubmitting(true);
     try {
       if (requestWorkerService) {
         await requestWorkerService({
           workerId: worker.id,
+          workerOwnerUid: worker.userId || '',
           workerName: worker.name,
           serviceCategory: worker.category || 'General Service',
-          description: problemDescription,
-          location: address,
+          description: problemDescription.trim(),
+          location: approximateLocality.trim(),
+          approximateLocality: approximateLocality.trim(),
+          preciseAddressConsented: sharePreciseAddress,
+          ...(sharePreciseAddress && preciseAddress.trim() ? { preciseAddress: preciseAddress.trim() } : {}),
           preferredDate: serviceDate,
           preferredTime: 'Morning / Afternoon'
         });
@@ -84,8 +99,10 @@ export const WorkerRequestModalView: React.FC = () => {
           <h2 className="text-2xl font-extrabold text-[#0F172A] dark:text-white tracking-tight">
             Booking Request Sent!
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-[280px] mx-auto">
-            {worker.name} has received your direct service request and will confirm the schedule via phone or chat.
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-[300px] mx-auto">
+            {worker.name} received your request with status <strong>Pending</strong> for{' '}
+            <strong>{approximateLocality}</strong>.
+            {!sharePreciseAddress && ' Your exact street address stays private until you confirm.'}
           </p>
         </div>
 
@@ -105,10 +122,10 @@ export const WorkerRequestModalView: React.FC = () => {
             Message {worker.name}
           </button>
           <button
-            onClick={() => navigate('home')}
+            onClick={() => navigate('worker-detail', { workerId: worker.id })}
             className="w-full py-3.5 rounded-2xl bg-white dark:bg-[#0F172A] border border-[#D2CEBE] dark:border-white/10 text-[#0F172A] dark:text-white font-bold text-sm hover:bg-[#FAF8F5] dark:hover:bg-slate-800 cursor-pointer"
           >
-            Back to Home
+            Track Status on Provider Profile
           </button>
         </div>
       </div>
@@ -176,20 +193,47 @@ export const WorkerRequestModalView: React.FC = () => {
           ></textarea>
         </div>
 
-        {/* Service Address */}
-        <div className="space-y-2">
-          <label className="block text-xs font-bold text-[#0F172A] dark:text-white uppercase">
-            Your Service Address in Jalpaiguri
+        {/* Privacy-first Approximate Locality + Optional Consent for Precise Address */}
+        <div className="space-y-3 bg-white dark:bg-[#0F172A] rounded-2xl p-4 border border-[#E8E4DA] dark:border-white/10">
+          <div>
+            <label className="block text-xs font-bold text-[#0F172A] dark:text-white uppercase mb-1.5">
+              Approximate Locality in Jalpaiguri *
+            </label>
+            <div className="flex items-center gap-2 bg-[#FAF8F5] dark:bg-slate-900 border border-[#D2CEBE] dark:border-white/10 rounded-2xl p-3">
+              <MapPin className="w-4 h-4 text-[#007AFF] dark:text-blue-400 shrink-0" />
+              <input
+                type="text"
+                required
+                value={approximateLocality}
+                onChange={(e) => setApproximateLocality(e.target.value)}
+                placeholder="e.g. Kadamtala, Dinbazar, Hakimpara"
+                className="w-full text-xs font-bold text-[#0F172A] dark:text-white bg-transparent focus:outline-none"
+              />
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              Only your approximate locality is shared initially. Share exact house/street address only when you consent.
+            </p>
+          </div>
+
+          <label className="flex items-start gap-2.5 text-xs font-semibold text-[#0F172A] dark:text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={sharePreciseAddress}
+              onChange={(e) => setSharePreciseAddress(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#007AFF] shrink-0"
+            />
+            <span>Share precise street/house address with worker in this request</span>
           </label>
-          <div className="flex items-center gap-2 bg-white dark:bg-[#0F172A] border border-[#D2CEBE] dark:border-white/10 rounded-2xl p-3">
-            <MapPin className="w-4 h-4 text-[#007AFF] dark:text-blue-400 shrink-0" />
+
+          {sharePreciseAddress && (
             <input
               type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full text-xs font-bold text-[#0F172A] dark:text-white bg-transparent focus:outline-none"
+              value={preciseAddress}
+              onChange={(e) => setPreciseAddress(e.target.value)}
+              placeholder="House no., lane, and nearest landmark..."
+              className="w-full bg-[#FAF8F5] dark:bg-slate-900 border border-[#D2CEBE] dark:border-white/10 rounded-2xl p-3 text-xs font-semibold text-[#0F172A] dark:text-white focus:outline-none"
             />
-          </div>
+          )}
         </div>
 
         <button

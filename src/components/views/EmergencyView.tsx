@@ -16,13 +16,19 @@ import {
   Compass,
   MapPin,
   Globe,
-  Camera
+  Camera,
+  ExternalLink,
+  X,
+  ShieldAlert,
+  Smartphone
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { JPGLogo } from '../common/JPGLogo';
 import { UploadPlacePhotoModal } from '../common/UploadPlacePhotoModal';
+import { apiUrl } from '../../lib/apiUrl';
+import { PoliceStationRecord } from '../../types/cityUpgrade';
 
 export const EmergencyView: React.FC = () => {
   const { goBack, navigate } = useNav();
@@ -30,12 +36,29 @@ export const EmergencyView: React.FC = () => {
   const { isBengali, toggleLanguage, formatNumber } = useLanguage();
   const [uploadPlace, setUploadPlace] = useState<{ id: string; name: string; category: string } | null>(null);
   const [customThumbs, setCustomThumbs] = useState<Record<string, string>>({});
+  const [policeStations, setPoliceStations] = useState<PoliceStationRecord[]>([]);
+  const [pendingDial, setPendingDial] = useState<{ number: string; label: string } | null>(null);
 
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('jpg_custom_thumbnails') || '{}');
       setCustomThumbs(stored);
     } catch {}
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl('/api/city/tourism'))
+      .then((res) => (res.ok ? res.json() : { policeStations: [] }))
+      .then((data) => {
+        if (active) setPoliceStations(Array.isArray(data?.policeStations) ? data.policeStations : []);
+      })
+      .catch(() => {
+        if (active) setPoliceStations([]);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const emergencyTiles = [
@@ -106,13 +129,7 @@ export const EmergencyView: React.FC = () => {
   ];
 
   const handleTileClick = (number: string, label: string) => {
-    const confirmMessage = isBengali
-      ? `${label} এর জন্য জরুরি নম্বরে কল করবেন?\nনম্বর: ${number}`
-      : `Direct emergency dial for ${label}: ${number}\n\nCall now?`;
-    const confirmCall = confirm(confirmMessage);
-    if (confirmCall) {
-      openResidentContact(`tel:${number}`);
-    }
+    setPendingDial({ number, label });
   };
 
   return (
@@ -320,7 +337,13 @@ export const EmergencyView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => alert(isBengali ? 'হাসপাতাল রোড দিয়ে জলপাইগুড়ি জেলা হাসপাতালে দিকনির্দেশ প্রদর্শিত হচ্ছে' : 'Navigating to Jalpaiguri District Hospital via Hospital Road')}
+                onClick={() =>
+                  navigate('maps-explorer', {
+                    lat: 26.5204,
+                    lng: 88.7186,
+                    query: 'Jalpaiguri District Hospital'
+                  })
+                }
                 className="py-2.5 px-3 rounded-2xl bg-[#FAF8F5] dark:bg-[#121E19] border border-[#D2CEBE] dark:border-white/10 text-[#11241C] dark:text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#F3F0E6] dark:hover:bg-[#1C2C24] active:scale-95 transition-all cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" />
@@ -373,7 +396,13 @@ export const EmergencyView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => alert(isBengali ? 'কোর্ট চত্বর দিয়ে কোতোয়ালি থানায় দিকনির্দেশ প্রদর্শিত হচ্ছে' : 'Navigating to Kotwali Police Station via Court Complex')}
+                onClick={() =>
+                  navigate('maps-explorer', {
+                    lat: 26.5221,
+                    lng: 88.7254,
+                    query: 'Jalpaiguri Kotwali Police Station'
+                  })
+                }
                 className="py-2.5 px-3 rounded-2xl bg-[#FAF8F5] dark:bg-[#121E19] border border-[#D2CEBE] dark:border-white/10 text-[#11241C] dark:text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#F3F0E6] dark:hover:bg-[#1C2C24] active:scale-95 transition-all cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" />
@@ -426,7 +455,13 @@ export const EmergencyView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => alert(isBengali ? 'স্টেশন রোড দিয়ে দমকল কেন্দ্রে দিকনির্দেশ প্রদর্শিত হচ্ছে' : 'Navigating to Fire Station via Station Road')}
+                onClick={() =>
+                  navigate('maps-explorer', {
+                    lat: 26.5152,
+                    lng: 88.7235,
+                    query: 'Jalpaiguri Fire Station'
+                  })
+                }
                 className="py-2.5 px-3 rounded-2xl bg-[#FAF8F5] dark:bg-[#121E19] border border-[#D2CEBE] dark:border-white/10 text-[#11241C] dark:text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#F3F0E6] dark:hover:bg-[#1C2C24] active:scale-95 transition-all cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" />
@@ -435,7 +470,186 @@ export const EmergencyView: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Cybercrime 1930 & Sanchar Saathi Digital Safety Section */}
+        <section className="space-y-3 pt-2">
+          <h2 className="text-base font-extrabold text-[#11241C] dark:text-white flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
+            <span>{isBengali ? 'সাইবার সুরক্ষা ও হারানো মোবাইল ব্লক' : 'Cybercrime & Digital Safety Helplines'}</span>
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white dark:bg-[#17231E] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 space-y-2.5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    National Helpline · 1930
+                  </span>
+                  <h3 className="text-sm font-extrabold text-[#11241C] dark:text-white mt-0.5">
+                    {isBengali ? 'জাতীয় সাইবার ক্রাইম ও আর্থিক জালিয়াতি' : 'National Cybercrime & UPI Fraud Helpline'}
+                  </h3>
+                </div>
+              </div>
+              <p className="text-xs text-[#55685F] dark:text-[#A2B3AA]">
+                {isBengali
+                  ? 'অনলাইন ব্যাংকিং বা UPI প্রতারণা হলে দ্রুত ১৯৩০ নম্বরে কল করুন এবং cybercrime.gov.in পোর্টালে অভিযোগ জানান।'
+                  : 'Report UPI/online banking scams immediately on 1930 or file online at cybercrime.gov.in.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTileClick('1930', isBengali ? 'সাইবার ক্রাইম হেল্পলাইন ১৯৩০' : 'Cybercrime Helpline 1930')}
+                  className="min-h-[40px] px-3 py-2 rounded-xl bg-[#007AFF] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call 1930</span>
+                </button>
+                <a
+                  href="https://cybercrime.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#D2CEBE] dark:border-white/10 text-xs font-bold text-[#11241C] dark:text-white inline-flex items-center gap-1.5"
+                >
+                  <span>cybercrime.gov.in</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-[#17231E] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 space-y-2.5 shadow-xs">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+                  DoT Official Portal
+                </span>
+                <h3 className="text-sm font-extrabold text-[#11241C] dark:text-white mt-0.5 flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
+                  <span>{isBengali ? 'সঞ্চার সাথী (চুরি বা হারানো ফোন ব্লক)' : 'Sanchar Saathi (Lost / Stolen Phone Block)'}</span>
+                </h3>
+              </div>
+              <p className="text-xs text-[#55685F] dark:text-[#A2B3AA]">
+                {isBengali
+                  ? 'হারানো বা চুরি হওয়া মোবাইলের IMEI ব্লক করতে ও আপনার নামের সিম কার্ড যাচাই করতে সঞ্চার সাথী পোর্টাল ব্যবহার করুন।'
+                  : 'Block lost/stolen mobile IMEI via CEIR and inspect mobile connections issued in your name officially.'}
+              </p>
+              <a
+                href="https://sancharsaathi.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#007AFF] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <span>Open Sanchar Saathi</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Verified Police Stations Directory */}
+        {policeStations.length > 0 && (
+          <section className="space-y-3 pt-2">
+            <h2 className="text-base font-extrabold text-[#11241C] dark:text-white flex items-center gap-2">
+              <Shield className="w-4 h-4 text-[#007AFF] dark:text-sky-400" />
+              <span>{isBengali ? 'জলপাইগুড়ি পুলিশ ও বিশেষ ডেস্ক' : 'Jalpaiguri Police & Safety Desks'}</span>
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {policeStations.map((ps) => (
+                <div
+                  key={ps.id}
+                  className="bg-white dark:bg-[#17231E] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 space-y-2 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#11241C] dark:text-white whitespace-normal break-words">
+                        {isBengali && ps.nameBn ? ps.nameBn : ps.name}
+                      </h3>
+                      <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">{ps.jurisdiction}</p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA]">{ps.address}</p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {ps.phone && (
+                      <button
+                        type="button"
+                        onClick={() => handleTileClick(ps.phone!, ps.name)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#007AFF] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{ps.phone}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate('maps-explorer', { lat: ps.lat, lng: ps.lng, query: ps.name })}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FAF8F5] dark:bg-white/5 border border-[#D2CEBE] dark:border-white/10 text-xs font-bold text-[#11241C] dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>{isBengali ? 'দিকনির্দেশ' : 'Directions'}</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
+
+      {/* In-UI Emergency Dial Confirmation Modal (Replaces window.confirm) */}
+      {pendingDial && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingDial(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#17231E] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                  {isBengali ? 'জরুরি কল নিশ্চিতকরণ' : 'Confirm Emergency Call'}
+                </span>
+                <h3 className="text-base font-extrabold text-[#11241C] dark:text-white mt-0.5 whitespace-normal break-words">
+                  {pendingDial.label}
+                </h3>
+                <p className="text-sm font-black text-[#007AFF] dark:text-sky-400 mt-1 tabular-nums">
+                  {pendingDial.number}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDial(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingDial(null)}
+                className="min-h-[44px] rounded-2xl bg-[#FAF8F5] dark:bg-white/5 border border-[#D2CEBE] dark:border-white/10 text-xs font-bold text-[#11241C] dark:text-white cursor-pointer"
+              >
+                {isBengali ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingDial.number;
+                  setPendingDial(null);
+                  openResidentContact(`tel:${target}`);
+                }}
+                className="min-h-[44px] rounded-2xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{isBengali ? 'এখনই কল করুন' : 'Dial Now'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {uploadPlace && (
         <UploadPlacePhotoModal
