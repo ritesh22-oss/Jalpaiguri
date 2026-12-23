@@ -34,7 +34,7 @@ function tag(block: string, name: string): string {
   return decodeXml(block.match(new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)<\\/${escaped}>`, 'i'))?.[1] || '');
 }
 
-function parseCap(xml: string): { identifier: string; sender: string; msgType: string; status: string; event: string; urgency: string; severity: string; certainty: string; sent: string; effective: string; expires: string; headline: string; description: string; instruction: string; areaDesc: string; polygon: string; references: string } | null {
+export function parseSachetCapXml(xml: string): { identifier: string; sender: string; msgType: string; status: string; event: string; urgency: string; severity: string; certainty: string; sent: string; effective: string; expires: string; headline: string; description: string; instruction: string; areaDesc: string; polygon: string; references: string } | null {
   const alert = xml.match(/<(?:\w+:)?alert\b[^>]*>([\s\S]*?)<\/(?:\w+:)?alert>/i)?.[1];
   const info = alert?.match(/<(?:\w+:)?info\b[^>]*>([\s\S]*?)<\/(?:\w+:)?info>/i)?.[1];
   if (!alert || !info) return null;
@@ -48,7 +48,7 @@ function parseCap(xml: string): { identifier: string; sender: string; msgType: s
   };
 }
 
-async function parseSachetFeed(xml: string): Promise<DisasterAlertRecord[]> {
+export async function parseSachetFeedXml(xml: string): Promise<DisasterAlertRecord[]> {
   const nowMs = Date.now();
   const out: DisasterAlertRecord[] = [];
   let capFetchFailures = 0;
@@ -65,7 +65,7 @@ async function parseSachetFeed(xml: string): Promise<DisasterAlertRecord[]> {
     const hint = `${title} ${tag(block, 'description')}`;
     if (!/jalpaiguri|जलपाईगुड़ी|west bengal|পশ্চিমবঙ্গ|পশ্চিম বঙ্গ/i.test(hint)) continue;
     if (Number.isFinite(dateMs) && dateMs > nowMs + 6 * 60 * 60 * 1000) continue;
-    let cap: ReturnType<typeof parseCap> = null;
+    let cap: ReturnType<typeof parseSachetCapXml> = null;
     try {
       const previousCap = capCache.get(link);
       const capResponse = await fetch(link, {
@@ -73,12 +73,12 @@ async function parseSachetFeed(xml: string): Promise<DisasterAlertRecord[]> {
         signal: AbortSignal.timeout(6_000)
       });
       if (capResponse.status === 304 && previousCap) {
-        cap = parseCap(previousCap.xml);
+        cap = parseSachetCapXml(previousCap.xml);
       } else if (capResponse.ok) {
         const capXml = await capResponse.text();
         if (capXml.length <= 1_000_000) {
           capCache.set(link, { xml: capXml, etag: capResponse.headers.get('etag') });
-          cap = parseCap(capXml);
+          cap = parseSachetCapXml(capXml);
         }
       } else capFetchFailures++;
     } catch { capFetchFailures++; /* keep the RSS entry out until CAP geography can be verified */ }
@@ -138,7 +138,7 @@ export async function getSachetFeedState(force = false): Promise<SachetFeedState
       if (!response.ok) throw new Error(`SACHET returned HTTP ${response.status}`);
       const xml = await response.text();
       if (xml.length > MAX_FEED_BYTES || !/<rss\b|<rdf:RDF\b/i.test(xml)) throw new Error('SACHET feed response was invalid or too large');
-      const next: SachetFeedState = { checkedAt, fetchedAt: checkedAt, available: true, items: await parseSachetFeed(xml), capFetchFailures: lastCapFetchFailures };
+      const next: SachetFeedState = { checkedAt, fetchedAt: checkedAt, available: true, items: await parseSachetFeedXml(xml), capFetchFailures: lastCapFetchFailures };
       feedEtag = response.headers.get('etag') || feedEtag;
       cached = next;
       lastCheckMs = Date.now();
