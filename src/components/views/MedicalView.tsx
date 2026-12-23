@@ -793,6 +793,12 @@ export const MedicalView: React.FC = () => {
     }>;
   }, [selectedEstablishment, locations, allDoctors, schedules]);
 
+  const isHealthHome = activeTab === 'all' && viewMode === 'list' && !search.trim() && !selectedDoctor && !selectedEstablishment && !selectedCamp && !organizeWizardOpen && !editingCamp;
+  const nearbyHomeEntries = [
+    ...allDoctors.slice(0, 3).map((doctor) => ({ kind: 'doctor' as const, id: doctor.id, title: doctor.name, subtitle: doctor.specialty, address: doctor.address || doctor.primaryChamberName || localityDisplay, doctor })),
+    ...allEstablishments.slice(0, 5).map((place) => ({ kind: 'place' as const, id: place.id, title: place.name, subtitle: place.categoryLabel, address: place.address || place.locality, place }))
+  ].slice(0, 5);
+
   return (
     <div className="w-full min-h-full bg-gradient-to-b from-[#EFF6FF] via-[#F7FBFF] to-white dark:from-[#060E1F] dark:via-[#0B1730] dark:to-[#071022] pb-28 select-none overflow-x-clip">
       {/* Light-Blue / Cyan Gradient Header (Navy in Dark Mode) */}
@@ -811,13 +817,7 @@ export const MedicalView: React.FC = () => {
               </button>
               <div className="min-w-0">
                 <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
-                  {activeTab === 'pharmacies'
-                    ? isBengali
-                      ? 'ফার্মেসি ও ওষুধের দোকান'
-                      : 'Pharmacies & Medical Stores'
-                    : isBengali
-                    ? 'ডাক্তার ও স্বাস্থ্য পরিষেবা'
-                    : 'Doctors & Healthcare'}
+                  {isBengali ? 'এমওয়াইজেপিজি হেলথ' : 'MYJPG Health'}
                 </h1>
                 <p className="text-[11px] font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1">
                   <MapPin className="w-3 h-3 shrink-0" />
@@ -892,6 +892,7 @@ export const MedicalView: React.FC = () => {
           </div>
 
           {/* Separate List View & Map View Buttons */}
+          {!isHealthHome && <>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
@@ -959,6 +960,8 @@ export const MedicalView: React.FC = () => {
               );
             })}
           </div>
+
+          </>}
         </div>
       </header>
 
@@ -970,8 +973,68 @@ export const MedicalView: React.FC = () => {
           </div>
         )}
 
+        {isHealthHome && (
+          <div className="space-y-6">
+            <HealthHeroAndActions
+              isBengali={isBengali}
+              activeCampsCount={healthCamps.filter((camp) => camp.status === 'published' || camp.status === 'ongoing').length}
+              onSelectCategory={(tab) => setActiveTab(tab as HealthcareTab | 'camps')}
+              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+            />
+
+            <section className="space-y-3" aria-label={isBengali ? 'নিকটবর্তী স্বাস্থ্যসেবা' : 'Healthcare near you'}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">{isBengali ? 'আপনার কাছাকাছি স্বাস্থ্যসেবা' : 'Healthcare near you'}</h2>
+                <button type="button" onClick={() => { setActiveTab('map'); setViewMode('map'); }} className="text-xs font-bold text-sky-600 dark:text-sky-300 cursor-pointer">{isBengali ? 'ম্যাপ দেখুন' : 'View map'}</button>
+              </div>
+              <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
+                {nearbyHomeEntries.length === 0 ? (
+                  <div className="w-full rounded-2xl border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0F1E3A] p-4 text-sm text-slate-600 dark:text-slate-300">
+                    {isBengali ? 'এই মুহূর্তে দেখানোর মতো যাচাইকৃত স্বাস্থ্যসেবা নেই।' : 'No verified nearby healthcare listings are available right now.'}
+                  </div>
+                ) : nearbyHomeEntries.map((entry) => (
+                  <button
+                    type="button"
+                    key={`${entry.kind}-${entry.id}`}
+                    onClick={() => entry.kind === 'doctor' ? handleOpenDoctor(entry.doctor, 'chambers') : setSelectedEstablishment(entry.place)}
+                    className="min-w-[260px] max-w-[360px] flex-1 snap-start rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0F1E3A] px-3 py-3 flex items-center gap-3 text-left shadow-xs hover:border-sky-300 cursor-pointer"
+                  >
+                    <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-sky-50 dark:bg-slate-800">
+                      <HealthcarePhoto
+                        src={entry.kind === 'doctor' ? entry.doctor.photoUrl : entry.place.coverPhotoUrl}
+                        placeId={entry.kind === 'place' ? entry.place.placeId : undefined}
+                        photoRef={entry.kind === 'place' ? entry.place.photoRef : undefined}
+                        kind={entry.kind === 'doctor' ? 'doctor' : entry.place.type}
+                        alt={entry.title}
+                        initials={entry.kind === 'doctor' ? getInitials(entry.title) : undefined}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">{entry.title}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">{entry.subtitle}</p>
+                      <p className="mt-1 text-[11px] text-slate-400 line-clamp-1">{entry.address}</p>
+                    </div>
+                    <span className="text-sky-600 dark:text-sky-300 text-xs font-bold">›</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <HealthCampsFeedSection
+              camps={healthCamps}
+              userLocation={{ lat: userLat, lng: userLng }}
+              registrationsMap={userRegistrations}
+              isBengali={isBengali}
+              compactStrip
+              onSelectCamp={(camp) => setSelectedCamp(camp)}
+              onExploreAll={() => setActiveTab('camps')}
+              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+            />
+          </div>
+        )}
+
         {/* Doctor Specialty Horizontal Filter Chips (20 specialties) */}
-        {(activeTab === 'all' || activeTab === 'doctors') && (
+        {!isHealthHome && (activeTab === 'all' || activeTab === 'doctors') && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-black uppercase tracking-wider text-sky-800 dark:text-sky-300">
@@ -1007,7 +1070,7 @@ export const MedicalView: React.FC = () => {
         )}
 
         {/* Compact Emergency Notice — Red strictly reserved for Emergency */}
-        <div className="rounded-3xl bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 p-4 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {!isHealthHome && <div className="rounded-3xl bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 p-4 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <p className="text-[10.5px] font-black uppercase tracking-wider text-cyan-100">
               {isBengali ? 'জলপাইগুড়ি স্বাস্থ্য নির্দেশিকা' : 'Jalpaiguri Healthcare Directory'}
@@ -1040,7 +1103,7 @@ export const MedicalView: React.FC = () => {
               108 / SOS
             </button>
           </div>
-        </div>
+        </div>}
 
         {/* Discovery Info / Partial Notice */}
         {discoveryError && (
@@ -1051,7 +1114,7 @@ export const MedicalView: React.FC = () => {
         )}
 
         {/* Recently Viewed Doctors Strip */}
-        {viewMode === 'list' && (activeTab === 'all' || activeTab === 'doctors') && recentDoctorProfiles.length > 0 && (
+        {!isHealthHome && viewMode === 'list' && (activeTab === 'all' || activeTab === 'doctors') && recentDoctorProfiles.length > 0 && (
           <section className="space-y-2">
             <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-sky-300/80">
               {isBengali ? 'সম্প্রতি দেখা ডাক্তার' : 'Recently Viewed Doctors'}
@@ -1084,7 +1147,7 @@ export const MedicalView: React.FC = () => {
           </section>
         )}
 
-        {selectedCamp ? (
+        {isHealthHome ? null : selectedCamp ? (
           <HealthCampDetailsView
             camp={selectedCamp}
             isBengali={isBengali}

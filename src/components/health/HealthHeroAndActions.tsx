@@ -6,7 +6,6 @@ import {
   FlaskConical,
   Syringe,
   CalendarPlus,
-  ShieldCheck,
   Compass
 } from 'lucide-react';
 import { HEALTH_HERO_ILLUSTRATION } from '../../services/healthConnectService';
@@ -36,10 +35,7 @@ export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#007AFF] dark:text-cyan-300">
-                  {isBengali ? 'এমওয়াইজেপিজি হেলথ' : 'MYJPG Health'}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                  {activeCampsCount} {isBengali ? 'আসন্ন স্বাস্থ্য ও টিকাদান শিবির' : 'verified health & vaccination camps'}
+                  {activeCampsCount} {isBengali ? 'যাচাইকৃত আসন্ন স্বাস্থ্য শিবির' : 'verified upcoming health camps'}
                 </p>
               </div>
             </div>
@@ -59,23 +55,15 @@ export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectCategory('doctors')}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#007AFF] hover:bg-blue-700 text-white px-4 py-2.5 text-xs font-bold shadow-sm transition-transform active:scale-[0.98] cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0788C9] hover:bg-sky-700 text-white px-5 py-2.5 text-sm font-bold shadow-sm transition-transform active:scale-[0.98] cursor-pointer"
               >
                 <Compass className="w-4 h-4" />
-                <span>{isBengali ? 'ডাক্তার খুঁজুন' : 'Explore Doctors'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOrganizeCamp}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-[#132544] border border-sky-200 dark:border-sky-800/50 text-sky-700 dark:text-sky-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 px-3.5 py-2.5 text-xs font-bold transition-transform active:scale-[0.98] cursor-pointer"
-              >
-                <CalendarPlus className="w-4 h-4" />
-                <span>{isBengali ? 'স্বাস্থ্য শিবির আয়োজন' : 'Organize Camp'}</span>
+                <span>{isBengali ? 'কাছাকাছি দেখুন' : 'Explore nearby'}</span>
               </button>
             </div>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0B132B] aspect-[16/9] shadow-xs">
+          <div className="relative rounded-2xl overflow-hidden border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0B132B] aspect-square sm:aspect-[4/3] shadow-xs md:max-w-[180px] md:justify-self-end">
             <img
               src={HEALTH_HERO_ILLUSTRATION}
               alt={isBengali ? 'জলপাইগুড়ি স্বাস্থ্য সেবা ও কমিউনিটি ক্যাম্প' : 'Jalpaiguri healthcare and community camp discovery'}
