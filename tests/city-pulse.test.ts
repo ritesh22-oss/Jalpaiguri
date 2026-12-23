@@ -13,6 +13,7 @@ import {
   formatRelativeTime,
   getFreshnessTierLabel,
   getScopeLabel,
+  prioritizeCityPulseUpdates,
 } from '../src/utils/cityPulseUtils';
 
 test('parseRssFeedXml unwraps Bing apiclick URLs and cleans publisher suffixes', () => {
@@ -180,7 +181,7 @@ test('deduplicateAndMergeItems merges matching stories across publishers', () =>
   assert.equal(merged[0].titleBn, 'জলপাইগুড়ি পুরসভার পানীয় জলের লাইন মেরামতির ঘোষণা');
 });
 
-test('selectProgressiveNewsWindow expands windows progressively until >=5 items and labels freshness tiers', () => {
+test('selectProgressiveNewsWindow keeps today news separate from older updates', () => {
   const nowMs = Date.parse('2026-12-20T12:00:00+05:30');
   const makeItem = (idx: number, hoursAgo: number, isEvent = false): CityNewsItem => {
     const pubIso = new Date(nowMs - hoursAgo * 3600 * 1000).toISOString();
@@ -209,7 +210,7 @@ test('selectProgressiveNewsWindow expands windows progressively until >=5 items 
     };
   };
 
-  // Only 2 items within 24h, 6 more within 7d -> must expand to 168h (7d) to hit >=8 threshold
+  // Two stories were published today; older stories should not be mixed into today's feed.
   const samplePool = [
     makeItem(1, 3),
     makeItem(2, 12),
@@ -223,11 +224,33 @@ test('selectProgressiveNewsWindow expands windows progressively until >=5 items 
   ];
 
   const windowRes = selectProgressiveNewsWindow(samplePool, nowMs);
-  assert.equal(windowRes.activeWindowHours, 168);
-  assert.equal(windowRes.items.length, 8); // 2 within 24h + 5 within 7d + 1 upcoming event
+  assert.equal(windowRes.activeWindowHours, 24);
+  assert.equal(windowRes.items.length, 3); // 2 current stories plus one upcoming event
   assert.equal(windowRes.items.find((i) => i.id === 'cp_1')?.freshnessTier, 'latest');
-  assert.equal(windowRes.items.find((i) => i.id === 'cp_3')?.freshnessTier, 'recent');
+  assert.equal(windowRes.items.some((i) => i.id === 'cp_3'), false);
   assert.equal(windowRes.items.find((i) => i.id === 'cp_9')?.freshnessTier, 'event');
+
+  const clientPreferred = prioritizeCityPulseUpdates(samplePool, nowMs);
+  assert.deepEqual(clientPreferred.map((item) => item.id), ['cp_1', 'cp_2', 'cp_9']);
+});
+
+test('selectProgressiveNewsWindow falls back to the last seven days only when today has no news', () => {
+  const nowMs = Date.parse('2026-12-20T12:00:00+05:30');
+  const oldWeekStory = {
+    id: 'week-old', title: 'Older verified Jalpaiguri story', summary: 'A verified story.',
+    category: 'Latest' as const, locality: 'Jalpaiguri City', scope: 'city' as const,
+    freshnessTier: 'recent' as const, city: 'Jalpaiguri' as const,
+    publishedAt: new Date(nowMs - 6 * 24 * 60 * 60 * 1000).toISOString(),
+    publishedTimePrecision: 'datetime' as const,
+    discoveredAt: new Date(nowMs).toISOString(), updatedAt: new Date(nowMs).toISOString(),
+    sourceVerificationAt: new Date(nowMs).toISOString(),
+    sources: [{ title: 'Story', publisher: 'Verified Source', url: 'https://example.org/story' }],
+    priority: 'normal' as const, verificationStatus: 'verified' as const,
+    hasVerifiedImage: false, revision: 1, deduplicationKey: 'old-week-story',
+  } satisfies CityNewsItem;
+  const result = selectProgressiveNewsWindow([oldWeekStory], nowMs);
+  assert.equal(result.activeWindowHours, 168);
+  assert.equal(result.items[0].id, 'week-old');
 });
 
 test('formatRelativeTime and labels obey IST datetime vs date-only precision rules', () => {

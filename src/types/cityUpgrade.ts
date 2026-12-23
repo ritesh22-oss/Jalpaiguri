@@ -200,6 +200,15 @@ export interface DisasterAlertRecord {
   verificationStatus: VerificationStatus;
   lat?: number;
   lng?: number;
+  capDetails?: {
+    msgType?: string;
+    status?: string;
+    urgency?: string;
+    certainty?: string;
+    effective?: string;
+    polygon?: string;
+    references?: string;
+  };
 }
 
 export interface BskCentreRecord {

@@ -396,9 +396,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed whitespace-normal break-words">
                       {isBengali && alert.descriptionBn ? alert.descriptionBn : alert.description}
                     </p>
-                    <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                      {alert.officialInstructions}
-                    </p>
+                    {alert.officialInstructions && <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{alert.officialInstructions}</p>}
                     <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
                       <span>{alert.sourceName}</span>
                       {alert.sourceUrl && (
@@ -422,8 +420,8 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
               <ShieldAlert className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
               <span>
                 {isBengali
-                  ? 'এই মুহূর্তে কোনো সক্রিয় প্রশাসনিক দুর্যোগ সতর্কতা প্রকাশিত হয়নি। সরকারি বুলেটিন দেখতে NDMA SACHET খুলুন।'
-                  : 'No active severe disaster advisory published for Jalpaiguri right now. Check NDMA SACHET for live IMD district bulletins.'}
+                  ? 'MYJPG-তে বর্তমানে জলপাইগুড়ির সঙ্গে মেলা কোনো সক্রিয় SACHET CAP সতর্কতা নেই। এর অর্থ নিরাপদ অবস্থা নিশ্চিত নয়; সর্বশেষ নির্দেশনার জন্য সরকারি পোর্টাল দেখুন।'
+                  : 'MYJPG has no active SACHET CAP alert matching Jalpaiguri right now. This does not confirm safe conditions; check official channels for current instructions.'}
               </span>
             </div>
           )}

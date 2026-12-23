@@ -996,20 +996,15 @@ export function selectProgressiveNewsWindow(
       return Number.isFinite(pubMs) && nowMs - pubMs <= maxAgeMs;
     });
 
-  let selected = within(H24_MS);
+  // Keep today's verified stories as today's feed, even when coverage is sparse.
+  // Expanding just to fill a card count made week-old stories appear beside new ones.
+  const today = within(H24_MS);
+  let selected = today;
   let activeWindowHours = 24;
-
-  if (selected.length < 8) {
-    selected = within(H48_MS);
-    activeWindowHours = 48;
-  }
-  if (selected.length < 8) {
-    selected = within(D7_MS);
-    activeWindowHours = 168;
-  }
-  if (selected.length < 8) {
-    selected = valid;
-    activeWindowHours = 720;
+  if (today.length === 0) {
+    const recentWeek = within(D7_MS);
+    selected = recentWeek.length > 0 ? recentWeek : valid;
+    activeWindowHours = recentWeek.length > 0 ? 168 : 720;
   }
 
   // Keep up to 24 verified items for feed; sorted newest & highest editorial quality first

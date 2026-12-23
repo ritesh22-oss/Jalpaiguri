@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { apiKeyService } from './apiKeyService';
 import {
   CATEGORY_LABELS,
   DiscoverCategoryId,
@@ -315,7 +316,7 @@ export function getGeminiCopyHealth() {
 }
 
 /**
- * Optional server-side background Gemini copy generator using the Interactions API (`gemini-helium`).
+ * Optional server-side background Gemini copy generator using the configured Flash-Lite model.
  * Strictly sanitized: never receives raw histories, emails, phone numbers, exact GPS, or sensitive traits.
  * Never blocks callers on quota failure — falls back cleanly to local EN/BN/Banglish templates.
  */
@@ -368,7 +369,7 @@ export async function generateContextualCopy(
     };
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: apiKeyService.getGeminiModel(),
       system_instruction: [
         'You write short, friendly local discovery copy for MYJPG (Jalpaiguri civic app).',
         languageInstructions[req.language],

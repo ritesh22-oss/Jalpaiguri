@@ -1,6 +1,7 @@
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { apiUrl } from '../lib/apiUrl';
 import { db } from '../lib/firebase';
+import { prioritizeCityPulseUpdates } from '../utils/cityPulseUtils';
 
 export type CityNewsCategory =
   | 'Latest'
@@ -131,13 +132,13 @@ function readLocalNewsCache(): CityNewsItem[] {
 }
 
 export function getCachedNewsSnapshot(): CityNewsItem[] {
-  return readLocalNewsCache();
+  return prioritizeCityPulseUpdates(readLocalNewsCache());
 }
 
 function persistNewsCache(items: CityNewsItem[]) {
   try {
-    const verified = items.filter((item) => item?.id && item?.title && item.verificationStatus === 'verified' && Array.isArray(item.sources) && item.sources.length > 0);
-    if (verified.length > 0) localStorage.setItem(LOCAL_NEWS_CACHE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), items: verified.slice(0, 80) }));
+    const verified = prioritizeCityPulseUpdates([...readLocalNewsCache(), ...items]);
+    if (verified.length > 0) localStorage.setItem(LOCAL_NEWS_CACHE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), items: verified }));
   } catch {
     // Storage can be disabled or full; Firestore/API remain available.
   }
@@ -145,7 +146,10 @@ function persistNewsCache(items: CityNewsItem[]) {
 
 export function cacheArticleSnapshot(item: CityNewsItem) {
   if (item?.id) {
-    articleSnapshotCache.set(item.id, item);
+    const previous = articleSnapshotCache.get(item.id);
+    if (!previous || Date.parse(item.updatedAt || '') >= Date.parse(previous.updatedAt || '')) {
+      articleSnapshotCache.set(item.id, item);
+    }
   }
 }
 
@@ -216,8 +220,9 @@ export function subscribeToCityNewsFirestore(onItems: (items: CityNewsItem[]) =>
           }
         });
         if (loaded.length > 0) {
-          persistNewsCache(loaded);
-          onItems(loaded);
+          const preferred = prioritizeCityPulseUpdates([...readLocalNewsCache(), ...loaded]);
+          persistNewsCache(preferred);
+          onItems(preferred);
         }
       },
       () => {

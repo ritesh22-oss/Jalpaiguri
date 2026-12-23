@@ -115,6 +115,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     const unsubFirestore = subscribeToCityNewsFirestore((fsItems) => {
       if (fsItems.length > 0) {
         setItems(fsItems);
+        setActiveIndex((index) => Math.min(index, Math.max(0, fsItems.length - 1)));
       }
     });
     return () => {

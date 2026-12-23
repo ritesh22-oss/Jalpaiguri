@@ -5,6 +5,41 @@ import {
   GeoScope,
 } from '../services/cityPulseService';
 
+const NEWS_DAY_MS = 24 * 60 * 60 * 1000;
+const NEWS_WEEK_MS = 7 * NEWS_DAY_MS;
+
+/** Merge API and Firestore updates without allowing a stale listener to replace today's feed. */
+export function prioritizeCityPulseUpdates(items: CityNewsItem[], nowMs = Date.now()): CityNewsItem[] {
+  const byId = new Map<string, CityNewsItem>();
+  for (const item of items) {
+    if (!item?.id || !item.title || item.verificationStatus !== 'verified' || !item.sources?.length) continue;
+    const current = byId.get(item.id);
+    if (!current || Date.parse(item.updatedAt || '') >= Date.parse(current.updatedAt || '')) byId.set(item.id, item);
+  }
+
+  const ranked = [...byId.values()].sort((a, b) => {
+    const publishedDiff = Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+    return publishedDiff || Date.parse(b.updatedAt || '') - Date.parse(a.updatedAt || '');
+  });
+  const isUpcomingEvent = (item: CityNewsItem) => {
+    const start = Date.parse(item.eventStartAt || '');
+    return Boolean(item.isEvent || item.category === 'Events') && Number.isFinite(start) && start >= nowMs - 2 * 60 * 60 * 1000;
+  };
+  const currentDay = ranked.filter((item) => {
+    if (isUpcomingEvent(item)) return true;
+    const publishedAt = Date.parse(item.publishedAt);
+    return Number.isFinite(publishedAt) && publishedAt >= nowMs - NEWS_DAY_MS && publishedAt <= nowMs + 6 * 60 * 60 * 1000;
+  });
+  if (currentDay.length > 0) return currentDay.slice(0, 24);
+
+  const recentWeek = ranked.filter((item) => {
+    if (isUpcomingEvent(item)) return true;
+    const publishedAt = Date.parse(item.publishedAt);
+    return Number.isFinite(publishedAt) && publishedAt >= nowMs - NEWS_WEEK_MS && publishedAt <= nowMs + 6 * 60 * 60 * 1000;
+  });
+  return (recentWeek.length > 0 ? recentWeek : ranked).slice(0, 24);
+}
+
 export interface CategoryMeta {
   labelEn: string;
   labelBn: string;

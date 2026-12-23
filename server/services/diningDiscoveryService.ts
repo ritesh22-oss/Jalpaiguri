@@ -408,7 +408,7 @@ Return strict JSON array: [{"id":"...","categories":["..."]}]. Never invent new 
 Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address: b.address, types: b.types })))}`;
 
       const resp = await client.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: apiKeyService.getGeminiModel(),
         contents: prompt,
         config: { responseMimeType: 'application/json' }
       });

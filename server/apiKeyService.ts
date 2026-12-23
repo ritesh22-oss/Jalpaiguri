@@ -52,10 +52,10 @@ class ApiKeyService {
   }
 
   /**
-   * Returns the configured Gemini model, defaulting to Flash for routine work.
+   * Returns the configured Gemini model, defaulting to current Flash-Lite.
    */
   public getGeminiModel(): string {
-    return process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+    return process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
   }
 
   /**

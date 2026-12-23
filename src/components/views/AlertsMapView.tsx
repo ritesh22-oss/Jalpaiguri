@@ -24,20 +24,41 @@ export const AlertsMapView: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'TRAFFIC' | 'WATERLOGGING' | 'NOTICES'>('ALL');
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
   const [disasterAlerts, setDisasterAlerts] = useState<DisasterAlertRecord[]>([]);
+  const [disasterSource, setDisasterSource] = useState<{ available: boolean; checkedAt?: string | null; capFetchFailures?: number; error?: string | null } | null>(null);
+  const [earthquakeFeed, setEarthquakeFeed] = useState<{ available: boolean; checkedAt?: string; fetchedAt?: string | null; error?: string; items: any[] } | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch(apiUrl('/api/city/alerts/disaster'))
-      .then((res) => (res.ok ? res.json() : { items: [] }))
-      .then((data) => {
-        if (active) setDisasterAlerts(Array.isArray(data?.items) ? data.items : []);
-      })
-      .catch(() => {
-        if (active) setDisasterAlerts([]);
-      });
+    const load = () => fetch(apiUrl('/api/city/alerts/disaster'))
+        .then((res) => (res.ok ? res.json() : { items: [] }))
+        .then((data) => {
+          if (active) {
+            setDisasterAlerts(Array.isArray(data?.items) ? data.items : []);
+            const source = Array.isArray(data?.sources) ? data.sources.find((item: any) => item.id === 'ndma-sachet') : null;
+            setDisasterSource(source || null);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setDisasterAlerts([]);
+            setDisasterSource({ available: false, error: 'MYJPG could not reach the alert service.' });
+          }
+        });
+    void load();
+    const refresh = window.setInterval(load, 30_000);
     return () => {
       active = false;
+      window.clearInterval(refresh);
     };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl('/api/city/hazards/earthquakes'))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('USGS feed request failed'))))
+      .then((data) => { if (active) setEarthquakeFeed(data); })
+      .catch((error) => { if (active) setEarthquakeFeed({ available: false, items: [], error: error.message }); });
+    return () => { active = false; };
   }, []);
 
   return (
@@ -49,7 +70,7 @@ export const AlertsMapView: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-extrabold tracking-tight text-[#0F172A] dark:text-white">
-                Traffic, Weather &amp; Disaster Alerts
+                City Safety
               </h1>
             </div>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -128,14 +149,21 @@ export const AlertsMapView: React.FC = () => {
               </a>
             </div>
 
+            {disasterSource && (
+              <p className={`text-[11px] rounded-xl px-3 py-2 ${disasterSource.available ? 'text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/70' : 'text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40'}`}>
+                {disasterSource.available
+                  ? `NDMA SACHET feed checked ${disasterSource.checkedAt ? new Date(disasterSource.checkedAt).toLocaleString() : 'recently'}${disasterSource.capFetchFailures ? `; ${disasterSource.capFetchFailures} linked CAP item(s) could not be checked` : ''}. No matching alert does not confirm that conditions are safe.`
+                  : `NDMA SACHET status unavailable${disasterSource.error ? `: ${disasterSource.error}` : ''}. Check the official portal for current warnings.`}
+              </p>
+            )}
             {disasterAlerts.length === 0 ? (
               <div className="p-4 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <p className="text-xs font-extrabold text-[#0F172A] dark:text-white">
-                    No active official disaster bulletins in MYJPG
+                    {disasterSource?.available ? 'No matching active SACHET alert found' : 'Current official alert status could not be confirmed'}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    MYJPG publishes severe rain, Teesta river, or cyclone notices only when issued by authorities.
+                    Check NDMA SACHET and district administration channels for the latest warnings and instructions.
                   </p>
                 </div>
                 <button
@@ -167,14 +195,35 @@ export const AlertsMapView: React.FC = () => {
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-normal break-words">
                       {alert.description}
                     </p>
-                    <p className="text-[11px] font-bold text-[#0F172A] dark:text-sky-200 bg-sky-50 dark:bg-sky-950/40 rounded-xl px-3 py-2">
-                      {alert.officialInstructions}
-                    </p>
+                    {alert.officialInstructions && <p className="text-[11px] font-bold text-[#0F172A] dark:text-sky-200 bg-sky-50 dark:bg-sky-950/40 rounded-xl px-3 py-2">{alert.officialInstructions}</p>}
+                    <a href={alert.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-[#007AFF] dark:text-sky-400 hover:underline">
+                      Source: {alert.sourceName} <ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
                 ))}
               </div>
             )}
           </div>
+        )}
+
+        {(activeFilter === 'ALL' || activeFilter === 'NOTICES') && (
+          <section className="rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 p-4 space-y-2" aria-label="Regional earthquake monitoring">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">Regional earthquakes · USGS</h2>
+              <a href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson" target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-[#007AFF] dark:text-sky-400 inline-flex items-center gap-1">Source <ExternalLink className="w-3 h-3" /></a>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {!earthquakeFeed ? 'Checking the public USGS feed…' : earthquakeFeed.available
+                ? `USGS checked ${earthquakeFeed.checkedAt ? new Date(earthquakeFeed.checkedAt).toLocaleString() : 'recently'} · events within 1,000 km of Jalpaiguri. No listed events do not confirm local shaking.`
+                : `USGS feed unavailable${earthquakeFeed.error ? `: ${earthquakeFeed.error}` : ''}.`}
+            </p>
+            {earthquakeFeed?.items?.slice(0, 3).map((event) => (
+              <a key={event.id} href={event.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-slate-50 dark:bg-slate-900/60 px-3 py-2 hover:ring-1 hover:ring-sky-400">
+                <p className="text-xs font-bold text-slate-800 dark:text-white">M{event.magnitude ?? '—'} · {event.place}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{event.distanceKm} km away · {event.depthKm ?? '—'} km depth · {new Date(event.occurredAt).toLocaleString()} · {event.status || 'status not supplied'}</p>
+              </a>
+            ))}
+          </section>
         )}
 
         {/* Community-Reported Road & Civic Notices */}

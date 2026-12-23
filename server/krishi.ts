@@ -389,7 +389,7 @@ router.post('/ask', async (req, res) => {
       : promptText;
 
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: apiKeyService.getGeminiModel(),
       input,
       store: false,
       response_format: {

@@ -23,6 +23,10 @@ export default defineConfig(({mode}) => {
     // generated JS/CSS URLs inside that directory instead of resolving /assets at file:///.
     base: './',
     plugins: [react(), tailwindcss()],
+    optimizeDeps: {
+      // Android generated assets contain bundled production chunks; they are not Vite entrypoints.
+      entries: ['index.html'],
+    },
     define: {
       'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
       'import.meta.env.VITE_GOOGLE_MAPS_MAP_ID': JSON.stringify(mapId),

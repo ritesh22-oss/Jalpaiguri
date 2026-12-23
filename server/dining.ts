@@ -130,7 +130,7 @@ NEVER invent items, descriptions, or prices that are not present in the source.`
     contents.push(instruction);
 
     const resp = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: apiKeyService.getGeminiModel(),
       contents,
       config: { responseMimeType: 'application/json' }
     });

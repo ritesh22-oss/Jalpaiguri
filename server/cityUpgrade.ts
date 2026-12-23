@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
+import { getCachedSachetFeedState, getSachetFeedState } from './services/sachetFeed';
+import { getRegionalEarthquakes } from './services/usgsEarthquakeFeed';
 import { requireFirebaseUser } from './phoneAuth';
 import {
   VERIFIED_BLOOD_BANKS,
   VERIFIED_BLOOD_CAMPS,
   VERIFIED_BSK_CENTRES,
-  VERIFIED_DISASTER_ALERTS,
   VERIFIED_ELECTRICITY_OFFICES,
   VERIFIED_JALPAIGURI_POLICE_STATIONS,
   VERIFIED_LOCAL_HAATS,
@@ -148,7 +149,8 @@ router.post('/admin/sources', requireFirebaseUser, async (req, res) => {
 // ==========================================
 router.get('/alerts/disaster', async (_req, res) => {
   const map = new Map<string, DisasterAlertRecord>();
-  for (const a of VERIFIED_DISASTER_ALERTS) map.set(a.id, a);
+  // Static examples are not live alerts. Only DB-published alerts and current
+  // official source records belong in this response.
   try {
     const { db } = adminServices();
     const snap = await db.collection('disaster_alerts').orderBy('issuedAt', 'desc').limit(50).get();
@@ -159,12 +161,41 @@ router.get('/alerts/disaster', async (_req, res) => {
   } catch {
     // fallback
   }
+  if (process.env.NODE_ENV !== 'test') void getSachetFeedState();
+  const sachet = getCachedSachetFeedState();
+  for (const alert of sachet.items) map.set(alert.id, alert);
   const nowMs = Date.now();
   const active = Array.from(map.values()).filter((a) => {
     const exp = Date.parse(a.expiresAt);
     return !Number.isFinite(exp) || exp > nowMs;
   });
-  return res.json({ items: active, total: active.length });
+  return res.json({
+    items: active,
+    total: active.length,
+    sources: [{
+      id: 'ndma-sachet', name: 'NDMA SACHET', url: 'https://sachet.ndma.gov.in/CapFeed',
+      available: sachet.available, checkedAt: sachet.checkedAt, fetchedAt: sachet.fetchedAt,
+      matchingAlertCount: sachet.items.length, capFetchFailures: sachet.capFetchFailures || 0, error: sachet.error || null
+    }]
+  });
+});
+
+router.get('/hazards/earthquakes', async (_req, res) => {
+  const feed = await getRegionalEarthquakes();
+  return res.json({ ...feed, radiusKm: 1000, center: { lat: 26.52, lng: 88.72 }, source: 'USGS', sourceUrl: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson' });
+});
+
+router.get('/hazards/status', async (_req, res) => {
+  if (process.env.NODE_ENV !== 'test') void getSachetFeedState();
+  const [sachet, usgs] = await Promise.all([Promise.resolve(getCachedSachetFeedState()), getRegionalEarthquakes()]);
+  return res.json({ checkedAt: new Date().toISOString(), sources: [
+    { id: 'ndma-sachet-cap', name: 'NDMA SACHET CAP', state: sachet.available ? (sachet.capFetchFailures ? 'partial' : 'available') : 'unavailable', checkedAt: sachet.checkedAt, fetchedAt: sachet.fetchedAt, matchingRecords: sachet.items.length, capFetchFailures: sachet.capFetchFailures || 0, error: sachet.error || null, url: 'https://sachet.ndma.gov.in/CapFeed' },
+    { id: 'usgs-earthquakes', name: 'USGS Earthquake GeoJSON', state: usgs.available ? 'available' : 'unavailable', checkedAt: usgs.checkedAt, fetchedAt: usgs.fetchedAt, matchingRecords: usgs.items.length, error: usgs.error || null, url: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson' },
+    { id: 'imd', name: 'IMD rainfall and district warnings', state: process.env.IMD_API_KEY ? 'configured_not_verified' : 'requires_access', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No IMD credential is configured. Register with IMD API Management, confirm the current credential and any source-IP allowlisting, then verify live responses before enabling this source.', url: 'https://api.imd.gov.in/public/api_reference.html' },
+    { id: 'google-flood-forecasting', name: 'Google Flood Forecasting', state: process.env.GOOGLE_FLOOD_FORECASTING_ENABLED === 'true' && Boolean(process.env.GOOGLE_FLOOD_FORECASTING_API_KEY) ? 'configured_not_verified' : 'disabled', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'Separate Google Flood Forecasting approval and API configuration are required; Gemini or Maps credentials do not enable this service.', url: 'https://developers.google.com/flood-forecasting' },
+    { id: 'cwc', name: 'Central Water Commission', state: 'not_integrated', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No authorized machine-readable CWC feed has been configured. Official warnings arriving through SACHET can still appear above.', url: 'https://ffs.india-water.gov.in/' },
+    { id: 'satellite', name: 'Satellite flood observations', state: 'not_integrated', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No licensed, validated, locally relevant satellite feed is configured.', url: 'https://bhuvan-app1.nrsc.gov.in/disaster/disaster.php' }
+  ] });
 });
 
 router.post('/admin/alerts/disaster', requireFirebaseUser, async (req, res) => {
