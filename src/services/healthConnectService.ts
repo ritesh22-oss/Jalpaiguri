@@ -28,11 +28,10 @@ import type {
   HealthCampRegistrationIntent
 } from '../types/healthConnect';
 
-import heroIllustrationUrl from '../assets/images/blood_connect_hero_1798017209173.jpg';
-import defaultCampPosterUrl from '../assets/images/blood_camp_default_poster_1798017209265.jpg';
+import healthcareHeroUrl from '../assets/images/myjpg_health_hero_20261223.png';
 
-export const HEALTH_HERO_ILLUSTRATION = heroIllustrationUrl;
-export const DEFAULT_HEALTH_POSTER = defaultCampPosterUrl;
+export const HEALTH_HERO_ILLUSTRATION = healthcareHeroUrl;
+export const DEFAULT_HEALTH_POSTER = healthcareHeroUrl;
 
 export const CRITICAL_HEALTH_CAMP_FIELDS = [
   'venueName',

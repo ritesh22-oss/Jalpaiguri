@@ -15,7 +15,6 @@ import {
   Building2,
   FlaskConical,
   Map as MapIcon,
-  LayoutList,
   SlidersHorizontal,
   Navigation,
   Bookmark,
@@ -26,7 +25,6 @@ import {
   AlertCircle,
   Loader2,
   Plus,
-  RefreshCw,
   IndianRupee,
   BadgeCheck,
   ExternalLink,
@@ -741,18 +739,6 @@ export const MedicalView: React.FC = () => {
     (onlyGovtHospitals ? 1 : 0) +
     (onlyPrivateClinics ? 1 : 0);
 
-  const tabs: Array<{ id: HealthcareTab | 'camps'; labelEn: string; labelBn: string; icon: React.ComponentType<any> }> = [
-    { id: 'all', labelEn: 'All', labelBn: 'সব', icon: Stethoscope },
-    { id: 'doctors', labelEn: 'Doctors', labelBn: 'ডাক্তার', icon: Stethoscope },
-    { id: 'pharmacies', labelEn: 'Pharmacies', labelBn: 'ফার্মেসি', icon: Pill },
-    { id: 'hospitals', labelEn: 'Hospitals', labelBn: 'হাসপাতাল', icon: Hospital },
-    { id: 'clinics', labelEn: 'Private Clinics', labelBn: 'ক্লিনিক', icon: Building2 },
-    { id: 'diagnostics', labelEn: 'Diagnostic Centres', labelBn: 'ডায়াগনস্টিক', icon: FlaskConical },
-    { id: 'camps', labelEn: 'Health Camps', labelBn: 'স্বাস্থ্য শিবির', icon: Calendar },
-    { id: 'emergency', labelEn: 'Emergency & Ambulance', labelBn: 'জরুরি ও অ্যাম্বুলেন্স', icon: Ambulance },
-    { id: 'map', labelEn: 'Nearby Map', labelBn: 'ম্যাপ', icon: MapIcon }
-  ];
-
   const isScheduleStale = (iso?: string): boolean => {
     if (!iso) return true;
     const ms = new Date(iso).getTime();
@@ -794,6 +780,15 @@ export const MedicalView: React.FC = () => {
   }, [selectedEstablishment, locations, allDoctors, schedules]);
 
   const isHealthHome = activeTab === 'all' && viewMode === 'list' && !search.trim() && !selectedDoctor && !selectedEstablishment && !selectedCamp && !organizeWizardOpen && !editingCamp;
+  const selectHealthCategory = (requested: string) => {
+    const category = requested === 'vaccination' ? 'camps' : requested;
+    setActiveTab(category as HealthcareTab | 'camps');
+    setViewMode('list');
+    setSelectedCamp(null);
+    setSelectedEstablishment(null);
+    setSelectedDoctor(null);
+    setSearch('');
+  };
   const nearbyHomeEntries = [
     ...allDoctors.slice(0, 3).map((doctor) => ({ kind: 'doctor' as const, id: doctor.id, title: doctor.name, subtitle: doctor.specialty, address: doctor.address || doctor.primaryChamberName || localityDisplay, doctor })),
     ...allEstablishments.slice(0, 5).map((place) => ({ kind: 'place' as const, id: place.id, title: place.name, subtitle: place.categoryLabel, address: place.address || place.locality, place }))
@@ -809,7 +804,23 @@ export const MedicalView: React.FC = () => {
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={goBack}
+                onClick={() => {
+                  if (organizeWizardOpen || editingCamp) {
+                    setOrganizeWizardOpen(false);
+                    setEditingCamp(null);
+                  } else if (selectedCamp) {
+                    setSelectedCamp(null);
+                  } else if (search.trim()) {
+                    setSearch('');
+                  } else if (activeTab !== 'all' || viewMode === 'map') {
+                    setSelectedCamp(null);
+                    setActiveTab('all');
+                    setViewMode('list');
+                    setSearch('');
+                  } else {
+                    goBack();
+                  }
+                }}
                 aria-label="Go Back"
                 className="w-10 h-10 shrink-0 rounded-full bg-white dark:bg-[#132647] border border-sky-200 dark:border-sky-700/50 flex items-center justify-center text-slate-800 dark:text-white shadow-xs active:scale-95 transition-all cursor-pointer"
               >
@@ -891,77 +902,6 @@ export const MedicalView: React.FC = () => {
             </button>
           </div>
 
-          {/* Separate List View & Map View Buttons */}
-          {!isHealthHome && <>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setViewMode('list');
-                  if (activeTab === 'map') setActiveTab('all');
-                }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === 'list' && activeTab !== 'map'
-                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-[#10203D] border border-sky-200 dark:border-sky-700/50 text-slate-700 dark:text-sky-100'
-                }`}
-              >
-                <LayoutList className="w-3.5 h-3.5" />
-                <span>{isBengali ? 'লিস্ট ভিউ' : 'List View'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('map')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === 'map' || activeTab === 'map'
-                    ? 'bg-gradient-to-r from-sky-500 to-cyan-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-[#10203D] border border-sky-200 dark:border-sky-700/50 text-slate-700 dark:text-sky-100'
-                }`}
-              >
-                <MapIcon className="w-3.5 h-3.5" />
-                <span>{isBengali ? 'ম্যাপ ভিউ' : 'Map View'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void fetchDiscovery(true)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 cursor-pointer"
-              disabled={loadingDiscovery}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingDiscovery ? 'animate-spin' : ''}`} />
-              <span>{isBengali ? 'রিফ্রেশ' : 'Refresh'}</span>
-            </button>
-          </div>
-
-          {/* Primary Healthcare Navigation Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setViewMode(tab.id === 'map' ? 'map' : 'list');
-                  }}
-                  className={`shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 text-white shadow-sm shadow-sky-500/20'
-                      : 'bg-white dark:bg-[#10203D] border border-sky-200/80 dark:border-sky-800/50 text-slate-700 dark:text-sky-100'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{isBengali ? tab.labelBn : tab.labelEn}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          </>}
         </div>
       </header>
 
@@ -977,8 +917,9 @@ export const MedicalView: React.FC = () => {
           <div className="space-y-6">
             <HealthHeroAndActions
               isBengali={isBengali}
+              activeCategory="all"
               activeCampsCount={healthCamps.filter((camp) => camp.status === 'published' || camp.status === 'ongoing').length}
-              onSelectCategory={(tab) => setActiveTab(tab as HealthcareTab | 'camps')}
+              onSelectCategory={selectHealthCategory}
               onOrganizeCamp={() => setOrganizeWizardOpen(true)}
             />
 
@@ -1033,6 +974,23 @@ export const MedicalView: React.FC = () => {
           </div>
         )}
 
+        {!isHealthHome && activeTab !== 'camps' && !selectedCamp && !organizeWizardOpen && !editingCamp && (
+          <div className="animate-fade-up">
+            <HealthHeroAndActions
+              isBengali={isBengali}
+              activeCategory={activeTab}
+              activeCampsCount={healthCamps.filter((camp) => camp.status === 'published' || camp.status === 'ongoing').length}
+              onSelectCategory={selectHealthCategory}
+              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+            />
+            <div className="mt-3 flex justify-end">
+              <button type="button" onClick={() => { setActiveTab('map'); setViewMode('map'); }} className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-bold text-sky-700 shadow-xs transition-colors hover:bg-sky-50 dark:border-white/10 dark:bg-[#0F1E3A] dark:text-sky-300">
+                <MapIcon className="w-3.5 h-3.5" /> {isBengali ? 'ম্যাপ দেখুন' : 'View map'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Doctor Specialty Horizontal Filter Chips (20 specialties) */}
         {!isHealthHome && (activeTab === 'all' || activeTab === 'doctors') && (
           <div className="space-y-1.5">
@@ -1070,7 +1028,7 @@ export const MedicalView: React.FC = () => {
         )}
 
         {/* Compact Emergency Notice — Red strictly reserved for Emergency */}
-        {!isHealthHome && <div className="rounded-3xl bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 p-4 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {activeTab === 'emergency' && <div className="rounded-3xl bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 p-4 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <p className="text-[10.5px] font-black uppercase tracking-wider text-cyan-100">
               {isBengali ? 'জলপাইগুড়ি স্বাস্থ্য নির্দেশিকা' : 'Jalpaiguri Healthcare Directory'}
@@ -1183,10 +1141,11 @@ export const MedicalView: React.FC = () => {
           <div className="space-y-4">
             <HealthHeroAndActions
               isBengali={isBengali}
+              activeCategory="camps"
               activeCampsCount={healthCamps.filter((c) => c.status === 'published' || c.status === 'ongoing').length}
               onSelectCategory={(tab) => {
-                if (tab === 'camps') setHealthSubView('feed');
-                else setActiveTab(tab as any);
+                selectHealthCategory(tab);
+                if (tab === 'camps' || tab === 'vaccination') setHealthSubView('feed');
               }}
               onOrganizeCamp={() => setOrganizeWizardOpen(true)}
             />
@@ -1295,7 +1254,7 @@ export const MedicalView: React.FC = () => {
             onCall={(ph) => openResidentContact(`tel:${ph.replace(/\s+/g, '')}`)}
           />
         ) : (
-          <div className="space-y-6">
+          <div key={activeTab} className="animate-fade-up space-y-6">
             {/* DOCTORS SECTION */}
             {(activeTab === 'all' || activeTab === 'doctors') && (
               <section className="space-y-3">
@@ -1697,18 +1656,18 @@ export const MedicalView: React.FC = () => {
                     ))}
                   </div>
                 ) : filteredEstablishments.length === 0 ? (
-                  <div className="rounded-3xl bg-white dark:bg-[#0F1E3A] border border-sky-200/80 dark:border-sky-800/50 p-7 text-center space-y-3">
-                    <Hospital className="w-8 h-8 text-sky-500 mx-auto" />
-                    <p className="text-sm font-black text-slate-900 dark:text-white">
-                      No matching healthcare establishments found.
-                    </p>
-                    <p className="text-xs font-medium text-slate-500 dark:text-sky-200/75">
-                      {syncState?.lastError || 'Try expanding your radius filter or clearing search terms.'}
-                    </p>
+                  <div className="rounded-2xl bg-white dark:bg-[#0F1E3A] border border-sky-200/80 dark:border-sky-800/50 px-4 py-5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-up">
+                    <div className="w-11 h-11 shrink-0 rounded-xl bg-sky-50 dark:bg-sky-950/50 flex items-center justify-center">
+                      <Hospital className="w-5 h-5 text-sky-500" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">No matching listings in this category yet.</p>
+                      <p className="mt-1 text-xs font-medium text-slate-500 dark:text-sky-200/75">Try another healthcare category, clear search, or expand the distance filter.</p>
+                    </div>
                     <button
                       type="button"
                       onClick={clearAllFilters}
-                      className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-black cursor-pointer"
+                      className="shrink-0 px-4 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold cursor-pointer transition-transform active:scale-[0.98]"
                     >
                       Clear Filters
                     </button>

@@ -13,6 +13,7 @@ import { HEALTH_HERO_ILLUSTRATION } from '../../services/healthConnectService';
 interface HealthHeroAndActionsProps {
   isBengali: boolean;
   activeCampsCount: number;
+  activeCategory?: string;
   onSelectCategory: (tab: string) => void;
   onOrganizeCamp: () => void;
 }
@@ -20,6 +21,7 @@ interface HealthHeroAndActionsProps {
 export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
   isBengali,
   activeCampsCount,
+  activeCategory = 'all',
   onSelectCategory,
   onOrganizeCamp
 }) => {
@@ -67,7 +69,7 @@ export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
             <img
               src={HEALTH_HERO_ILLUSTRATION}
               alt={isBengali ? 'জলপাইগুড়ি স্বাস্থ্য সেবা ও কমিউনিটি ক্যাম্প' : 'Jalpaiguri healthcare and community camp discovery'}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover object-[68%_center]"
               loading="eager"
             />
           </div>
@@ -88,7 +90,7 @@ export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
             key={item.id}
             type="button"
             onClick={() => onSelectCategory(item.id)}
-            className="min-h-[72px] flex flex-col items-center justify-center p-3 rounded-2xl bg-white dark:bg-[#0F1E3A] border border-sky-100/90 dark:border-white/10 hover:border-sky-300 dark:hover:border-sky-700/60 text-center shadow-xs transition-all active:scale-[0.98] cursor-pointer group"
+            className={`min-h-[72px] flex flex-col items-center justify-center p-3 rounded-2xl border text-center shadow-xs transition-all duration-200 active:scale-[0.98] cursor-pointer group ${activeCategory === item.id ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-400 dark:border-sky-600 ring-1 ring-sky-200 dark:ring-sky-800' : 'bg-white dark:bg-[#0F1E3A] border-sky-100/90 dark:border-white/10 hover:border-sky-300 dark:hover:border-sky-700/60'}`}
           >
             <span className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center mb-1.5 transition-transform group-hover:scale-110`}>
               {item.icon}
