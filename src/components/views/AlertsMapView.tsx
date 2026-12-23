@@ -45,7 +45,7 @@ export const AlertsMapView: React.FC = () => {
           }
         });
     void load();
-    const refresh = window.setInterval(load, 30_000);
+    const refresh = window.setInterval(load, 10_000);
     return () => {
       active = false;
       window.clearInterval(refresh);
@@ -151,7 +151,9 @@ export const AlertsMapView: React.FC = () => {
 
             {disasterSource && (
               <p className={`text-[11px] rounded-xl px-3 py-2 ${disasterSource.available ? 'text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/70' : 'text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40'}`}>
-                {disasterSource.available
+                {!disasterSource.checkedAt
+                  ? 'Checking NDMA SACHET CAP feed…'
+                  : disasterSource.available
                   ? `NDMA SACHET feed checked ${disasterSource.checkedAt ? new Date(disasterSource.checkedAt).toLocaleString() : 'recently'}${disasterSource.capFetchFailures ? `; ${disasterSource.capFetchFailures} linked CAP item(s) could not be checked` : ''}. No matching alert does not confirm that conditions are safe.`
                   : `NDMA SACHET status unavailable${disasterSource.error ? `: ${disasterSource.error}` : ''}. Check the official portal for current warnings.`}
               </p>
@@ -160,7 +162,7 @@ export const AlertsMapView: React.FC = () => {
               <div className="p-4 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <p className="text-xs font-extrabold text-[#0F172A] dark:text-white">
-                    {disasterSource?.available ? 'No matching active SACHET alert found' : 'Current official alert status could not be confirmed'}
+                    {!disasterSource?.checkedAt ? 'Checking the official alert source' : disasterSource.available ? 'No matching active SACHET alert found' : 'Current official alert status could not be confirmed'}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Check NDMA SACHET and district administration channels for the latest warnings and instructions.

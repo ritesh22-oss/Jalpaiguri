@@ -58,6 +58,7 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
   const [news, setNews] = useState<CityNewsItem[]>(() => getCachedNewsSnapshot());
   const [events, setEvents] = useState<CityNewsItem[]>([]);
   const [disasterAlerts, setDisasterAlerts] = useState<DisasterAlertRecord[]>([]);
+  const [sachetSourceAvailable, setSachetSourceAvailable] = useState<boolean | null>(null);
   const [syncStatus, setSyncStatus] = useState<CityPulseSyncStatus | null>(null);
   const [loading, setLoading] = useState(() => getCachedNewsSnapshot().length === 0);
   const [syncing, setSyncing] = useState(false);
@@ -86,6 +87,8 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
     if (newsRes.items.length > 0) setNews(newsRes.items);
     setEvents(evtRes.events);
     setDisasterAlerts(Array.isArray(alertsRes?.items) ? alertsRes.items : []);
+    const sachetSource = Array.isArray(alertsRes?.sources) ? alertsRes.sources.find((source: any) => source.id === 'ndma-sachet') : null;
+    setSachetSourceAvailable(typeof sachetSource?.available === 'boolean' ? sachetSource.available : null);
     setSyncStatus(newsRes.syncStatus || evtRes.syncStatus || null);
     if (!silent) setLoading(false);
   }, []);
@@ -420,8 +423,12 @@ export const CityPulseFeedView: React.FC<CityPulseFeedViewProps> = ({ onNavigate
               <ShieldAlert className="w-4 h-4 text-[#007AFF] dark:text-sky-400 shrink-0" />
               <span>
                 {isBengali
-                  ? 'MYJPG-তে বর্তমানে জলপাইগুড়ির সঙ্গে মেলা কোনো সক্রিয় SACHET CAP সতর্কতা নেই। এর অর্থ নিরাপদ অবস্থা নিশ্চিত নয়; সর্বশেষ নির্দেশনার জন্য সরকারি পোর্টাল দেখুন।'
-                  : 'MYJPG has no active SACHET CAP alert matching Jalpaiguri right now. This does not confirm safe conditions; check official channels for current instructions.'}
+                  ? sachetSourceAvailable === true
+                    ? 'MYJPG-তে বর্তমানে জলপাইগুড়ির সঙ্গে মেলা কোনো সক্রিয় SACHET CAP সতর্কতা নেই। এর অর্থ নিরাপদ অবস্থা নিশ্চিত নয়; সর্বশেষ নির্দেশনার জন্য সরকারি পোর্টাল দেখুন।'
+                    : 'সরকারি সতর্কতার অবস্থা MYJPG থেকে নিশ্চিত করা যায়নি। সর্বশেষ নির্দেশনার জন্য NDMA SACHET দেখুন।'
+                  : sachetSourceAvailable === true
+                    ? 'MYJPG has no active SACHET CAP alert matching Jalpaiguri right now. This does not confirm safe conditions; check official channels for current instructions.'
+                    : 'MYJPG could not confirm the current official alert status. Check NDMA SACHET for current instructions.'}
               </span>
             </div>
           )}
