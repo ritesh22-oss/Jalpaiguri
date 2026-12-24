@@ -13,13 +13,14 @@
     "test:auth": "node --import tsx --test tests/phone-auth.test.ts",
     "test:developer": "node --import tsx --test tests/developer-access.test.ts tests/location-context.test.ts tests/vercel-routes.test.ts tests/public-sandbox.test.ts tests/device-address.test.ts",
     "verify:firebase": "node scripts/verify-firebase-config.mjs",
+    "verify:vercel-crons": "node scripts/verify-vercel-hobby-crons.mjs",
     "test:production": "node --import tsx --test tests/developer-access.test.ts tests/location-context.test.ts tests/maps-location.test.ts tests/notification-service.test.ts tests/vercel-routes.test.ts tests/phone-auth.test.ts tests/truecaller-auth.test.ts tests/public-sandbox.test.ts tests/device-address.test.ts tests/city-pulse.test.ts",
     "test:rules": "npx --yes firebase-tools@14.22.0 emulators:exec --only firestore --project demo-myjpg-notifications --config firebase.emulator.json \"node --import tsx --test tests/firestore-notifications.test.ts\"",
     "audit:maps": "node scripts/audit-maps-config.mjs",
     "test:browser": "node --import tsx tests/public-sandbox-browser.mjs",
     "test:packaged-backend": "node tests/packaged-backend.mjs",
     "test:android-bundle": "node tests/native-bundle-browser.mjs",
-    "vercel-build": "npm run build"
+    "vercel-build": "npm run verify:vercel-crons && npm run build"
   },
   "dependencies": {
     "@emotion/is-prop-valid": "^1.4.0",

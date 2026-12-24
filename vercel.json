@@ -77,15 +77,15 @@
   "crons": [
     {
       "path": "/api/internal/news/sync",
-      "schedule": "*/15 * * * *"
+      "schedule": "0 1 * * *"
     },
     {
       "path": "/api/city/safety/sync",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 3 * * *"
     },
     {
       "path": "/api/discover/internal/evaluate-notifications",
-      "schedule": "15 */4 * * *"
+      "schedule": "0 5 * * *"
     }
   ]
 }

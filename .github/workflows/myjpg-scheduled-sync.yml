@@ -1,0 +1,27 @@
+name: MYJPG Scheduled Sync (Free Tier)
+
+on:
+  schedule:
+    # Runs every 30 minutes on GitHub Actions free tier (best-effort, not real-time guaranteed)
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: ${{ env.CRON_SECRET != '' }}
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      BASE_URL: https://jalpaiguri-9xup.vercel.app
+    steps:
+      - name: Sync City Safety monitoring
+        run: |
+          curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" "${BASE_URL}/api/city/safety/sync" || true
+
+      - name: Sync City Pulse news
+        run: |
+          curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" "${BASE_URL}/api/internal/news/sync" || true
+
+      - name: Evaluate Discover notifications
+        run: |
+          curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" "${BASE_URL}/api/discover/internal/evaluate-notifications" || true
