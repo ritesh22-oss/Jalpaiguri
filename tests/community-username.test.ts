@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import http from 'node:http';
 import { connectRouter } from '../server/connect.ts';
+import { testSessionGuard } from '../server/testSessionGuard.ts';
 import { validateUsernameFormat } from '../src/utils/communityValidation.ts';
 
 function startServer() {
@@ -74,6 +75,80 @@ test('POST /api/connect/claim-username rejects unauthenticated requests', async 
       body: JSON.stringify({ username: 'ritesh2_jpg' })
     });
     assert.equal(res.status, 401);
+  } finally {
+    server.close();
+  }
+});
+
+test('testSessionGuard allows verified claim-username during developer location test mode while blocking SOS/anonymous', async () => {
+  const services = () => ({
+    auth: {
+      verifyIdToken: async (token: string, checkRevoked: boolean) => {
+        assert.equal(checkRevoked, true);
+        if (token !== 'valid-token') throw new Error('invalid token');
+        return { uid: 'verified-user-1' };
+      }
+    },
+    db: {
+      collection: () => ({
+        doc: () => ({ get: async () => ({ data: () => ({ active: true }) }) })
+      })
+    }
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', testSessionGuard(services as any));
+  app.post('/api/connect/claim-username', (_req, res) => res.json({ success: true, code: 'USERNAME_REGISTERED' }));
+  app.post('/api/emergency/sos', (_req, res) => res.json({ success: true }));
+
+  const server = await new Promise<http.Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Authenticated user in developer location test mode CAN claim username (cookie + header + active session)
+    const allowed = await fetch(`${baseUrl}/api/connect/claim-username`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-token',
+        Cookie: 'myjpg_sandbox=1',
+        'X-MYJPG-Test-Mode': 'true'
+      },
+      body: JSON.stringify({ username: 'ritesh2_jpg' })
+    });
+    assert.equal(allowed.status, 200);
+
+    // 2. Anonymous user CANNOT claim username (even with sandbox cookie)
+    const anon = await fetch(`${baseUrl}/api/connect/claim-username`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'myjpg_sandbox=1' },
+      body: JSON.stringify({ username: 'ritesh2_jpg' })
+    });
+    assert.equal(anon.status, 401);
+
+    // 3. Invalid token CANNOT claim username
+    const badToken = await fetch(`${baseUrl}/api/connect/claim-username`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer bad' },
+      body: JSON.stringify({ username: 'ritesh2_jpg' })
+    });
+    assert.equal(badToken.status, 401);
+
+    // 4. Emergency SOS REMAINS blocked in sandbox/test mode
+    const sosBlocked = await fetch(`${baseUrl}/api/emergency/sos`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-token',
+        Cookie: 'myjpg_sandbox=1'
+      },
+      body: JSON.stringify({})
+    });
+    assert.equal(sosBlocked.status, 409);
   } finally {
     server.close();
   }

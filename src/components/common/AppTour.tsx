@@ -315,23 +315,42 @@ export const AppTour: React.FC = () => {
         </div>
 
         <motion.div
-          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.96 }}
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: prefersReducedMotion ? 0.15 : 0.35, ease: 'easeOut' }}
-          className="w-full max-w-sm mx-auto text-center space-y-5 my-auto py-8"
+          className="w-full max-w-xs sm:max-w-sm mx-auto text-center flex flex-col items-center justify-center gap-4 my-auto py-4"
         >
-          <div className="w-24 h-24 rounded-3xl bg-white/10 border border-cyan-300/30 shadow-2xl shadow-cyan-500/20 flex items-center justify-center mx-auto">
-            <JPGLogo className="w-16 h-16" />
+          {/* Centered icon-only logo emblem inside glowing rounded badge */}
+          <motion.div
+            animate={prefersReducedMotion ? undefined : { y: [0, -4, 0] }}
+            transition={prefersReducedMotion ? undefined : { duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+            className="relative flex items-center justify-center"
+          >
+            <div
+              aria-hidden="true"
+              className="absolute -inset-3 rounded-[2rem] bg-cyan-400/20 blur-xl pointer-events-none"
+            />
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[1.75rem] bg-white/10 border border-cyan-300/35 shadow-2xl shadow-cyan-500/20 flex items-center justify-center p-3 overflow-hidden">
+              <JPGLogo variant="icon-only" size="lg" className="w-full h-full" />
+            </div>
+          </motion.div>
+
+          {/* Wordmark & Subtitle cleanly beneath the icon container */}
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex items-center tracking-tight leading-none text-2xl sm:text-3xl font-black">
+              <span className="text-white">MY</span>
+              <span className="text-[#38BDF8]">JPG</span>
+            </div>
+            <span className="font-extrabold text-cyan-200/90 text-[10px] sm:text-[11px] tracking-[0.22em] uppercase">
+              {displayBengali ? 'জলপাইগুড়ির আপনার সাথী' : 'Jalpaiguri Connected'}
+            </span>
           </div>
 
-          <div className="space-y-2.5">
-            <span className="inline-block px-3 py-1 rounded-full bg-cyan-400/15 border border-cyan-300/30 text-[10px] font-extrabold uppercase tracking-[0.2em] text-cyan-200">
-              {displayBengali ? 'জলপাইগুড়ির আপনার সাথী' : 'Your Jalpaiguri Connected'}
-            </span>
-            <h1 className="text-3xl font-black tracking-tight text-white">
+          <div className="space-y-2 px-1">
+            <h1 className="text-2xl sm:text-[26px] font-black tracking-tight text-white leading-tight">
               {displayBengali ? 'MYJPG-এ স্বাগতম' : 'Welcome to MYJPG'}
             </h1>
-            <p className="text-sm text-sky-100/80 leading-relaxed max-w-[300px] mx-auto">
+            <p className="text-[13px] sm:text-sm text-sky-100/80 leading-relaxed max-w-[290px] mx-auto">
               {displayBengali
                 ? 'স্থানীয় পরিষেবা, সিটি পালস সংবাদ, ম্যাপ, রক্তদান ও কমিউনিটি — সবকিছু এক জায়গায়।'
                 : 'Discover local services, City Pulse news, maps, blood support, and community updates in one place.'}
@@ -339,11 +358,11 @@ export const AppTour: React.FC = () => {
           </div>
         </motion.div>
 
-        <div className="w-full max-w-sm mx-auto space-y-2.5">
+        <div className="w-full max-w-xs sm:max-w-sm mx-auto space-y-2.5 pt-2">
           <button
             type="button"
             onClick={handleNext}
-            className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:from-[#38BDF8] hover:to-[#3B82F6] text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full h-[52px] px-5 rounded-2xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:from-[#38BDF8] hover:to-[#3B82F6] text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>{displayBengali ? 'গাইড শুরু করুন' : 'Start Tour'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -351,7 +370,7 @@ export const AppTour: React.FC = () => {
           <button
             type="button"
             onClick={() => void finishTour('skipped')}
-            className="w-full py-3 px-5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-sky-100/85 font-bold text-xs cursor-pointer"
+            className="w-full h-11 px-5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-sky-100/85 font-bold text-xs cursor-pointer"
           >
             {displayBengali ? 'এখন এড়িয়ে যান' : 'Skip Tour'}
           </button>
