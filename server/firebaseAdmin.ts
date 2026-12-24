@@ -50,10 +50,19 @@ export function adminServices() {
         })
       : applicationDefault(),
   }, 'myjpg-server');
+  const db = databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
+  if (!(db as any).__myjpgIgnoreUndefinedConfigured) {
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // settings() can only be called once before the first Firestore operation
+    }
+    (db as any).__myjpgIgnoreUndefinedConfigured = true;
+  }
   return {
     app,
     auth: getAuth(app),
-    db: databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app),
+    db,
     messaging: getMessaging(app),
   };
 }

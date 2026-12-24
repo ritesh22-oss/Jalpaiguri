@@ -379,9 +379,9 @@ connectRouter.post('/posts', requireFirebaseUser, async (req: Request, res: Resp
       title: title.trim(),
       content: (content || '').trim(),
       category: category || 'General Discussion',
-      imageUrl: typeof imageUrl === 'string' && imageUrl.startsWith('http') ? imageUrl : undefined,
+      ...(typeof imageUrl === 'string' && imageUrl.startsWith('http') ? { imageUrl } : {}),
       ...(typeof gifUrl === 'string' && gifUrl.startsWith('https://') ? { gifUrl } : {}),
-      poll: poll && Array.isArray(poll.options) ? poll : undefined,
+      ...(poll && Array.isArray(poll.options) ? { poll } : {}),
       upvotes: 1, // Author automatic upvote
       downvotes: 0,
       score: 1,
