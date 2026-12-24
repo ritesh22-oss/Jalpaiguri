@@ -213,6 +213,50 @@ export const communityService = {
   },
 
   /**
+   * Edit an existing post owned by the signed-in user
+   */
+  async updatePost(
+    postId: string,
+    payload: { title: string; content: string }
+  ): Promise<{ success: boolean; post?: CommunityPost; error?: string }> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}`), {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Failed to update post.' };
+      }
+      return { success: true, post: data.post };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error updating post.' };
+    }
+  },
+
+  /**
+   * Delete a post owned by the signed-in user (server-verified ownership)
+   */
+  async deletePost(postId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}`), {
+        method: 'DELETE',
+        headers
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Failed to delete post.' };
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error deleting post.' };
+    }
+  },
+
+  /**
    * Vote on a post (1, -1, 0)
    */
   async votePost(

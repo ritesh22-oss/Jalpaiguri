@@ -358,8 +358,8 @@ connectRouter.post('/posts', requireFirebaseUser, async (req: Request, res: Resp
 
     const { title, content, category, imageUrl, gifUrl, poll } = req.body;
 
-    if (!title || typeof title !== 'string' || title.trim().length < 5) {
-      return res.status(400).json({ error: 'Post title must be at least 5 characters long.' });
+    if (!title || typeof title !== 'string' || title.trim().length < 3) {
+      return res.status(400).json({ error: 'Post title must be at least 3 characters long.' });
     }
 
     // 2. Moderation checks
@@ -408,6 +408,102 @@ connectRouter.post('/posts', requireFirebaseUser, async (req: Request, res: Resp
   } catch (err: any) {
     console.warn('[Connect create post] error:', err?.message || err);
     return res.status(500).json({ error: 'Failed to publish post.' });
+  }
+});
+
+// Edit own post (server-enforced ownership + re-moderation)
+connectRouter.patch('/posts/:id', requireFirebaseUser, async (req: Request, res: Response) => {
+  try {
+    const uid = res.locals.firebaseUser.uid;
+    const postId = req.params.id;
+    const { title, content } = req.body || {};
+
+    if (typeof title !== 'string' || title.trim().length < 3) {
+      return res.status(400).json({ error: 'Post title must be at least 3 characters long.' });
+    }
+    const cleanTitle = title.trim().slice(0, 150);
+    const cleanContent = typeof content === 'string' ? content.trim().slice(0, 2000) : '';
+
+    const titleMod = moderateTextContent(cleanTitle);
+    if (!titleMod.clean) return res.status(400).json({ error: titleMod.reason });
+    const contentMod = moderateTextContent(cleanContent);
+    if (!contentMod.clean) return res.status(400).json({ error: contentMod.reason });
+
+    const db = adminServices().db;
+    const userSnap = await db.collection('userPrivateCommunity').doc(uid).get();
+    const authorOpaqueId = userSnap.data()?.authorOpaqueId || getAuthorOpaqueId(uid);
+
+    const postRef = db.collection('communityPosts').doc(postId);
+    const postSnap = await postRef.get();
+    if (!postSnap.exists || postSnap.get('status') === 'deleted') {
+      return res.status(404).json({ error: 'Discussion not found or has been deleted.' });
+    }
+
+    const isOwner = postSnap.get('authorOpaqueId') === authorOpaqueId;
+    if (!isOwner) {
+      return res.status(403).json({ error: 'You can only edit your own posts.' });
+    }
+
+    const updatedAt = new Date().toISOString();
+    await postRef.update({
+      title: cleanTitle,
+      content: cleanContent,
+      isEdited: true,
+      updatedAt
+    });
+
+    return res.json({
+      success: true,
+      post: {
+        id: postId,
+        ...postSnap.data(),
+        title: cleanTitle,
+        content: cleanContent,
+        isEdited: true,
+        updatedAt
+      }
+    });
+  } catch (err: any) {
+    console.warn('[Connect edit post] error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to update post.' });
+  }
+});
+
+// Delete own post (or admin) — soft delete prevents further comments/reactions and preserves integrity
+connectRouter.delete('/posts/:id', requireFirebaseUser, async (req: Request, res: Response) => {
+  try {
+    const fbUser = res.locals.firebaseUser;
+    const uid = fbUser.uid;
+    const postId = req.params.id;
+    const db = adminServices().db;
+
+    const userSnap = await db.collection('userPrivateCommunity').doc(uid).get();
+    const authorOpaqueId = userSnap.data()?.authorOpaqueId || getAuthorOpaqueId(uid);
+    const isAdmin =
+      fbUser.admin === true ||
+      (fbUser.email_verified && fbUser.email === 'riteshganguly0911@gmail.com');
+
+    const postRef = db.collection('communityPosts').doc(postId);
+    const postSnap = await postRef.get();
+    if (!postSnap.exists || postSnap.get('status') === 'deleted') {
+      return res.status(404).json({ error: 'Discussion not found or already deleted.' });
+    }
+
+    if (postSnap.get('authorOpaqueId') !== authorOpaqueId && !isAdmin) {
+      return res.status(403).json({ error: 'You can only delete your own posts.' });
+    }
+
+    const deletedAt = new Date().toISOString();
+    await postRef.update({
+      status: 'deleted',
+      deletedAt,
+      updatedAt: deletedAt
+    });
+
+    return res.json({ success: true, deletedId: postId });
+  } catch (err: any) {
+    console.warn('[Connect delete post] error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to delete post.' });
   }
 });
 

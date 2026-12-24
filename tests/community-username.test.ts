@@ -100,6 +100,9 @@ test('testSessionGuard allows verified claim-username during developer location 
   app.use(express.json());
   app.use('/api', testSessionGuard(services as any));
   app.post('/api/connect/claim-username', (_req, res) => res.json({ success: true, code: 'USERNAME_REGISTERED' }));
+  app.post('/api/connect/posts', (_req, res) => res.status(201).json({ success: true }));
+  app.patch('/api/connect/posts/:id', (_req, res) => res.json({ success: true }));
+  app.delete('/api/connect/posts/:id', (_req, res) => res.json({ success: true }));
   app.post('/api/emergency/sos', (_req, res) => res.json({ success: true }));
 
   const server = await new Promise<http.Server>((resolve) => {
@@ -149,6 +152,31 @@ test('testSessionGuard allows verified claim-username during developer location 
       body: JSON.stringify({})
     });
     assert.equal(sosBlocked.status, 409);
+
+    // 5. Verified post create / edit / delete allowed during developer location test mode
+    for (const [method, path] of [
+      ['POST', '/api/connect/posts'],
+      ['PATCH', '/api/connect/posts/p1'],
+      ['DELETE', '/api/connect/posts/p1']
+    ] as const) {
+      const ok = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token',
+          Cookie: 'myjpg_sandbox=1'
+        },
+        body: method === 'DELETE' ? undefined : JSON.stringify({ title: 'Jpg' })
+      });
+      assert.equal(ok.status === 200 || ok.status === 201, true, `${method} ${path} failed: ${ok.status}`);
+
+      const unauth = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', Cookie: 'myjpg_sandbox=1' },
+        body: method === 'DELETE' ? undefined : JSON.stringify({ title: 'Jpg' })
+      });
+      assert.equal(unauth.status, 401, `${method} ${path} should reject anonymous`);
+    }
   } finally {
     server.close();
   }

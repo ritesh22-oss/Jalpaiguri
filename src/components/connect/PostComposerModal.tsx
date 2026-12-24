@@ -24,18 +24,22 @@ interface PostComposerModalProps {
   onClose: () => void;
   onPostPublished: (post: CommunityPost) => void;
   currentUsername: string;
+  editingPost?: CommunityPost | null;
 }
+
+const MIN_TITLE_LENGTH = 3;
 
 export const PostComposerModal: React.FC<PostComposerModalProps> = ({
   isOpen,
   onClose,
   onPostPublished,
-  currentUsername
+  currentUsername,
+  editingPost = null
 }) => {
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [category, setCategory] = useState<CommunityCategory>('General Discussion');
-  const [imageUrl, setImageUrl] = useState('');
+  const [title, setTitle] = useState(editingPost?.title || '');
+  const [content, setContent] = useState(editingPost?.content || '');
+  const [category, setCategory] = useState<CommunityCategory>(editingPost?.category || 'General Discussion');
+  const [imageUrl, setImageUrl] = useState(editingPost?.imageUrl || '');
   const [selectedGif, setSelectedGif] = useState<CommunityGifItem | null>(null);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showImageInput, setShowImageInput] = useState(false);
@@ -48,7 +52,24 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({
   const [isPublishing, setIsPublishing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setTitle(editingPost?.title || '');
+      setContent(editingPost?.content || '');
+      setCategory(editingPost?.category || 'General Discussion');
+      setImageUrl(editingPost?.imageUrl || '');
+      setSelectedGif(null);
+      setShowGifPicker(false);
+      setShowImageInput(false);
+      setShowPollBuilder(false);
+      setErrorMsg(null);
+    }
+  }, [isOpen, editingPost]);
+
   if (!isOpen) return null;
+
+  const trimmedTitleLength = title.trim().length;
+  const isTitleValid = trimmedTitleLength >= MIN_TITLE_LENGTH;
 
   const handleAddPollOption = () => {
     if (pollOptions.length < 4) {
@@ -64,13 +85,29 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || title.trim().length < 5) {
-      setErrorMsg('Title must be at least 5 characters long.');
+    if (isPublishing) return;
+    if (!isTitleValid) {
+      setErrorMsg(`Title must be at least ${MIN_TITLE_LENGTH} characters long.`);
       return;
     }
 
     setIsPublishing(true);
     setErrorMsg(null);
+
+    if (editingPost) {
+      const res = await communityService.updatePost(editingPost.id, {
+        title: title.trim(),
+        content: content.trim()
+      });
+      setIsPublishing(false);
+      if (res.success && res.post) {
+        onPostPublished(res.post);
+        onClose();
+      } else {
+        setErrorMsg(res.error || 'Failed to save changes. Please try again.');
+      }
+      return;
+    }
 
     let pollData: CommunityPoll | undefined = undefined;
     if (showPollBuilder && pollQuestion.trim()) {
@@ -120,7 +157,7 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              Start a Conversation
+              {editingPost ? 'Edit Discussion' : 'Start a Conversation'}
             </h2>
             <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
               <Lock className="w-3 h-3" />
@@ -174,18 +211,31 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({
 
           {/* Title Input */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Title
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                Title
+              </label>
+              <span className="text-[11px] font-medium text-slate-400">
+                {trimmedTitleLength}/150
+              </span>
+            </div>
             <input
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setErrorMsg(null);
+                setTitle(e.target.value);
+              }}
               placeholder="What improvements would you like to see in Jalpaiguri?"
               maxLength={150}
               required
               className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#007AFF]"
             />
+            {trimmedTitleLength > 0 && !isTitleValid && (
+              <p className="mt-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                Title must be at least {MIN_TITLE_LENGTH} characters ({trimmedTitleLength}/{MIN_TITLE_LENGTH}).
+              </p>
+            )}
           </div>
 
           {/* Description / Content Input */}
@@ -336,18 +386,18 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isPublishing || !title.trim() || title.trim().length < 5}
+              disabled={isPublishing || !isTitleValid}
               className="w-full py-3.5 px-4 bg-[#007AFF] hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm rounded-2xl shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               {isPublishing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Publishing discussion...</span>
+                  <span>{editingPost ? 'Saving changes...' : 'Publishing discussion...'}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>Publish to Jalpaiguri</span>
+                  <span>{editingPost ? 'Save Changes' : 'Publish to Jalpaiguri'}</span>
                 </>
               )}
             </button>

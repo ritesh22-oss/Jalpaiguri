@@ -2,12 +2,19 @@ import { isReadOnlyApiRequest } from '../src/utils/apiOperations';
 import type { RequestHandler } from 'express';
 import { adminServices } from './firebaseAdmin';
 
-// Account-identity setup routes require a verified Firebase ID token (never anonymous)
-// and only reserve the caller's own handle — they do not trigger emergency, blood, civic,
-// booking, or broadcast side effects, so developer location testing must not block them.
-const IDENTITY_ONLY_POST_ROUTES = new Set([
-  '/api/connect/claim-username',
-]);
+// Authenticated JPG Connect identity & personal post routes require a verified, non-revoked
+// Firebase ID token (never anonymous). Emergency, blood, civic, booking, and broadcast routes
+// remain strictly blocked in sandbox/test mode.
+function isAllowedVerifiedCommunityMutation(method: string, pathname: string): boolean {
+  const m = method.toUpperCase();
+  if (m === 'POST' && (pathname === '/api/connect/claim-username' || pathname === '/api/connect/posts')) {
+    return true;
+  }
+  if ((m === 'PATCH' || m === 'DELETE') && /^\/api\/connect\/posts\/[^/]+$/.test(pathname)) {
+    return true;
+  }
+  return false;
+}
 
 export function testSessionGuard(services = adminServices): RequestHandler {
   return async (req, res, next) => {
@@ -15,7 +22,7 @@ export function testSessionGuard(services = adminServices): RequestHandler {
     if (isReadOnlyApiRequest(req.method, fullPath)) return next();
 
     const normalizedPath = new URL(fullPath, 'https://myjpg.invalid').pathname;
-    if (req.method.toUpperCase() === 'POST' && IDENTITY_ONLY_POST_ROUTES.has(normalizedPath)) {
+    if (isAllowedVerifiedCommunityMutation(req.method, normalizedPath)) {
       const bearer = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || '');
       if (!bearer) return res.status(401).json({ error: 'Authentication is required for production operations.' });
       try {

@@ -26,6 +26,7 @@ export const ConnectView: React.FC = () => {
   // Modals
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<CommunityPost | null>(null);
   const [activeCommentsPost, setActiveCommentsPost] = useState<CommunityPost | null>(null);
 
   useEffect(() => {
@@ -190,6 +191,16 @@ export const ConnectView: React.FC = () => {
                 onReport={(p) =>
                   setReportingTarget({ id: p.id, type: 'post', content: p.title })
                 }
+                onEdit={(p) => {
+                  setEditingPost(p);
+                  setIsComposerOpen(true);
+                }}
+                onDelete={(deletedId) =>
+                  setPosts((prev) => prev.filter((p) => p.id !== deletedId))
+                }
+                onHide={(hiddenId) =>
+                  setPosts((prev) => prev.filter((p) => p.id !== hiddenId))
+                }
                 onRequireIdentity={() => setIsIdentityModalOpen(true)}
               />
             ))}
@@ -208,8 +219,19 @@ export const ConnectView: React.FC = () => {
       {currentUsername && (
         <PostComposerModal
           isOpen={isComposerOpen}
-          onClose={() => setIsComposerOpen(false)}
-          onPostPublished={handlePostPublished}
+          editingPost={editingPost}
+          onClose={() => {
+            setIsComposerOpen(false);
+            setEditingPost(null);
+          }}
+          onPostPublished={(savedPost) => {
+            if (editingPost) {
+              setPosts((prev) => prev.map((p) => (p.id === savedPost.id ? savedPost : p)));
+              setEditingPost(null);
+            } else {
+              handlePostPublished(savedPost);
+            }
+          }}
           currentUsername={currentUsername}
         />
       )}

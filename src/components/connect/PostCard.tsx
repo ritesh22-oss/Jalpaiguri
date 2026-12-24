@@ -10,17 +10,22 @@ import {
   Flag,
   VolumeX,
   Copy,
-  Check
+  Check,
+  Pencil,
+  Trash2,
+  EyeOff
 } from 'lucide-react';
 import type { CommunityPost, CommunityReactionType } from '../../types/community';
 import { communityService } from '../../services/communityService';
-import { useAuth } from '../../context/AuthContext';
 
 interface PostCardProps {
   post: CommunityPost;
   onOpenComments: (post: CommunityPost) => void;
   onReport: (post: CommunityPost) => void;
   onRequireIdentity: () => void;
+  onEdit?: (post: CommunityPost) => void;
+  onDelete?: (postId: string) => void;
+  onHide?: (postId: string) => void;
   currentUsername?: string | null;
 }
 
@@ -29,16 +34,40 @@ export const PostCard: React.FC<PostCardProps> = ({
   onOpenComments,
   onReport,
   onRequireIdentity,
+  onEdit,
+  onDelete,
+  onHide,
   currentUsername
 }) => {
-  const { user } = useAuth();
+  const isAuthor = Boolean(
+    currentUsername &&
+      post.authorUsername &&
+      currentUsername.toLowerCase() === post.authorUsername.toLowerCase()
+  );
   const [currentVote, setCurrentVote] = useState<1 | -1 | 0>(post.userVote || 0);
   const [score, setScore] = useState<number>(post.score || 0);
   const [reactions, setReactions] = useState(post.reactionsCount || {});
   const [showReactionMenu, setShowReactionMenu] = useState(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(Boolean(post.isSaved));
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    const res = await communityService.deletePost(post.id);
+    setIsDeleting(false);
+    if (res.success) {
+      setShowDeleteConfirm(false);
+      onDelete?.(post.id);
+    } else {
+      setDeleteError(res.error || 'Could not delete post. Please try again.');
+    }
+  };
 
   // Format relative time: e.g. "10 min ago", "2 hr ago", "1 day ago"
   const getRelativeTime = (isoString: string) => {
@@ -144,7 +173,45 @@ export const PostCard: React.FC<PostCardProps> = ({
           </button>
 
           {showOptionsMenu && (
-            <div className="absolute right-0 top-7 z-20 w-44 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 text-xs text-slate-700 dark:text-slate-200">
+            <div className="absolute right-0 top-7 z-20 w-48 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 text-xs text-slate-700 dark:text-slate-200">
+              {isAuthor && onEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    onEdit(post);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-sky-500" />
+                  <span>Edit post</span>
+                </button>
+              )}
+              {isAuthor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    setDeleteError(null);
+                    setShowDeleteConfirm(true);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete post</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOptionsMenu(false);
+                  setIsSaved((prev) => !prev);
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-[#007AFF]' : ''}`} />
+                <span>{isSaved ? 'Unsave post' : 'Save post'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -154,19 +221,34 @@ export const PostCard: React.FC<PostCardProps> = ({
                 className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>Copy discussion link</span>
+                <span>Copy post link</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionsMenu(false);
-                  onReport(post);
-                }}
-                className="w-full px-3 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer"
-              >
-                <Flag className="w-3.5 h-3.5" />
-                <span>Report discussion</span>
-              </button>
+              {!isAuthor && onHide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    onHide(post.id);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>Hide post</span>
+                </button>
+              )}
+              {!isAuthor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    onReport(post);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center gap-2 cursor-pointer"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>Report post</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -330,6 +412,41 @@ export const PostCard: React.FC<PostCardProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Delete confirmation dialog */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="w-full max-w-xs bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-2xl space-y-3 text-center">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Delete this post?
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              This post will be removed from JPG Connect.
+            </p>
+            {deleteError && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{deleteError}</p>
+            )}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {isDeleting ? 'Deleting...' : 'Delete Post'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 };
