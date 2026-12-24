@@ -1,4 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { AdvancedMarker } from '@vis.gl/react-google-maps';
+import { SafetyMapLayers } from '../common/SafetyMapLayers';
+import { WaterReportForm, safetyRequest } from '../common/WaterReportForm';
+import { type SafetyEvidence, type SafetySource, type WaterReport, safetyTime } from '../../types/safety';
+import { safetyPushPreference } from '../../services/pushNotificationService';
 import {
   MapPin,
   Sun,
@@ -25,7 +30,12 @@ export const AlertsMapView: React.FC = () => {
   const [selectedNotice, setSelectedNotice] = useState<any | null>(null);
   const [disasterAlerts, setDisasterAlerts] = useState<DisasterAlertRecord[]>([]);
   const [disasterSource, setDisasterSource] = useState<{ available: boolean; checkedAt?: string | null; capFetchFailures?: number; error?: string | null } | null>(null);
-  const [earthquakeFeed, setEarthquakeFeed] = useState<{ available: boolean; checkedAt?: string; fetchedAt?: string | null; error?: string; items: any[] } | null>(null);
+  const [monitor,setMonitor]=useState<{sources:SafetySource[];reports:WaterReport[];history:SafetyEvidence[]} | null>(null);
+  const [pickPoint,setPickPoint]=useState<{lat:number;lng:number}|null>(null);
+  const [pickMode,setPickMode]=useState(false);
+  const [sourceLayers,setSourceLayers]=useState<Record<string,boolean>>({});
+  const [pushEnabled,setPushEnabled]=useState(false);
+  const [earthquakeFeed,setEarthquakeFeed] = useState<{ available: boolean; checkedAt?: string; fetchedAt?: string | null; error?: string; items: any[] } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -49,6 +59,33 @@ export const AlertsMapView: React.FC = () => {
     return () => {
       active = false;
       window.clearInterval(refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      fetch(apiUrl('/api/city/safety/monitor'))
+        .then(async (r) => {
+          if (!r.ok) return null;
+          const data = await r.json().catch(() => null);
+          if (!data || !Array.isArray(data.sources) || !Array.isArray(data.reports) || !Array.isArray(data.history)) {
+            return null;
+          }
+          return data as { sources: SafetySource[]; reports: WaterReport[]; history: SafetyEvidence[] };
+        })
+        .then((data) => {
+          if (active && data) setMonitor(data);
+        })
+        .catch(() => {});
+    void load();
+    const timer = window.setInterval(load, 60000);
+    void safetyPushPreference().then((v) => {
+      if (active) setPushEnabled(v === true);
+    });
+    return () => {
+      active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -121,15 +158,48 @@ export const AlertsMapView: React.FC = () => {
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto p-4 space-y-4">
         {/* Real-time Google Maps Traffic & Waterlogging Component */}
-        {(activeFilter === 'ALL' || activeFilter === 'TRAFFIC' || activeFilter === 'WATERLOGGING') && (
+        {(activeFilter === 'ALL' || activeFilter === 'TRAFFIC' || activeFilter === 'WATERLOGGING' || activeFilter === 'NOTICES') && (
           <LiveTrafficWaterlogging
             height="46vh"
             showControls={true}
             showCorridorShortcuts={true}
-            showTelemetryCard={activeFilter !== 'TRAFFIC'}
+            showTelemetryCard={activeFilter === 'ALL' || activeFilter === 'WATERLOGGING'}
+            onPick={pickMode?p=>{setPickPoint(p);setPickMode(false)}:undefined}
+            mapLayers={<SafetyMapLayers points={[
+              ...(monitor?.reports||[]).filter(r=>sourceLayers.community && r.status!=='stale').map(r=>({id:r.id,title:r.type,place:r.place,lat:r.lat,lng:r.lng,color:r.status==='verified'?'#0891b2':'#7c3aed',outlined:r.status==='pending'})),
+              ...(monitor?.sources||[]).flatMap(s=>sourceLayers[s.id]?s.items.filter(i=>Number.isFinite(i.lat)&&Number.isFinite(i.lng)).map(i=>({id:i.id,title:i.title,place:i.place,lat:i.lat!,lng:i.lng!,color:i.layer==='River forecasts'?'#f97316':i.layer==='Rainfall'?'#0284c7':'#d97706'})):[]),
+              ...(sourceLayers.quakes?earthquakeFeed?.items||[]:[]).map((q:any)=>({id:'quake-'+q.id,title:'M'+(q.magnitude??'—')+' earthquake',place:q.place,lat:q.lat,lng:q.lng,color:'#e11d48'}))
+            ]} polygons={(monitor?.history||[]).filter(i=>sourceLayers.history&&i.lat&&i.lng).map(i=>({id:i.id,title:i.title,color:'#64748b',ring:[{lat:i.lat!,lng:i.lng!}]}))} select={id=>{const r=monitor?.reports.find(x=>x.id===id);if(r)setPickPoint({lat:r.lat,lng:r.lng})}} focus={pickPoint?{id:'selected',title:'Selected location',place:'Observation location',...pickPoint,color:'#0ea5e9'}:undefined}/>}
           />
         )}
 
+        <section className="rounded-2xl border border-sky-200 bg-white p-4 space-y-3 dark:border-slate-700 dark:bg-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Jalpaiguri monitoring sources</h2><button onClick={async()=>{const value=await safetyPushPreference(!pushEnabled);setPushEnabled(value===true)}} className="rounded-xl bg-sky-700 px-3 py-2 text-white">{pushEnabled?'Safety alerts on · turn off':'Turn on safety alerts'}</button></div>
+          <div className="flex flex-wrap gap-2">{[...(monitor?.sources||[]).map(s=>({id:s.id,label:s.name+' · '+s.state})),{id:'community',label:'Community reports'},{id:'history',label:'Historical events'},{id:'quakes',label:'USGS earthquakes'}].map(l=><button key={l.id} onClick={()=>setSourceLayers(v=>({...v,[l.id]:!v[l.id]}))} aria-pressed={!!sourceLayers[l.id]} className={'rounded-full border px-3 py-1 text-xs '+(sourceLayers[l.id]?'bg-sky-700 text-white':'bg-white text-slate-700')}>{l.label}</button>)}</div>
+          {pickMode&&<p className="text-sm">Tap the map to select an observation point.</p>}
+        </section>
+        <WaterReportForm
+          point={pickPoint}
+          setPoint={setPickPoint}
+          onPick={() => setPickMode(true)}
+          saved={() =>
+            fetch(apiUrl('/api/city/safety/monitor'))
+              .then(async (r) => (r.ok ? r.json().catch(() => null) : null))
+              .then((data) => {
+                if (data && Array.isArray(data.sources) && Array.isArray(data.reports) && Array.isArray(data.history)) {
+                  setMonitor(data);
+                }
+              })
+              .catch(() => {})
+          }
+        />
+        <section className="space-y-2 rounded-xl bg-sky-50 p-3 dark:bg-slate-900">
+          <h2 className="font-bold">Evidence and timestamps</h2>
+          {Array.isArray(monitor?.sources) && monitor.sources.map(s=><p key={s.id} className="text-xs">{s.name} · {s.detail} · checked {s.checkedAt?safetyTime(s.checkedAt):'not checked'}</p>)}
+          {Array.isArray(monitor?.reports) && monitor.reports.map(r=><p key={r.id} className="text-xs">{r.place} · {r.type} · {r.status} · observed {safetyTime(r.observed)} {r.verifiedAt&&'· reviewed '+safetyTime(r.verifiedAt)}</p>)}
+          {Array.isArray(monitor?.history) && monitor.history.map(h=><a className="block text-xs text-sky-700" key={h.id} href={h.url} target="_blank" rel="noreferrer">{h.published} · {h.place} · {h.source}</a>)}
+          {!monitor && <p className="text-xs text-slate-500 dark:text-slate-400">Monitoring telemetry is temporarily unavailable. Official advisories and regional earthquake updates below continue to work independently.</p>}
+        </section>
         {/* Official Disaster & Weather Advisories */}
         {(activeFilter === 'ALL' || activeFilter === 'NOTICES') && (
           <div className="space-y-3 pt-1">

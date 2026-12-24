@@ -78,6 +78,14 @@
     {
       "path": "/api/internal/news/sync",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/city/safety/sync",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/discover/internal/evaluate-notifications",
+      "schedule": "15 */4 * * *"
     }
   ]
 }

@@ -102,7 +102,15 @@ export const BloodView: React.FC = () => {
   const activeRequestsCount = useMemo(() => {
     const now = Date.now();
     return bloodRequests.filter((r) => {
-      const expired = r.expiresAt ? new Date(r.expiresAt).getTime() <= now : false;
+      let expiryMs: number | null = null;
+      if (r.expiresAt) {
+        const parsed = new Date(r.expiresAt).getTime();
+        if (!Number.isNaN(parsed)) expiryMs = parsed;
+      } else if (r.createdAt) {
+        const created = new Date(r.createdAt).getTime();
+        if (!Number.isNaN(created)) expiryMs = created + 48 * 60 * 60 * 1000;
+      }
+      const expired = expiryMs !== null ? expiryMs <= now : false;
       return (r.status === 'Open' || r.status === 'Searching') && !expired;
     }).length;
   }, [bloodRequests]);

@@ -1,3 +1,4 @@
+import { authenticatedFetch } from '../../lib/firebase';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -37,6 +38,23 @@ export const ThreadedCommentsView: React.FC<ThreadedCommentsViewProps> = ({
   onRequireIdentity,
   onReport
 }) => {
+  const [subscribed,setSubscribed] = useState(false);
+  const [subscriptionError,setSubscriptionError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setSubscribed(false); setSubscriptionError('');
+    if (isOpen && currentUsername) authenticatedFetch('/api/connect/posts/'+post.id+'/subscription')
+      .then(r => r.ok ? r.json() : null).then(data => {if (active) setSubscribed(data?.enabled === true);}).catch(() => {});
+    return () => {active = false;};
+  }, [post.id, isOpen, currentUsername]);
+  const toggleSubscription = async () => {
+    try {
+      const r = await authenticatedFetch('/api/connect/posts/'+post.id+'/subscription', {method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!subscribed})});
+      if (!r.ok) throw new Error();
+      setSubscribed((await r.json()).enabled);setSubscriptionError('');
+    } catch {setSubscriptionError('Could not update subscription.');}
+  };
   const [comments, setComments] = useState<CommunityComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [newCommentText, setNewCommentText] = useState('');
@@ -205,6 +223,10 @@ export const ThreadedCommentsView: React.FC<ThreadedCommentsViewProps> = ({
               {post.commentsCount || comments.length} community replies
             </span>
           </div>
+          {currentUsername && <button className="ml-auto px-2 text-xs text-blue-600" onClick={toggleSubscription}>
+            {subscribed ? 'Following discussion' : 'Follow discussion'}
+          </button>}
+          {subscriptionError && <span role="alert">{subscriptionError}</span>}
           <button
             type="button"
             onClick={onClose}

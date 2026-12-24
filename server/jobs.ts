@@ -1,3 +1,4 @@
+import { createNotificationOnce } from './notificationRecord';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
@@ -62,9 +63,7 @@ router.post('/notify', requireFirebaseUser, async (req, res) => {
     ) => {
       if (!uid) return;
       const ref = db.collection('users').doc(uid).collection('notifications').doc(notifId);
-      await db.runTransaction(async (tx) => {
-        if ((await tx.get(ref)).exists) return;
-        tx.set(ref, {
+      await createNotificationOnce(ref, {
           notificationId: notifId,
           id: notifId,
           userId: uid,
@@ -79,7 +78,7 @@ router.post('/notify', requireFirebaseUser, async (req, res) => {
           department: 'Jalpaiguri Employment Exchange',
           issuingAuthority: 'MYJPG Recruitment Gateway',
           read: false,
-          deliveryStatus: 'delivered',
+          deliveryStatus: 'queued',
           referenceId: payload.referenceId || '',
           currentStatus: payload.currentStatus || 'Active',
           actionType: payload.actionType,
@@ -91,7 +90,6 @@ router.post('/notify', requireFirebaseUser, async (req, res) => {
           },
           createdAt: FieldValue.serverTimestamp(),
           timestamp: FieldValue.serverTimestamp()
-        });
       });
     };
 

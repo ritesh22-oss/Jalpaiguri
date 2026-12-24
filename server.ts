@@ -22,6 +22,7 @@ import { startDiscoverNotificationScheduler } from './server/smartDiscoverPush';
 import { universalSearchRouter } from './server/universalSearch';
 import { createMapsLocationRouter } from './server/mapsLocation';
 import { krishiRouter } from './server/krishi';
+import { safetyRouter, currentReports } from './server/safetyReports';
 import { cityUpgradeRouter } from './server/cityUpgrade';
 import { bloodConnectRouter } from './server/bloodConnect';
 import { healthConnectRouter } from './server/healthConnect';
@@ -1587,10 +1588,16 @@ const NOTIFICATION_CATEGORIES = [
   { id: 'security', name: 'Account & Security', nameBn: 'অ্যাকাউন্ট ও নিরাপত্তা', icon: 'shield', priority: 'high' }
 ];
 
-app.get('/api/alerts/waterlogging-live', (_req, res) => {
+app.use('/api/city/safety', safetyRouter);
+app.get('/api/alerts/waterlogging-live', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ available: false, incidents: [], message: 'Live waterlogging data is currently unavailable.',
-    reason: 'No verified municipal telemetry integration is configured.' });
+  try {
+    const reports = await currentReports();
+    const incidents = reports.filter(r => r.status === 'verified' && ['Waterlogging','Flooding','Overflowing drain'].includes(r.type));
+    res.json({available:true, incidents, source:'Reviewed local observations', attribution:incidents.length+' verified recent water reports.'});
+  } catch {
+    res.json({available:false, incidents:[], message:'Local observation register unavailable.'});
+  }
 });
 
 app.get('/api/notifications/categories', (_req, res) => res.json({ success: true, categories: NOTIFICATION_CATEGORIES }));

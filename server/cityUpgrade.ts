@@ -1,8 +1,10 @@
+import { createNotificationOnce } from './notificationRecord';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
 import { getCachedSachetFeedState, getSachetFeedState } from './services/sachetFeed';
-import { getRegionalEarthquakes } from './services/usgsEarthquakeFeed';
+import { readSachet, readQuakes, readEvidence } from './services/safetyMonitor';
+import { earthquakeRadiusKm } from './services/usgsEarthquakeFeed';
 import { requireFirebaseUser } from './phoneAuth';
 import {
   VERIFIED_BLOOD_BANKS,
@@ -36,59 +38,6 @@ function isServerAdmin(user: any): boolean {
         (user.email_verified === true &&
           String(user.email || '').toLowerCase() === 'riteshganguly0911@gmail.com'))
   );
-}
-
-async function sendFcmPushToUsers(params: {
-  uids: string[];
-  channelId: string;
-  title: string;
-  body: string;
-  deepLink: string;
-  category: string;
-  entityId: string;
-  type: string;
-}) {
-  if (!params.uids.length) return { sent: 0, failed: 0 };
-  try {
-    const { db, auth } = adminServices();
-    const { getMessaging } = await import('firebase-admin/messaging');
-    const messaging = getMessaging(auth.app);
-    let sent = 0;
-    let failed = 0;
-
-    for (const uid of params.uids.slice(0, 250)) {
-      const devicesSnap = await db.collection('users').doc(uid).collection('fcmDevices').limit(5).get();
-      const tokens = devicesSnap.docs.map((d) => String(d.data()?.token || '').trim()).filter((t) => t.length >= 32);
-      for (const token of tokens) {
-        try {
-          await messaging.send({
-            token,
-            notification: { title: params.title, body: params.body },
-            data: {
-              channelId: params.channelId,
-              title: params.title,
-              body: params.body,
-              deepLink: params.deepLink,
-              category: params.category,
-              entityId: params.entityId,
-              notificationId: `${params.entityId}_${Date.now()}`,
-              type: params.type
-            },
-            android: {
-              priority: params.channelId === 'myjpg_disaster_alerts' || params.channelId === 'myjpg_blood_requests' ? 'high' : 'normal',
-              notification: { channelId: params.channelId, title: params.title, body: params.body }
-            }
-          });
-          sent++;
-        } catch {
-          failed++;
-        }
-      }
-    }
-    return { sent, failed };
-  } catch {
-    return { sent: 0, failed: 0 };
-  }
 }
 
 // ==========================================
@@ -161,13 +110,12 @@ router.get('/alerts/disaster', async (_req, res) => {
   } catch {
     // fallback
   }
-  if (process.env.NODE_ENV !== 'test') void getSachetFeedState();
-  const sachet = getCachedSachetFeedState();
+  const sachet = process.env.NODE_ENV === 'test' ? getCachedSachetFeedState() : await readSachet();
   for (const alert of sachet.items) map.set(alert.id, alert);
   const nowMs = Date.now();
   const active = Array.from(map.values()).filter((a) => {
     const exp = Date.parse(a.expiresAt);
-    return !Number.isFinite(exp) || exp > nowMs;
+    return Date.parse(a.issuedAt) <= nowMs && exp > nowMs;
   });
   return res.json({
     items: active,
@@ -181,18 +129,16 @@ router.get('/alerts/disaster', async (_req, res) => {
 });
 
 router.get('/hazards/earthquakes', async (_req, res) => {
-  const feed = await getRegionalEarthquakes();
-  return res.json({ ...feed, radiusKm: 1000, center: { lat: 26.52, lng: 88.72 }, source: 'USGS', sourceUrl: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson' });
+  const feed = await readQuakes();
+  return res.json({ ...feed, radiusKm: earthquakeRadiusKm, center: { lat: 26.52, lng: 88.72 }, source: 'USGS', sourceUrl: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson' });
 });
 
 router.get('/hazards/status', async (_req, res) => {
-  if (process.env.NODE_ENV !== 'test') void getSachetFeedState();
-  const [sachet, usgs] = await Promise.all([Promise.resolve(getCachedSachetFeedState()), getRegionalEarthquakes()]);
+  const [sachet, usgs, evidence] = await Promise.all([readSachet(), readQuakes(), readEvidence()]);
   return res.json({ checkedAt: new Date().toISOString(), sources: [
     { id: 'ndma-sachet-cap', name: 'NDMA SACHET CAP', state: sachet.available ? (sachet.capFetchFailures ? 'partial' : 'available') : 'unavailable', checkedAt: sachet.checkedAt, fetchedAt: sachet.fetchedAt, matchingRecords: sachet.items.length, capFetchFailures: sachet.capFetchFailures || 0, error: sachet.error || null, url: 'https://sachet.ndma.gov.in/CapFeed' },
     { id: 'usgs-earthquakes', name: 'USGS Earthquake GeoJSON', state: usgs.available ? 'available' : 'unavailable', checkedAt: usgs.checkedAt, fetchedAt: usgs.fetchedAt, matchingRecords: usgs.items.length, error: usgs.error || null, url: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson' },
-    { id: 'imd', name: 'IMD rainfall and district warnings', state: process.env.IMD_API_KEY ? 'configured_not_verified' : 'requires_access', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No IMD credential is configured. Register with IMD API Management, confirm the current credential and any source-IP allowlisting, then verify live responses before enabling this source.', url: 'https://api.imd.gov.in/public/api_reference.html' },
-    { id: 'google-flood-forecasting', name: 'Google Flood Forecasting', state: process.env.GOOGLE_FLOOD_FORECASTING_ENABLED === 'true' && Boolean(process.env.GOOGLE_FLOOD_FORECASTING_API_KEY) ? 'configured_not_verified' : 'disabled', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'Separate Google Flood Forecasting approval and API configuration are required; Gemini or Maps credentials do not enable this service.', url: 'https://developers.google.com/flood-forecasting' },
+    ...evidence.map(({items,...state}) => ({...state,matchingRecords:items.length})),
     { id: 'cwc', name: 'Central Water Commission', state: 'not_integrated', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No authorized machine-readable CWC feed has been configured. Official warnings arriving through SACHET can still appear above.', url: 'https://ffs.india-water.gov.in/' },
     { id: 'satellite', name: 'Satellite flood observations', state: 'not_integrated', checkedAt: null, fetchedAt: null, matchingRecords: null, error: 'No licensed, validated, locally relevant satellite feed is configured.', url: 'https://bhuvan-app1.nrsc.gov.in/disaster/disaster.php' }
   ] });
@@ -233,20 +179,19 @@ router.post('/admin/alerts/disaster', requireFirebaseUser, async (req, res) => {
     };
     await db.collection('disaster_alerts').doc(id).set(record, { merge: true });
 
-    let pushOutcome = { sent: 0, failed: 0 };
+    let pushOutcome = { sent: 0, failed: 0, queued: 0 };
     if (b.sendFcmPush === true) {
       const usersSnap = await db.collection('users').limit(250).get();
       const targetUids = usersSnap.docs
         .filter((u) => u.data()?.status !== 'suspended')
         .map((u) => u.id);
-      const batch = db.batch();
       for (const uid of targetUids.slice(0, 250)) {
         const notifRef = db.collection('users').doc(uid).collection('notifications').doc(`dis_${id}`);
-        batch.set(notifRef, {
+        await createNotificationOnce(notifRef, {
           notificationId: notifRef.id,
           id: notifRef.id,
           userId: uid,
-          type: 'DISASTER_ALERT',
+          type: 'DISASTER_ALERT', expiresAt: record.expiresAt,
           category: 'emergency',
           priority: record.severity === 'Critical' ? 'critical' : 'high',
           title: `${record.severity}: ${record.title}`,
@@ -255,19 +200,9 @@ router.post('/admin/alerts/disaster', requireFirebaseUser, async (req, res) => {
           deepLink: '/alerts',
           createdAt: FieldValue.serverTimestamp(),
           timestamp: FieldValue.serverTimestamp()
-        }, { merge: true });
+        });
       }
-      await batch.commit();
-      pushOutcome = await sendFcmPushToUsers({
-        uids: targetUids,
-        channelId: 'myjpg_disaster_alerts',
-        title: `${record.severity}: ${record.title}`,
-        body: `${record.affectedLocality} — ${record.description.slice(0, 130)}`,
-        deepLink: '/alerts',
-        category: 'emergency',
-        entityId: id,
-        type: 'DISASTER_ALERT'
-      });
+      pushOutcome = { sent: 0, failed: 0, queued: targetUids.length };
     }
 
     return res.json({ success: true, item: record, pushOutcome });
@@ -355,10 +290,9 @@ router.post('/blood/notify-donors', requireFirebaseUser, async (req, res) => {
     const body = `Hospital coordination near ${String(locality || hospitalName).slice(0, 60)}. Tap to view anonymized request details.`;
 
     if (recipientUids.length > 0) {
-      const batch = db.batch();
       for (const targetUid of recipientUids) {
         const notifRef = db.collection('users').doc(targetUid).collection('notifications').doc(`blood_${safeReqId}`);
-        batch.set(notifRef, {
+        await createNotificationOnce(notifRef, {
           notificationId: notifRef.id,
           id: notifRef.id,
           userId: targetUid,
@@ -371,21 +305,11 @@ router.post('/blood/notify-donors', requireFirebaseUser, async (req, res) => {
           deepLink: '/blood',
           createdAt: FieldValue.serverTimestamp(),
           timestamp: FieldValue.serverTimestamp()
-        }, { merge: true });
+        });
       }
-      await batch.commit();
     }
 
-    const pushOutcome = await sendFcmPushToUsers({
-      uids: recipientUids,
-      channelId: 'myjpg_blood_requests',
-      title,
-      body,
-      deepLink: '/blood',
-      category: 'medical',
-      entityId: safeReqId,
-      type: 'BLOOD_REQUEST'
-    });
+    const pushOutcome = { sent: 0, failed: 0, queued: recipientUids.length };
 
     return res.json({ success: true, matchedDonors: recipientUids.length, pushOutcome });
   } catch (err: any) {
@@ -554,16 +478,10 @@ router.patch('/workers/service-requests/:id/status', requireFirebaseUser, async 
     await ref.set({ status: nextStatus, updatedAt: new Date().toISOString() }, { merge: true });
 
     if (data.requesterUid && nextStatus === 'Accepted') {
-      await sendFcmPushToUsers({
-        uids: [String(data.requesterUid)],
-        channelId: 'myjpg_service_requests',
-        title: `Service Request ${nextStatus}`,
-        body: `${data.workerName || 'Service provider'} accepted your request.`,
-        deepLink: '/workers',
-        category: 'services',
-        entityId: id,
-        type: 'SERVICE_REQUEST_ACCEPTED'
-      });
+      const notice = db.collection('users').doc(data.requesterUid).collection('notifications').doc('accepted_' + id);
+      await createNotificationOnce(notice, {type:'SERVICE_REQUEST_ACCEPTED', category:'services',
+        title:'Service request accepted', message: (data.workerName || 'Service provider') + ' accepted your request.',
+        deepLink:'/workers'});
     }
     return res.json({ success: true, id, status: nextStatus });
   } catch (err: any) {

@@ -201,6 +201,10 @@ export interface DisasterAlertRecord {
   lat?: number;
   lng?: number;
   capDetails?: {
+    identifier?: string;
+    category?: string;
+    officialSeverity?: string;
+    polygons?: string[];
     msgType?: string;
     status?: string;
     urgency?: string;

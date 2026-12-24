@@ -1,3 +1,4 @@
+import { PushDiagnostics } from '../common/PushSettings';
 import { normalizeNotification } from '../../utils/notifications';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -133,6 +134,7 @@ export const AdminNotificationsView: React.FC = () => {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 pt-6 space-y-6">
+        <PushDiagnostics />
         
         {/* Live Notification Analytics Bar */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -39,6 +39,8 @@ export const communityService = {
    */
   async checkUsername(username: string): Promise<{
     available: boolean;
+    status: 'available' | 'taken' | 'invalid' | 'unavailable' | 'auth_required' | 'outdated_backend';
+    httpStatus?: number;
     reason?: string;
     formatted?: string;
     suggestions?: string[];
@@ -49,11 +51,59 @@ export const communityService = {
       );
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        return { available: false, reason: errorData.error || 'Check failed.' };
+        if (res.status === 404) {
+          return {
+            available: false,
+            status: 'outdated_backend',
+            httpStatus: 404,
+            reason: 'Username check is temporarily unavailable while the backend updates.'
+          };
+        }
+        if (res.status === 401 || res.status === 403) {
+          return {
+            available: false,
+            status: 'auth_required',
+            httpStatus: res.status,
+            reason: errorData.error || 'Please sign in again to check username availability.'
+          };
+        }
+        if (res.status === 400) {
+          return {
+            available: false,
+            status: 'invalid',
+            httpStatus: 400,
+            reason: errorData.error || 'Username contains invalid characters.'
+          };
+        }
+        return {
+          available: false,
+          status: 'unavailable',
+          httpStatus: res.status,
+          reason: errorData.error || 'Unable to check availability. Try again shortly.'
+        };
       }
-      return await res.json();
+      const data = await res.json();
+      if (data.available) {
+        return {
+          available: true,
+          status: 'available',
+          httpStatus: res.status,
+          formatted: data.formatted
+        };
+      }
+      return {
+        available: false,
+        status: data.reason && /format|character|length|reserved/i.test(data.reason) ? 'invalid' : 'taken',
+        httpStatus: res.status,
+        reason: data.reason || 'Username already taken. Try another one.',
+        suggestions: data.suggestions
+      };
     } catch {
-      return { available: false, reason: 'Network error checking username.' };
+      return {
+        available: false,
+        status: 'unavailable',
+        reason: 'Network error checking username. Please retry.'
+      };
     }
   },
 

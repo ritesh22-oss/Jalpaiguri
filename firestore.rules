@@ -353,8 +353,7 @@ service cloud.firestore {
       match /fcmDevices/{deviceId} {
         allow get: if isOwner(userId) && isValidId(deviceId);
         allow list: if isOwner(userId);
-        allow create, update: if productionWritesAllowed() && isOwner(userId) && isValidId(deviceId) && isValidFcmDevice(incoming(), deviceId);
-        allow delete: if productionWritesAllowed() && isOwner(userId) && isValidId(deviceId);
+        allow write: if false;
       }
 
       // Server-written notification frequency log (owner read-only)

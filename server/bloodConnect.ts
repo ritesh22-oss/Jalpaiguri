@@ -1,3 +1,4 @@
+import { createNotificationOnce } from './notificationRecord';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices, isFirestorePermissionError } from './firebaseAdmin';
@@ -255,20 +256,8 @@ async function dispatchBloodCampNotifications(params: {
   const deepLink = `/blood/camps/${campId}`;
   const defaultCopy = buildMultilingualCampNotificationCopy(kind, camp, 'en', customAnnouncement);
 
-  let messaging: any = null;
-  try {
-    const { getMessaging } = await import('firebase-admin/messaging');
-    messaging = getMessaging(authApp);
-  } catch {
-    messaging = null;
-  }
-
-  let deliveredCount = 0;
-  let pushStatus: 'sent' | 'admin_not_configured' | 'iam_permission_denied' | 'failed' = messaging
-    ? 'sent'
-    : 'admin_not_configured';
-  let errorCode = '';
-
+  const deliveredCount = 0;
+  const pushStatus = 'queued';
   const uniqueUids = Array.from(new Set(recipientUids.filter((u) => Boolean(u) && u !== 'guest'))).slice(0, 250);
 
   for (const uid of uniqueUids) {
@@ -277,8 +266,7 @@ async function dispatchBloodCampNotifications(params: {
     const copy = buildMultilingualCampNotificationCopy(kind, camp, lang, customAnnouncement);
 
     const notifRef = db.collection('users').doc(uid).collection('notifications').doc(safeJobId);
-    await notifRef.set(
-      {
+    await createNotificationOnce(notifRef, {
         notificationId: safeJobId,
         id: safeJobId,
         userId: uid,
@@ -298,45 +286,12 @@ async function dispatchBloodCampNotifications(params: {
         actionData: { campId },
         read: false,
         source: 'blood_connect',
+        pushEnabled: wantsPush,
         createdAt: FieldValue.serverTimestamp(),
         timestamp: FieldValue.serverTimestamp()
-      },
-      { merge: true }
-    );
+    });
 
-    if (!wantsPush || !messaging) continue;
-    try {
-      const devicesSnap = await db.collection('users').doc(uid).collection('fcmDevices').limit(5).get();
-      const tokens = devicesSnap.docs
-        .map((d) => String(d.data()?.token || '').trim())
-        .filter((t) => t.length >= 20);
-      if (tokens.length > 0) {
-        const resp = await messaging.sendEachForMulticast({
-          tokens,
-          notification: { title: copy.title, body: copy.body },
-          data: {
-            notificationId: safeJobId,
-            channelId: BLOOD_CAMPS_CHANNEL_ID,
-            deepLink,
-            category: 'medical',
-            entityId: campId,
-            language: lang,
-            type: 'BLOOD_CAMP'
-          },
-          android: {
-            priority: kind === 'started' || kind === 'cancelled' ? 'high' : 'normal',
-            notification: {
-              channelId: BLOOD_CAMPS_CHANNEL_ID,
-              visibility: 'public'
-            }
-          }
-        });
-        deliveredCount += resp.successCount;
-      }
-    } catch (err: any) {
-      errorCode = String(err?.code || err?.message || 'fcm_send_error').slice(0, 120);
-      pushStatus = isFirestorePermissionError(err) ? 'iam_permission_denied' : 'failed';
-    }
+
   }
 
   await jobRef.set({
@@ -349,7 +304,6 @@ async function dispatchBloodCampNotifications(params: {
     body: defaultCopy.body,
     deepLink,
     pushStatus,
-    ...(errorCode ? { errorCode } : {}),
     recipientsCount: uniqueUids.length,
     deliveredCount,
     createdAt: new Date().toISOString()
@@ -376,10 +330,8 @@ router.get('/diagnostics', async (_req, res) => {
     await db.collection('blood_banks').limit(1).get();
     return res.json({
       ...getFirebaseAdminDiagnostics(null),
-      firebaseAdminConfigured: Boolean(
-        process.env.FIREBASE_ADMIN_PRIVATE_KEY?.trim() && process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim()
-      ) || true,
-      pushReady: true,
+      firebaseAdminConfigured: true,
+      pushReady: null,
       reason: 'Server Firebase Admin connection verified.'
     });
   } catch (err) {
@@ -724,28 +676,7 @@ router.post('/donors/:donorId/contact-request', requireFirebaseUser, async (req,
         createdAt: FieldValue.serverTimestamp(),
         timestamp: FieldValue.serverTimestamp()
       });
-      try {
-        const devicesSnap = await db.collection('users').doc(donorUid).collection('fcmDevices').limit(5).get();
-        const tokens = devicesSnap.docs.map((d) => String(d.data()?.token || '')).filter((t) => t.length >= 20);
-        if (tokens.length > 0) {
-          const { getMessaging } = await import('firebase-admin/messaging');
-          await getMessaging(auth.app).sendEachForMulticast({
-            tokens,
-            notification: { title, body },
-            data: {
-              notificationId: notifRef.id,
-              channelId: BLOOD_REQUESTS_CHANNEL_ID,
-              deepLink: '/blood/activity',
-              category: 'medical',
-              entityId: reqRef.id,
-              type: 'BLOOD_REQUEST'
-            },
-            android: { priority: 'high', notification: { channelId: BLOOD_REQUESTS_CHANNEL_ID, visibility: 'private' } }
-          });
-        }
-      } catch {
-        // Notification record saved even if device push skipped
-      }
+
     }
 
     return res.json({ success: true, request: payload });

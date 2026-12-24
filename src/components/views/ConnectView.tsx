@@ -16,7 +16,7 @@ import { Loader2, MessageSquare, AlertCircle, Sparkles, CheckCircle2 } from 'luc
 
 export const ConnectView: React.FC = () => {
   const { user, firebaseUser } = useAuth();
-  const { navigate } = useNav();
+  const { navigate, params, currentView } = useNav();
 
   const [currentUsername, setCurrentUsername] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('trending');
@@ -27,6 +27,17 @@ export const ConnectView: React.FC = () => {
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [activeCommentsPost, setActiveCommentsPost] = useState<CommunityPost | null>(null);
+
+  useEffect(() => {
+    if (currentView !== 'connect-post-detail' || !params?.id) return;
+    let active = true;
+    import('firebase/firestore').then(async ({doc, getDoc}) => {
+      const {db} = await import('../../lib/firebase');
+      const post = await getDoc(doc(db, 'communityPosts', params.id));
+      if (active && post.get('status') === 'published') setActiveCommentsPost({...post.data(), id:post.id} as CommunityPost);
+    }).catch(() => {});
+    return () => {active = false;};
+  }, [currentView, params?.id]);
 
   // Reporting modal state
   const [reportingTarget, setReportingTarget] = useState<{

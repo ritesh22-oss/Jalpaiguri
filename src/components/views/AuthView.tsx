@@ -23,6 +23,7 @@ export const AuthView: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [tcStatusText, setTcStatusText] = useState('');
   const [canRetryTruecaller, setCanRetryTruecaller] = useState(false);
+  const [canRetryGoogle, setCanRetryGoogle] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const tcAbortRef = useRef<AbortController | null>(null);
@@ -35,7 +36,10 @@ export const AuthView: React.FC = () => {
 
   // 1. Google Sign-In
   const handleGoogleClick = async () => {
+    if (loading) return;
     setLoading(true);
+    setCanRetryGoogle(false);
+    setCanRetryTruecaller(false);
     setErrorMsg('');
     setSuccessMsg('');
 
@@ -55,10 +59,12 @@ export const AuthView: React.FC = () => {
       } else {
         if (res.message) {
           setErrorMsg(res.message);
+          setCanRetryGoogle(true);
         }
       }
     } catch (err: any) {
       setLoading(false);
+      setCanRetryGoogle(true);
       setErrorMsg(isBengali ? 'গুগল সাইন ইন সম্পন্ন করা যায়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।' : 'Google sign-in could not be completed. Please try again.');
     }
   };
@@ -231,10 +237,10 @@ export const AuthView: React.FC = () => {
                 <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
                 <p className="text-[11px] font-semibold leading-relaxed">{errorMsg}</p>
               </div>
-              {canRetryTruecaller && !loading && (
+              {(canRetryTruecaller || canRetryGoogle) && !loading && (
                 <button
                   type="button"
-                  onClick={handleTruecallerClick}
+                  onClick={canRetryGoogle ? handleGoogleClick : handleTruecallerClick}
                   className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />

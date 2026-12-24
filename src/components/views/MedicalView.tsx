@@ -128,6 +128,11 @@ export const MedicalView: React.FC = () => {
   const [healthCamps, setHealthCamps] = useState<HealthCamp[]>([]);
   const [userRegistrations, setUserRegistrations] = useState<Record<string, HealthCampRegistration>>({});
   const [selectedCamp, setSelectedCamp] = useState<HealthCamp | null>(null);
+  useEffect(() => {
+    if (!params?.campId) return;
+    const camp = healthCamps.find(item => item.id === params.campId);
+    if (camp) { setActiveTab('camps'); setSelectedCamp(camp); }
+  }, [params?.campId, healthCamps]);
   const [organizeWizardOpen, setOrganizeWizardOpen] = useState(false);
   const [editingCamp, setEditingCamp] = useState<HealthCamp | null>(null);
   const [healthSubView, setHealthSubView] = useState<'feed' | 'my_camps' | 'my_activity'>('feed');

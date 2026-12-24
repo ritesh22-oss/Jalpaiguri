@@ -75,6 +75,7 @@ import {
 } from '../admin/AdminCityUpgradePanels';
 import { AdminBloodConnectPanel } from '../blood/AdminBloodConnectPanel';
 import { AdminHealthConnectPanel } from '../health/AdminHealthConnectPanel';
+import { SafetyReview } from '../admin/SafetyReview';
 import { AdminConnectModerationPanel } from '../admin/AdminConnectModerationPanel';
 import { JALPAIGURI_EXPLORE_PLACES } from '../../data/jalpaiguriPlaces';
 import { VERIFIED_JALPAIGURI_BANKS_AND_ATMS } from '../../data/banksData';
@@ -2773,6 +2774,7 @@ export const AdminDashboardView: React.FC = () => {
     'City Operations': () => (
       <Shell title="City Operations & Official Feeds" description="Manage Krishi Connect advisories, mandi prices & agri centers, official disaster/flood alerts with FCM push, water suppliers, local haats, and tourism spots.">
         <AdminCityOperationsPanel adminUser={firebaseUser} />
+        <SafetyReview />
       </Shell>
     ),
     'Blood & Moderation': () => (

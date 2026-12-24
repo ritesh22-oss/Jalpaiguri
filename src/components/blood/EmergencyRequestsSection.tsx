@@ -38,10 +38,25 @@ interface EmergencyRequestsSectionProps {
 
 const BLOOD_GROUPS: Array<'All' | BloodGroup> = ['All', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-function formatExpiryCountdown(expiresAt?: string): string {
-  if (!expiresAt) return 'Active 48h window';
-  const diffMs = new Date(expiresAt).getTime() - Date.now();
-  if (Number.isNaN(diffMs)) return 'Active';
+const DEFAULT_REQUEST_TTL_MS = 48 * 60 * 60 * 1000;
+
+function getEffectiveExpiryMs(req: { expiresAt?: string; createdAt?: string; postedAt?: string }): number | null {
+  if (req.expiresAt) {
+    const exp = new Date(req.expiresAt).getTime();
+    if (!Number.isNaN(exp)) return exp;
+  }
+  const createdRaw = req.createdAt || req.postedAt;
+  if (createdRaw) {
+    const created = new Date(createdRaw).getTime();
+    if (!Number.isNaN(created)) return created + DEFAULT_REQUEST_TTL_MS;
+  }
+  return null;
+}
+
+function formatExpiryCountdown(expiresAt?: string, createdAt?: string, postedAt?: string): string {
+  const expiryMs = getEffectiveExpiryMs({ expiresAt, createdAt, postedAt });
+  if (expiryMs === null) return 'Expiry pending';
+  const diffMs = expiryMs - Date.now();
   if (diffMs <= 0) return 'Expired';
   const hrs = Math.floor(diffMs / 3600000);
   const mins = Math.floor((diffMs % 3600000) / 60000);
@@ -127,7 +142,8 @@ export const EmergencyRequestsSection: React.FC<EmergencyRequestsSectionProps> =
     const now = Date.now();
     return requests
       .filter((req) => {
-        const isExpired = req.expiresAt ? new Date(req.expiresAt).getTime() <= now : false;
+        const expiryMs = getEffectiveExpiryMs(req);
+        const isExpired = expiryMs !== null ? expiryMs <= now : false;
         const isOpenStatus = req.status === 'Open' || req.status === 'Searching';
         if (!isOpenStatus || isExpired) return false;
         if (groupFilter !== 'All' && req.bloodGroup !== groupFilter) return false;
@@ -337,7 +353,7 @@ export const EmergencyRequestsSection: React.FC<EmergencyRequestsSectionProps> =
                     Posted {formatCreatedRelative(req.createdAt)}
                   </span>
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    {formatExpiryCountdown(req.expiresAt)}
+                    {formatExpiryCountdown(req.expiresAt, req.createdAt)}
                   </span>
                 </div>
 
@@ -532,7 +548,7 @@ export const EmergencyRequestsSection: React.FC<EmergencyRequestsSectionProps> =
               <div className="rounded-xl border border-slate-100 dark:border-white/10 p-3">
                 <span className="block text-slate-500 dark:text-slate-400">Request Window</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {formatExpiryCountdown(viewingRequest.expiresAt)}
+                  {formatExpiryCountdown(viewingRequest.expiresAt, viewingRequest.createdAt)}
                 </span>
               </div>
             </div>

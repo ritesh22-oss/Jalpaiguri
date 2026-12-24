@@ -27,6 +27,7 @@ test('production Express function serves nested and explicitly rewritten Vercel 
     const waterlogging = await telemetry.json();
     assert.equal(waterlogging.available, false);
     assert.deepEqual(waterlogging.incidents, []);
+    assert.equal((await (await fetch(base + '/api/city/safety/monitor')).json()).reportsAvailable, false);
     assert.equal((await fetch(base + '/api/notifications/analytics')).status, 401);
     const missing = await fetch(base + '/api/missing-route');
     assert.equal(missing.status, 404);

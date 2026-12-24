@@ -7,6 +7,7 @@ export interface NativeDeepLinkPayload {
   category?: string;
   entityId?: string;
   notificationId?: string;
+  recipientUid?: string;
   type?: string;
 }
 
@@ -18,7 +19,7 @@ function getNativeChannel(): NativePushChannel | null {
   return ch && typeof ch.postMessage === 'function' ? ch : null;
 }
 
-function invokeNativePush<T>(action: string, timeoutMs = 8000): Promise<T | null> {
+function invokeNativePush<T>(action: string, timeoutMs = 8000, fields: Record<string,string> = {}): Promise<T | null> {
   const channel = getNativeChannel();
   if (!channel) return Promise.resolve(null);
 
@@ -47,7 +48,7 @@ function invokeNativePush<T>(action: string, timeoutMs = 8000): Promise<T | null
     const timer = window.setTimeout(() => finish(null), timeoutMs);
     channel.addEventListener('message', onMessage);
     try {
-      channel.postMessage(JSON.stringify({ id, action }));
+      channel.postMessage(JSON.stringify({ id, action, ...fields }));
     } catch {
       finish(null);
     }
@@ -98,6 +99,7 @@ export async function fetchNativeFcmToken(): Promise<string | null> {
 export async function registerTokenWithBackend(token: string, idToken: string): Promise<boolean> {
   if (!token || !idToken) return false;
   try {
+    const installation = await invokeNativePush<{key:string; version:string}>('registrationMetadata');
     const res = await fetch(apiUrl('/api/discover/devices/register'), {
       method: 'POST',
       headers: {
@@ -107,7 +109,8 @@ export async function registerTokenWithBackend(token: string, idToken: string): 
       body: JSON.stringify({
         token,
         platform: 'android',
-        appVersion: (window as any).AndroidGoogleAuth?.getAppVersion?.() || 'web'
+        appVersion: installation?.version || 'android',
+        installationKey: installation?.key
       })
     });
     if (res.ok) {
@@ -141,6 +144,7 @@ export async function requestPermissionAndRegister(idToken: string | null | unde
 }
 
 export async function unregisterCurrentToken(idToken?: string | null): Promise<void> {
+  await setPushAccount('');
   const cached = getCachedFcmToken();
   const token = cached || (isNativePushAvailable() ? await fetchNativeFcmToken() : null);
 
@@ -170,7 +174,7 @@ export async function consumePendingDeepLink(): Promise<NativeDeepLinkPayload | 
   const res = await invokeNativePush<{ payload?: NativeDeepLinkPayload | null }>('getPendingDeepLink', 5000);
   const payload = res?.payload || null;
   if (payload?.deepLink) {
-    await invokeNativePush('clearPendingDeepLink', 3000);
+    // Acknowledge only after the route guard has admitted the signed-in recipient.
     return payload;
   }
   return null;
@@ -179,3 +183,30 @@ export async function consumePendingDeepLink(): Promise<NativeDeepLinkPayload | 
 export function clearLocalPushState() {
   setCachedFcmToken(null);
 }
+
+export async function safetyPushPreference(enabled?: boolean): Promise<boolean | null> {
+  const {auth, authenticatedFetch} = await import('../lib/firebase');
+  if (auth.currentUser && isNativePushAvailable()) {
+    const response = await authenticatedFetch('/api/notifications/preferences');
+    if (!response.ok) return null;
+    const prefs = await response.json();
+    if (enabled == null) return prefs.emergency === true || prefs.weather === true;
+    if (enabled && !(await requestPermissionAndRegister(await auth.currentUser.getIdToken())).registered) return false;
+    const saved = await authenticatedFetch('/api/notifications/preferences',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({safety:enabled})});
+    if (!saved.ok) return null;
+    await invokeNativePush('disableSafety');
+    return enabled;
+  }
+  if (enabled === true && !await requestNativeNotificationPermission()) return false;
+  const action = enabled == null ? 'safetyPreference' : enabled ? 'enableSafety' : 'disableSafety';
+  const reply = await invokeNativePush<{enabled:boolean}>(action, 20000);
+  return reply?.enabled ?? null;
+}
+
+
+export const setPushAccount = (uid: string) => invokeNativePush('setAccount', 4000, {uid});
+export const openPushSettings = () => invokeNativePush('openNotificationSettings');
+export const nativePushDiagnostics = () => invokeNativePush<{granted:boolean;channels:Record<string,number>;lastReceipt:number}>('diagnostics');
+
+export const acknowledgePushLink = (notificationId = '') => invokeNativePush('clearPendingDeepLink', 3000, {notificationId});

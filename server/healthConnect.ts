@@ -1,3 +1,4 @@
+import { createNotificationOnce } from './notificationRecord';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices, isFirestorePermissionError } from './firebaseAdmin';
@@ -301,32 +302,22 @@ router.post('/admin/camps/:id/moderate', requireFirebaseUser, async (req, res) =
       });
     }
 
-    // Broadcast FCM notification if published
-    let pushStatus = 'admin_not_configured';
+    let pushStatus = 'skipped';
     if (nextStatus === 'published') {
-      try {
-        const { getMessaging } = await import('firebase-admin/messaging');
-        const messaging = getMessaging();
-        const payloadCopy = buildMultilingualHealthNotificationCopy('published', campData, 'en');
-        await messaging.send({
-          topic: 'myjpg_health_camps',
-          notification: { title: payloadCopy.title, body: payloadCopy.body },
-          data: {
-            channelId: HEALTH_CAMPS_CHANNEL_ID,
-            deepLink: `/medical/camps/${campId}`,
-            category: 'medical',
-            entityId: campId,
-            type: 'HEALTH_CAMP_PUBLISHED'
-          },
-          android: {
-            priority: 'normal',
-            notification: { channelId: HEALTH_CAMPS_CHANNEL_ID, sound: 'default' }
-          }
+      const copy = buildMultilingualHealthNotificationCopy('published', campData, 'en');
+      await db.collection('_approvedHealthCamps').doc(campId).set({approvedAt:nowIso});
+      const settings = await db.collectionGroup('pushSettings').where('health', '==', true).get();
+      for (const entry of settings.docs) {
+        const user = entry.ref.parent.parent;
+        if (!user || user.id === campData.organizerUid) continue;
+        await createNotificationOnce(user.collection('notifications').doc('health_open_' + campId), {
+          type:'HEALTH_CAMP', category:'medical', title:copy.title, message:copy.body,
+          deepLink:'/medical/camps/' + campId, actionType:'/medical/camps/' + campId
         });
-        pushStatus = 'sent';
-      } catch (fcmErr: any) {
-        pushStatus = isFirestorePermissionError(fcmErr) ? 'iam_permission_denied' : 'failed';
       }
+      pushStatus = 'queued';
+    } else if (nextStatus !== 'ongoing') {
+      await db.collection('_approvedHealthCamps').doc(campId).delete();
     }
 
     return res.json({ success: true, nextStatus, dispatchResult: { pushStatus } });

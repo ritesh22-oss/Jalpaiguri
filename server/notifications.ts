@@ -59,11 +59,49 @@ router.post('/initialize', requireFirebaseUser, handler(async (_req: any, res: a
   return res.json({ success: true, created });
 }));
 router.use(requireFirebaseUser);
+router.get('/preferences', handler(async (_req: any, res: any) => {
+  const ref = adminServices().db.collection('users').doc(res.locals.firebaseUser.uid).collection('pushSettings').doc('preferences');
+  res.json((await ref.get()).data() || {});
+}));
+router.post('/preferences', handler(async (req: any, res: any) => {
+  const keys = Object.keys(req.body || {});
+  if (keys.length !== 1) return res.sendStatus(400);
+  const key = keys[0], value = req.body[key];
+  const valid = ['quietStart','quietEnd'].includes(key) ? Number.isInteger(value) && value >= 0 && value < 24 :
+    ['safety','emergency','weather','blood','community','health','jobs','news','recommendations'].includes(key) && typeof value === 'boolean';
+  if (!valid) return res.sendStatus(400);
+  await adminServices().db.collection('users').doc(res.locals.firebaseUser.uid).collection('pushSettings')
+    .doc('preferences').set(key === 'safety' ? {emergency:value,weather:value} : {[key]:value},{merge:true});
+  res.json({saved:true});
+}));
 router.use((_req, res, next) => {
   const user = res.locals.firebaseUser;
   if (!(user.admin === true || (user.email_verified === true && user.email === 'riteshganguly0911@gmail.com'))) return res.status(403).json({ error: 'Administrator permission required.' });
   next();
 });
+router.get('/devices', handler(async (_req: any, res: any) => {
+  const user = adminServices().db.collection('users').doc(res.locals.firebaseUser.uid);
+  const result = await user.collection('fcmDevices').where('platform', '==', 'android').get();
+  res.json({firebaseAdminFirestore: true, devices: result.docs.map(d => ({
+    id: d.id, maskedToken: '…' + String(d.get('token')).slice(-5), updatedAt: d.get('lastSeenMs')
+  }))});
+}));
+router.post('/test', handler(async (req: any, res: any) => {
+  const uid = res.locals.firebaseUser.uid;
+  const {deviceId} = req.body || {};
+  if (typeof deviceId !== 'string' || !/^[a-f0-9]{32}$/.test(deviceId)) return res.sendStatus(400);
+  const user = adminServices().db.collection('users').doc(uid);
+  if (!(await user.collection('fcmDevices').doc(deviceId).get()).exists) return res.sendStatus(404);
+  const ref = await user.collection('notifications').add({userId: uid, type:'PUSH_TEST', title:'MYJPG notification test',
+    message:'This is an administrator-requested Android delivery test.', testDeviceId: deviceId, deepLink:'/notifications',
+    read:false, createdAt:FieldValue.serverTimestamp()});
+  res.status(202).json({status:'queued', eventId:ref.id});
+}));
+router.get('/test/:eventId/:deviceId', handler(async (req: any, res: any) => {
+  const ref = adminServices().db.collection('users').doc(res.locals.firebaseUser.uid).collection('_pushEvents')
+    .doc(req.params.eventId).collection('attempts').doc(req.params.deviceId);
+  res.json((await ref.get()).data() || {status:'awaiting dispatch'});
+}));
 router.post('/dispatch', handler(async (req: any, res: any) => {
   const { userId, eventId, title, message, category } = req.body || {};
   if (typeof userId !== 'string' || !userId || userId.includes('/') || typeof title !== 'string' || !title.trim() || title.length > 200 || typeof message !== 'string' || !message.trim() || message.length > 5000) return res.status(400).json({ error: 'A user ID, title and message are required.' });
@@ -72,7 +110,9 @@ router.post('/dispatch', handler(async (req: any, res: any) => {
   const notifications = db.collection('users').doc(userId).collection('notifications');
   const ref = typeof eventId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(eventId) ? notifications.doc(`event_${eventId}`) : notifications.doc();
   await db.runTransaction(async tx => {
-    if ((await tx.get(ref)).exists) return;
+    const marker = notifications.parent!.collection('_pushHistory').doc(ref.id);
+    if ((await tx.get(marker)).exists || (await tx.get(ref)).exists) return;
+    tx.create(marker, {createdAt: FieldValue.serverTimestamp()});
     tx.set(ref, { notificationId: ref.id, userId, title, message, category: category || 'system', read: false,
       source: 'administrator', createdBy: res.locals.firebaseUser.uid, createdAt: FieldValue.serverTimestamp() });
   });
@@ -99,7 +139,7 @@ router.post('/broadcast', handler(async (req: any, res: any) => {
     nextPageToken = page.pageToken;
   } while (nextPageToken);
   await broadcast.set({ title, message, delivered, createdAt: FieldValue.serverTimestamp() });
-  return res.json({ success: true, broadcastId: broadcast.id, recordsCreated: delivered, pushDelivery: 'not_configured' });
+  return res.json({ success: true, broadcastId: broadcast.id, recordsCreated: delivered, pushDelivery: 'queued' });
 }));
 router.get('/analytics', handler(async (_req: any, res: any) => {
   const { db } = adminServices();

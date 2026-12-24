@@ -1,3 +1,4 @@
+import { PushSettings } from '../common/PushSettings';
 import { useUserNotifications } from '../../hooks/useUserNotifications';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
@@ -80,21 +81,9 @@ export const NotificationsView: React.FC = () => {
 
   const executeAction = (actionType?: string, actionData?: any) => {
     if (!actionType) return;
-    const newsDeepLinkMatch = actionType.match(/^\/?city-pulse\/news\/([^/?#]+)/);
-    if (newsDeepLinkMatch) {
-      navigate('city-pulse-detail', { newsId: decodeURIComponent(newsDeepLinkMatch[1]) });
-    } else if (actionType === 'home') {
-      navigate('home');
-    } else {
-      const resolved = resolveDiscoverDeepLink(actionType);
-      if (resolved) {
-        navigate(resolved.view as any, { ...resolved.params, ...(actionData && typeof actionData === 'object' ? actionData : {}) });
-      } else if (actionData && typeof actionData === 'object') {
-        navigate(actionType as any, actionData);
-      } else {
-        navigate(actionType as any);
-      }
-    }
+    const resolved = resolveDiscoverDeepLink(actionType);
+    if (resolved) navigate(resolved.view as any, { ...resolved.params, ...actionData });
+    else navigate('notifications');
     setSelectedNotification(null);
   };
 
@@ -307,6 +296,7 @@ export const NotificationsView: React.FC = () => {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+        <PushSettings />
         {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error} <button className="underline font-bold" onClick={() => { setOperationError(null); retry(); }}>Retry</button></div>}
         {isBusy && <p role="status" className="text-xs text-blue-600">Updating notifications…</p>}
         

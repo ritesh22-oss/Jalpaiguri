@@ -1,3 +1,6 @@
+import { XMLParser } from 'fast-xml-parser';
+import { createHash } from 'node:crypto';
+import { capRing, overlapsDistrict } from './districtGeometry';
 import { DisasterAlertRecord } from '../../src/types/cityUpgrade';
 
 const SACHET_FEED_URL = 'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml';
@@ -19,101 +22,96 @@ let pending: Promise<SachetFeedState> | null = null;
 let feedEtag: string | null = null;
 const capCache = new Map<string, { xml: string; etag: string | null }>();
 
-function decodeXml(value: string): string {
-  return value
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([\da-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/\s+/g, ' ').trim();
+const localName = /jalpaiguri|জলপাইগুড়ি|জলপাইগুড়ি|जलपाईगुड़ी/iu;
+const parser = new XMLParser({ removeNSPrefix: true, parseTagValue: false, processEntities: false });
+const list = (value: any): any[] => value == null ? [] : Array.isArray(value) ? value : [value];
+const str = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+function localArea(area: any) {
+  const codes = list(area?.geocode).filter(g => str(g.valueName).toLowerCase() === 'lgd district code');
+  if (codes.some(g => str(g.value) === '314')) return true;
+  return list(area?.polygon).some(p => overlapsDistrict(capRing(str(p)))) || (!codes.length && localName.test(str(area?.areaDesc)));
 }
 
-function tag(block: string, name: string): string {
-  const escaped = name.replace(':', '\\:');
-  return decodeXml(block.match(new RegExp(`<${escaped}\\b[^>]*>([\\s\\S]*?)<\\/${escaped}>`, 'i'))?.[1] || '');
-}
-
-export function parseSachetCapXml(xml: string): { identifier: string; sender: string; msgType: string; status: string; event: string; urgency: string; severity: string; certainty: string; sent: string; effective: string; expires: string; headline: string; description: string; instruction: string; areaDesc: string; polygon: string; references: string } | null {
-  const alert = xml.match(/<(?:\w+:)?alert\b[^>]*>([\s\S]*?)<\/(?:\w+:)?alert>/i)?.[1];
-  const info = alert?.match(/<(?:\w+:)?info\b[^>]*>([\s\S]*?)<\/(?:\w+:)?info>/i)?.[1];
-  if (!alert || !info) return null;
-  const area = info.match(/<(?:\w+:)?area\b[^>]*>([\s\S]*?)<\/(?:\w+:)?area>/i)?.[1] || '';
+export function parseSachetCapXml(xml: string) {
+  if (/<!DOCTYPE/i.test(xml)) return null;
+  const doc = parser.parse(xml)?.alert;
+  if (!doc || !str(doc.identifier) || !str(doc.sender)) return null;
+  const infos = list(doc.info);
+  const info = infos.find(i => list(i.area).some(localArea) && /^en/i.test(str(i.language)))
+    || infos.find(i => list(i.area).some(localArea)) || infos[0] || {};
+  const areas = list(info.area), matches = areas.filter(localArea);
+  const polygons = matches.flatMap(a => list(a.polygon).map(str).filter(p => capRing(p).length));
   return {
-    identifier: tag(alert, 'identifier'), sender: tag(alert, 'sender'), msgType: tag(alert, 'msgType'), status: tag(alert, 'status'),
-    event: tag(info, 'event'), urgency: tag(info, 'urgency'), severity: tag(info, 'severity'), certainty: tag(info, 'certainty'),
-    sent: tag(alert, 'sent'), effective: tag(info, 'effective'), expires: tag(info, 'expires'), headline: tag(info, 'headline'),
-    description: tag(info, 'description'), instruction: tag(info, 'instruction'), areaDesc: tag(area, 'areaDesc'),
-    polygon: tag(area, 'polygon'), references: tag(alert, 'references')
+    identifier: str(doc.identifier), sender: str(doc.sender), senderName: str(info.senderName),
+    msgType: str(doc.msgType), status: str(doc.status), scope: str(doc.scope), references: str(doc.references),
+    sent: str(doc.sent), effective: str(info.effective), expires: str(info.expires),
+    category: str(info.category), event: str(info.event), urgency: str(info.urgency), severity: str(info.severity),
+    certainty: str(info.certainty), headline: str(info.headline), description: str(info.description),
+    instruction: str(info.instruction), areaDesc: (matches.length ? matches : areas).map(a => str(a.areaDesc)).join('; '),
+    local: matches.length > 0, polygons, polygon: polygons[0] || ''
   };
 }
 
-export async function parseSachetFeedXml(xml: string): Promise<DisasterAlertRecord[]> {
-  const nowMs = Date.now();
-  const out: DisasterAlertRecord[] = [];
-  let capFetchFailures = 0;
-  for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
-    const block = match[1];
-    const title = tag(block, 'title');
-    const link = tag(block, 'link');
-    const published = tag(block, 'pubDate') || tag(block, 'dc:date');
-    const id = tag(block, 'guid') || link || title;
-    const dateMs = Date.parse(published);
-    if (!title || !/^https:\/\/sachet\.ndma\.gov\.in\//i.test(link)) continue;
-    // Fetch CAP details only for entries whose RSS headline has a local or West
-    // Bengal hint. The CAP area is then checked before any item is shown as local.
-    const hint = `${title} ${tag(block, 'description')}`;
-    if (!/jalpaiguri|जलपाईगुड़ी|west bengal|পশ্চিমবঙ্গ|পশ্চিম বঙ্গ/i.test(hint)) continue;
-    if (Number.isFinite(dateMs) && dateMs > nowMs + 6 * 60 * 60 * 1000) continue;
-    let cap: ReturnType<typeof parseSachetCapXml> = null;
-    try {
-      const previousCap = capCache.get(link);
-      const capResponse = await fetch(link, {
-        headers: { Accept: 'application/xml, text/xml', ...(previousCap?.etag ? { 'If-None-Match': previousCap.etag } : {}) },
-        signal: AbortSignal.timeout(6_000)
-      });
-      if (capResponse.status === 304 && previousCap) {
-        cap = parseSachetCapXml(previousCap.xml);
-      } else if (capResponse.ok) {
-        const capXml = await capResponse.text();
-        if (capXml.length <= 1_000_000) {
-          capCache.set(link, { xml: capXml, etag: capResponse.headers.get('etag') });
-          cap = parseSachetCapXml(capXml);
-        }
-      } else capFetchFailures++;
-    } catch { capFetchFailures++; /* keep the RSS entry out until CAP geography can be verified */ }
-    if (!cap) continue;
-    const area = cap.areaDesc || '';
-    if (!/jalpaiguri|जलपाईगुड़ी/i.test(area)) continue;
-    if (cap.status && !/^actual$/i.test(cap.status)) continue;
-    if (/cancel/i.test(cap.msgType)) continue;
-    const description = cap.description || cap.headline || title;
-    const level = `${cap.event} ${cap.headline} ${cap.description} ${cap.severity}`;
-    const severity = /^extreme$/i.test(cap.severity) ? 'Critical'
-      : /^severe$/i.test(cap.severity) ? 'Warning'
-        : /^moderate$/i.test(cap.severity) ? 'Watch' : 'Advisory';
-    const eventText = `${cap.event} ${level}`;
-    const alertType = /flood|inundation|বন্যা|জলমগ্ন/i.test(eventText) ? 'Flood Warning'
-      : /rain|বৃষ্টি|বৃষ্টিপাত/i.test(eventText) ? 'Heavy Rainfall'
-        : /lightning|thunderstorm|বজ্র|বজ্রপাত/i.test(eventText) ? 'Lightning Warning' : 'District Emergency Notice';
-    const issued = Date.parse(cap.sent || published);
-    const expiry = Date.parse(cap.expires);
-    if (Number.isFinite(expiry) && expiry <= nowMs) continue;
-    out.push({
-      id: `sachet-${(cap.identifier || id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)}`,
-      title: title.slice(0, 180), alertType, severity,
-      affectedLocality: area.slice(0, 120), district: 'Jalpaiguri',
-      description: description.slice(0, 800), officialInstructions: cap.instruction.slice(0, 600), sourceName: cap.sender || 'NDMA SACHET', sourceUrl: link,
-      issuedAt: Number.isFinite(issued) ? new Date(issued).toISOString() : new Date().toISOString(),
-      expiresAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : new Date(nowMs + 6 * 60 * 60 * 1000).toISOString(),
-      isOfficial: true, verificationStatus: 'verified',
-      capDetails: { msgType: cap.msgType, status: cap.status, urgency: cap.urgency, certainty: cap.certainty, effective: cap.effective, polygon: cap.polygon, references: cap.references }
-    });
-  }
-  lastCapFetchFailures = capFetchFailures;
-  return out;
+function capLinks(xml: string) {
+  if (/<!DOCTYPE[^>]*\[/i.test(xml)) throw new Error('Unexpected feed document');
+  let entries: {link: string; title: string}[];
+  if (/<rss\b/i.test(xml)) {
+    entries = list(parser.parse(xml)?.rss?.channel?.item).map(i => ({link: str(i.link), title: str(i.title) + ' ' + str(i.description)}));
+  } else if (/<html\b/i.test(xml) && /CAP Integrated Alert System Warning Updates/i.test(xml)) {
+    entries = Array.from(xml.matchAll(/<dd>\s*<a href="([^"]+)"[^>]*>([^<]*)<\/a>/gi), m => ({link:m[1], title:m[2]}));
+    if (!entries.length) throw new Error('Unrecognized SACHET index');
+  } else throw new Error('Unrecognized SACHET index');
+  return [...new Set(entries.filter(e => /^https:\/\/sachet\.ndma\.gov\.in\/cap_public_website\/FetchXMLFile\?identifier=[\w.-]+$/i.test(e.link))
+    .map(e => e.link))];
 }
 
+async function loadCap(link: string) {
+  const previous = capCache.get(link);
+  // Within a poll cycle, share immutable documents. Revalidate on subsequent cycles.
+  const response = await fetch(link, { redirect:'error', headers:{Accept:'application/xml', ...(previous?.etag ? {'If-None-Match':previous.etag} : {})}, signal:AbortSignal.timeout(8000) });
+  if (response.status === 304 && previous) return parseSachetCapXml(previous.xml);
+  if (!response.ok) throw new Error('CAP retrieval failed');
+  const xml = await response.text();
+  if (xml.length > 1_000_000) throw new Error('Oversized CAP');
+  if (capCache.size >= 300) capCache.delete(capCache.keys().next().value);
+  capCache.set(link, {xml, etag:response.headers.get('etag')});
+  return parseSachetCapXml(xml);
+}
+
+export async function parseSachetFeedXml(xml: string): Promise<DisasterAlertRecord[]> {
+  const links = capLinks(xml);
+  const retracted = new Set<string>(), records = new Map<string,DisasterAlertRecord>();
+  let failures = 0, cursor = 0;
+  const deadline = Date.now() + 20_000;
+  async function worker() {
+    while (cursor < links.length && Date.now() < deadline) {
+      const link = links[cursor++];
+      try {
+        const cap = await loadCap(link);
+        if (!cap) { failures++; continue; }
+        if (cap.status !== 'Actual' || (cap.scope && cap.scope !== 'Public')) continue;
+        const key = cap.sender + ',' + cap.identifier + ',' + cap.sent;
+        if (['Cancel','Update'].includes(cap.msgType)) {
+          for (const ref of cap.references.split(/\s+/)) if (ref.startsWith(cap.sender+',')) retracted.add(ref);
+        }
+        const issued = Date.parse(cap.sent), expires = Date.parse(cap.expires), now = Date.now();
+        if (!['Alert','Update'].includes(cap.msgType) || !cap.local || !(issued <= now && expires > now) || (cap.effective && !(Date.parse(cap.effective) <= now))) continue;
+        const alertType = /flood|বন্যা/i.test(cap.event) ? 'Flood Warning' : /thunder|lightning|বজ্র/i.test(cap.event) ? 'Lightning Warning'
+          : /heavy rain|ভারী বৃষ্টি/i.test(cap.event) ? 'Heavy Rainfall' : 'District Emergency Notice';
+        records.set(key,{
+          id:'sachet-'+createHash('sha256').update(key).digest('hex').slice(0,32), title:(cap.headline || cap.event).slice(0,200),
+          alertType, severity:cap.severity === 'Extreme' ? 'Critical' : cap.severity === 'Severe' ? 'Warning' : cap.severity === 'Moderate' ? 'Watch' : 'Advisory',
+          affectedLocality:cap.areaDesc, district:'Jalpaiguri', description:cap.description || cap.headline,
+          officialInstructions:cap.instruction, sourceName:cap.senderName || cap.sender, sourceUrl:link, issuedAt:new Date(issued).toISOString(), expiresAt:new Date(expires).toISOString(),
+          isOfficial:true, verificationStatus:'verified', capDetails:{identifier:cap.identifier, category:cap.category, officialSeverity:cap.severity, msgType:cap.msgType, status:cap.status, effective:cap.effective, references:cap.references, urgency:cap.urgency, certainty:cap.certainty, polygon:cap.polygon, polygons:cap.polygons}
+        });
+      } catch { failures++; }
+    }
+  }
+  await Promise.all(Array.from({length:4},worker));
+  lastCapFetchFailures = failures + links.length - cursor;
+  return [...records].filter(([key]) => !retracted.has(key)).map(([,value]) => value);
+}
 let lastCapFetchFailures = 0;
 
 export async function getSachetFeedState(force = false): Promise<SachetFeedState> {
@@ -126,7 +124,7 @@ export async function getSachetFeedState(force = false): Promise<SachetFeedState
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
           'User-Agent': 'MYJPG disaster feed monitor',
-          ...(feedEtag ? { 'If-None-Match': feedEtag } : {})
+          ...(feedEtag && !cached.capFetchFailures ? { 'If-None-Match': feedEtag } : {})
         },
         signal: AbortSignal.timeout(10_000)
       });
@@ -137,9 +135,9 @@ export async function getSachetFeedState(force = false): Promise<SachetFeedState
       }
       if (!response.ok) throw new Error(`SACHET returned HTTP ${response.status}`);
       const xml = await response.text();
-      if (xml.length > MAX_FEED_BYTES || !/<rss\b|<rdf:RDF\b/i.test(xml)) throw new Error('SACHET feed response was invalid or too large');
+      if (xml.length > MAX_FEED_BYTES) throw new Error('SACHET feed response was invalid or too large');
       const next: SachetFeedState = { checkedAt, fetchedAt: checkedAt, available: true, items: await parseSachetFeedXml(xml), capFetchFailures: lastCapFetchFailures };
-      feedEtag = response.headers.get('etag') || feedEtag;
+      feedEtag = lastCapFetchFailures ? null : response.headers.get('etag');
       cached = next;
       lastCheckMs = Date.now();
       return next;

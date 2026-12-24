@@ -1,3 +1,4 @@
+import { createNotificationOnce } from './notificationRecord';
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { adminServices, isFirestorePermissionError } from './firebaseAdmin';
@@ -30,17 +31,36 @@ import {
 // USERNAME REGISTRY & IDENTITY ENDPOINTS
 // ==========================================
 
+function isFirebaseCredentialError(err: any): boolean {
+  const code = err?.code;
+  const msg = String(err?.message || '');
+  return (
+    code === 16 ||
+    code === 'UNAUTHENTICATED' ||
+    code === 'app/invalid-credential' ||
+    /UNAUTHENTICATED|invalid_grant|invalid authentication credentials|Could not load the default credentials/i.test(msg)
+  );
+}
+
 // Check username availability
 connectRouter.get('/check-username', async (req: Request, res: Response) => {
   try {
     const raw = String(req.query.username || '').trim();
     if (!raw) {
-      return res.status(400).json({ error: 'Username parameter is required.' });
+      return res.status(400).json({
+        available: false,
+        code: 'INVALID_USERNAME',
+        error: 'Username parameter is required.'
+      });
     }
 
     const formatCheck = validateUsernameFormat(raw);
     if (!formatCheck.valid) {
-      return res.json({ available: false, reason: formatCheck.reason });
+      return res.status(400).json({
+        available: false,
+        code: 'INVALID_USERNAME',
+        reason: formatCheck.reason
+      });
     }
 
     const normalized = raw.toLowerCase();
@@ -56,18 +76,32 @@ connectRouter.get('/check-username', async (req: Request, res: Response) => {
       ];
       return res.json({
         available: false,
+        code: 'USERNAME_TAKEN',
         reason: 'Username already taken. Try another one.',
         suggestions: alternatives
       });
     }
 
-    return res.json({ available: true, formatted: `@${raw}` });
+    return res.json({
+      available: true,
+      code: 'USERNAME_AVAILABLE',
+      formatted: `@${raw}`
+    });
   } catch (err: any) {
-    if (isFirestorePermissionError(err)) {
-      return res.json({ available: true, formatted: `@${String(req.query.username || '').trim()}` });
+    if (isFirebaseCredentialError(err) || isFirestorePermissionError(err)) {
+      console.warn('[Connect check-username] Firebase config/auth error:', err?.code || 'unknown');
+      return res.status(503).json({
+        available: false,
+        code: 'FIREBASE_CONFIGURATION_ERROR',
+        error: 'Username service could not authenticate with the database.'
+      });
     }
     console.warn('[Connect check-username] error:', err?.message || err);
-    return res.status(500).json({ error: 'Failed to verify username availability.' });
+    return res.status(503).json({
+      available: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'Failed to verify username availability.'
+    });
   }
 });
 
@@ -79,7 +113,11 @@ connectRouter.post('/claim-username', requireFirebaseUser, async (req: Request, 
 
     const formatCheck = validateUsernameFormat(rawUsername);
     if (!formatCheck.valid) {
-      return res.status(400).json({ error: formatCheck.reason });
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_USERNAME',
+        error: formatCheck.reason
+      });
     }
 
     const normalized = rawUsername.toLowerCase();
@@ -108,7 +146,7 @@ connectRouter.post('/claim-username', requireFirebaseUser, async (req: Request, 
       if (registrySnap.exists) {
         const regData = registrySnap.data();
         if (regData?.claimedByUid !== uid) {
-          throw new Error('Username already taken. Try another one.');
+          throw new Error('USERNAME_TAKEN: Username already taken. Try another one.');
         }
       }
 
@@ -148,14 +186,37 @@ connectRouter.post('/claim-username', requireFirebaseUser, async (req: Request, 
       return { username: rawUsername, authorOpaqueId };
     });
 
-    return res.json({ success: true, ...result });
+    return res.json({ success: true, code: 'USERNAME_REGISTERED', ...result });
   } catch (err: any) {
-    const msg = err?.message || 'Failed to claim username.';
-    if (msg.includes('already taken') || msg.includes('30 days')) {
-      return res.status(400).json({ error: msg });
+    const msg = String(err?.message || 'Failed to claim username.');
+    if (msg.startsWith('USERNAME_TAKEN:') || msg.includes('already taken')) {
+      return res.status(409).json({
+        success: false,
+        code: 'USERNAME_TAKEN',
+        error: 'Username already taken. Try another one.'
+      });
+    }
+    if (msg.includes('30 days')) {
+      return res.status(400).json({
+        success: false,
+        code: 'USERNAME_CHANGE_COOLDOWN',
+        error: msg
+      });
+    }
+    if (isFirebaseCredentialError(err) || isFirestorePermissionError(err)) {
+      console.warn('[Connect claim-username] Firebase config/auth error:', err?.code || 'unknown');
+      return res.status(503).json({
+        success: false,
+        code: 'FIREBASE_CONFIGURATION_ERROR',
+        error: 'Username service could not authenticate with the database.'
+      });
     }
     console.warn('[Connect claim-username] error:', msg);
-    return res.status(500).json({ error: msg });
+    return res.status(503).json({
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'Could not reserve username right now. Please try again.'
+    });
   }
 });
 
@@ -319,7 +380,7 @@ connectRouter.post('/posts', requireFirebaseUser, async (req: Request, res: Resp
       content: (content || '').trim(),
       category: category || 'General Discussion',
       imageUrl: typeof imageUrl === 'string' && imageUrl.startsWith('http') ? imageUrl : undefined,
-      gifUrl: typeof gifUrl === 'string' && gifUrl.startsWith('http') ? gifUrl : undefined,
+      ...(typeof gifUrl === 'string' && gifUrl.startsWith('https://') ? { gifUrl } : {}),
       poll: poll && Array.isArray(poll.options) ? poll : undefined,
       upvotes: 1, // Author automatic upvote
       downvotes: 0,
@@ -557,6 +618,21 @@ connectRouter.get('/posts/:id/comments', async (req: Request, res: Response) => 
 });
 
 // Add comment or reply
+connectRouter.route('/posts/:id/subscription')
+  .all(requireFirebaseUser)
+  .get(async (req,res) => {
+    const sub = adminServices().db.collection('communityPosts').doc(req.params.id).collection('subscribers').doc(res.locals.firebaseUser.uid);
+    res.json({enabled:(await sub.get()).exists});
+  })
+  .post(async (req,res) => {
+    const post = adminServices().db.collection('communityPosts').doc(req.params.id);
+    if ((await post.get()).get('status') !== 'published' || typeof req.body?.enabled !== 'boolean') return res.sendStatus(400);
+    const sub = post.collection('subscribers').doc(res.locals.firebaseUser.uid);
+    if (req.body.enabled) await sub.set({createdAt:new Date()});
+    else await sub.delete();
+    res.json({enabled:req.body.enabled});
+  });
+
 connectRouter.post('/posts/:id/comments', requireFirebaseUser, async (req: Request, res: Response) => {
   try {
     const uid = res.locals.firebaseUser.uid;
@@ -593,7 +669,7 @@ connectRouter.post('/posts/:id/comments', requireFirebaseUser, async (req: Reque
       authorUsername: userData.username,
       authorOpaqueId: userData.authorOpaqueId,
       content: (content || '').trim(),
-      gifUrl: typeof gifUrl === 'string' && gifUrl.startsWith('http') ? gifUrl : undefined,
+      ...(typeof gifUrl === 'string' && gifUrl.startsWith('https://') ? { gifUrl } : {}),
       upvotes: 1,
       downvotes: 0,
       score: 1,
@@ -609,7 +685,28 @@ connectRouter.post('/posts/:id/comments', requireFirebaseUser, async (req: Reque
       const pSnap = await tx.get(postRef);
       if (!pSnap.exists) throw new Error('Post does not exist.');
 
+      if (pSnap.get('status') !== 'published') throw new Error('Discussion unavailable.');
+      let recipientAuthor = pSnap.get('authorOpaqueId');
+      if (parentCommentId) {
+        const parent = await tx.get(db.collection('communityComments').doc(parentCommentId));
+        if (parent.get('postId') !== postId || parent.get('status') !== 'published') throw new Error('Comment unavailable.');
+        recipientAuthor = parent.get('authorOpaqueId');
+      }
+      if (recipientAuthor && recipientAuthor !== userData.authorOpaqueId) {
+        const authors = await tx.get(db.collection('userPrivateCommunity').where('authorOpaqueId', '==', recipientAuthor).limit(1));
+        const recipient = authors.docs[0]?.id;
+        if (recipient) {
+          const notice = db.collection('users').doc(recipient).collection('notifications').doc(commentRef.id);
+          tx.create(notice, { userId: recipient, type: 'COMMUNITY_REPLY', category: 'community',
+            title: 'New reply in JPG Connect', message: 'Open the discussion to read the reply.',
+            deepLink: '/connect-post-detail?id=' + encodeURIComponent(postId), read: false,
+            actionType: '/connect-post-detail?id=' + encodeURIComponent(postId), createdAt: new Date() });
+        }
+      }
       const currentCount = pSnap.data()?.commentsCount || 0;
+      if ((currentCount + 1) % 10 === 0) tx.set(postRef.collection('milestones').doc(String(currentCount + 1)), {
+        count:currentCount + 1, actor:uid, directAuthor:recipientAuthor || '', author:pSnap.get('authorOpaqueId')
+      });
       tx.update(postRef, {
         commentsCount: currentCount + 1,
         updatedAt: nowIso
@@ -722,6 +819,12 @@ connectRouter.get('/gifs', (_req: Request, res: Response) => {
 // ADMIN MODERATION ENDPOINTS
 // ==========================================
 
+connectRouter.use('/admin', requireFirebaseUser, (_req, res, next) => {
+  const user = res.locals.firebaseUser;
+  if (user.admin === true || user.email_verified && user.email === 'riteshganguly0911@gmail.com') return next();
+  res.sendStatus(403);
+});
+
 connectRouter.get('/admin/reports', requireFirebaseUser, async (_req: Request, res: Response) => {
   try {
     const db = adminServices().db;
@@ -746,18 +849,18 @@ connectRouter.post('/admin/moderate', requireFirebaseUser, async (req: Request, 
 
     const db = adminServices().db;
 
-    if (action === 'remove_content') {
-      if (targetType === 'post') {
-        await db.collection('communityPosts').doc(targetId).update({
-          status: 'removed',
-          updatedAt: new Date().toISOString()
-        });
-      } else if (targetType === 'comment') {
-        await db.collection('communityComments').doc(targetId).update({
-          status: 'removed',
-          updatedAt: new Date().toISOString()
-        });
-      }
+    if (!['dismiss','remove_content','quarantine'].includes(action)) return res.sendStatus(400);
+    if (action !== 'dismiss') {
+      if (!['post','comment'].includes(targetType)) return res.sendStatus(400);
+      const ref = db.collection(targetType === 'post' ? 'communityPosts' : 'communityComments').doc(targetId);
+      const target = await ref.get();
+      if (!target.exists) return res.sendStatus(404);
+      const nextStatus = action === 'remove_content' ? 'removed' : 'quarantined';
+      await ref.update({status:nextStatus,updatedAt:new Date().toISOString()});
+      const owner = await db.collection('userPrivateCommunity').where('authorOpaqueId','==',target.get('authorOpaqueId')).limit(1).get();
+      if (!owner.empty) await createNotificationOnce(db.collection('users').doc(owner.docs[0].id).collection('notifications')
+        .doc('moderation_' + targetType + '_' + targetId + '_' + nextStatus), {type:'COMMUNITY_MODERATION',category:'community',
+        title:'JPG Connect moderation update',message:'Your ' + targetType + ' was ' + nextStatus + '.',deepLink:'/notifications'});
     }
 
     if (reportId) {

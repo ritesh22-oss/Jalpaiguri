@@ -394,15 +394,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.log('[AUTH] Android Native GoogleAuth interface detected. Triggering Credential Manager...');
         try {
           const idToken: string = await new Promise((resolve, reject) => {
-            (window as any).onAndroidGoogleSignInSuccess = (token: string) => resolve(token);
-            (window as any).onAndroidGoogleSignInError = (err: string) => reject(new Error(err));
-            (window as any).AndroidGoogleAuth.requestGoogleSignIn();
+            const win = window as any;
+            const cleanup = () => {
+              if (win.onAndroidGoogleSignInSuccess === onSuccess) win.onAndroidGoogleSignInSuccess = undefined;
+              if (win.onAndroidGoogleSignInError === onError) win.onAndroidGoogleSignInError = undefined;
+            };
+            const onSuccess = (token: string) => {
+              cleanup();
+              resolve(token);
+            };
+            const onError = (err: string) => {
+              cleanup();
+              reject(new Error(err || 'Google Sign-In could not complete. Please retry.'));
+            };
+            win.onAndroidGoogleSignInSuccess = onSuccess;
+            win.onAndroidGoogleSignInError = onError;
+            win.AndroidGoogleAuth.requestGoogleSignIn();
           });
 
           const credential = GoogleAuthProvider.credential(idToken);
           result = await signInWithCredential(auth, credential);
         } catch (nativeErr: any) {
-          console.warn('[AUTH ERROR] Native Android GoogleAuth error:', nativeErr);
+          const rawMsg = String(nativeErr?.message || '');
+          console.warn('[AUTH ERROR] Native Android GoogleAuth error:', rawMsg);
+          if (/no credentials available|no eligible/i.test(rawMsg)) {
+            throw new Error('No Google account is available on this device. Add a Google account in Settings and try again.');
+          }
           throw nativeErr;
         }
       } else {

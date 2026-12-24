@@ -9,6 +9,9 @@ import android.os.Build
 object NotificationChannels {
     const val EMERGENCY_SAFETY = "myjpg_emergency_safety"
     const val DISASTER_ALERTS = "myjpg_disaster_alerts"
+    const val WEATHER = "myjpg_weather_advisories"
+    const val FLOOD = "myjpg_flood_waterlogging"
+    const val QUAKES = "myjpg_earthquake_updates"
     const val BLOOD_REQUESTS = "myjpg_blood_requests"
     const val BLOOD_CAMPS = "myjpg_blood_camps"
     const val CITY_PULSE = "myjpg_city_pulse"
@@ -18,12 +21,34 @@ object NotificationChannels {
     const val RECOMMENDATIONS = "myjpg_recommendations"
     const val ACCOUNT_TRANSACTIONAL = "myjpg_account_transactional"
 
+    const val EMERGENCY = "myjpg_emergency"
+    const val WEATHER_UPDATES = "myjpg_weather"
+    const val BLOOD = "myjpg_blood"
+    const val COMMUNITY = "myjpg_community"
+    const val HEALTH = "myjpg_health"
+    const val NEWS = "myjpg_news"
+    const val JOBS = "myjpg_jobs"
+    const val GENERAL = "myjpg_general"
+
     fun createAll(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
 
+        val state = context.getSharedPreferences("myjpg_channel_migration", Context.MODE_PRIVATE)
+        if (!state.contains("legacy")) {
+            state.edit().putStringSet("legacy", manager.notificationChannels.map { it.id }.toSet()).apply()
+        }
         val channels = listOf(
+            NotificationChannel(EMERGENCY, "Emergency & Disaster Alerts", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(WEATHER_UPDATES, "Weather & Flood Updates", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(BLOOD, "Blood Donation & Requests", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(COMMUNITY, "JPG Connect", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(HEALTH, "Healthcare & Vaccination Camps", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(NEWS, "Jalpaiguri News", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(JOBS, "Jobs & Applications", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(GENERAL, "General Updates", NotificationManager.IMPORTANCE_DEFAULT),
+
             NotificationChannel(
                 EMERGENCY_SAFETY,
                 "Emergency and Safety",
@@ -40,6 +65,9 @@ object NotificationChannels {
                 description = "Official flood, river level, severe weather, and disaster warnings."
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
+            NotificationChannel(WEATHER, "Weather Advisories", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(FLOOD, "Flood and Waterlogging", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(QUAKES, "Earthquake Updates", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(
                 BLOOD_REQUESTS,
                 "Blood Requests",
@@ -90,7 +118,7 @@ object NotificationChannels {
             },
             NotificationChannel(
                 RECOMMENDATIONS,
-                "Personalized Recommendations",
+                "Nearby Recommendations",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Helpful nearby places and MYJPG discoveries (normal priority)."
@@ -111,9 +139,23 @@ object NotificationChannels {
         manager.createNotificationChannels(channels)
     }
 
+    fun deliveryChannel(context: Context, raw: String?, type: String?): String {
+        val current = resolveChannelId(raw)
+        val prior = when (current) {
+            EMERGENCY -> DISASTER_ALERTS
+            WEATHER_UPDATES -> if (type?.contains("FLOOD") == true) FLOOD else WEATHER
+            BLOOD -> if (type == "BLOOD_CAMP") BLOOD_CAMPS else BLOOD_REQUESTS
+            NEWS -> CITY_PULSE
+            else -> return current
+        }
+        val state = context.getSharedPreferences("myjpg_channel_migration", Context.MODE_PRIVATE)
+        return if (prior in state.getStringSet("legacy", emptySet()).orEmpty()) prior else current
+    }
+
     fun resolveChannelId(raw: String?): String = when (raw?.trim()) {
+        EMERGENCY, WEATHER_UPDATES, BLOOD, COMMUNITY, HEALTH, NEWS, JOBS, GENERAL,
         EMERGENCY_SAFETY,
-        DISASTER_ALERTS,
+        DISASTER_ALERTS, WEATHER, FLOOD, QUAKES,
         BLOOD_REQUESTS,
         BLOOD_CAMPS,
         CITY_PULSE,
@@ -122,6 +164,6 @@ object NotificationChannels {
         SERVICE_REQUESTS,
         RECOMMENDATIONS,
         ACCOUNT_TRANSACTIONAL -> raw.trim()
-        else -> RECOMMENDATIONS
+        else -> GENERAL
     }
 }

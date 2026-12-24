@@ -6,7 +6,7 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { resolveDiscoverDeepLink } from './utils/smartDiscoverEngine';
 import {
-  consumePendingDeepLink,
+  consumePendingDeepLink, acknowledgePushLink, fetchNativeFcmToken, getNativeNotificationPermission, setPushAccount,
   NativeDeepLinkPayload,
   registerTokenWithBackend
 } from './services/pushNotificationService';
@@ -177,12 +177,15 @@ const AppContent: React.FC = () => {
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
   const { isOnline } = useOnlineStatus();
-  const [quotaExceeded, setQuotaExceeded] = React.useState(false);
+  const [mapsIssueReason, setMapsIssueReason] = React.useState<string | null>(null);
   const [showWelcomePopup, setShowWelcomePopup] = React.useState(false);
   const contentScrollRef = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
-    const onQuotaExceeded = () => setQuotaExceeded(true);
+    const onQuotaExceeded = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: string }>)?.detail?.reason || 'quota';
+      setMapsIssueReason(reason);
+    };
     window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
   }, []);
@@ -284,16 +287,46 @@ const AppContent: React.FC = () => {
     }
   }, [currentView, params]);
 
+  const [foregroundNotice, setForegroundNotice] = React.useState<any>(null);
+  React.useEffect(() => {
+    if (isLoading) return;
+    let active = true;
+    const uid = firebaseUser?.uid || '';
+    async function reconcile() {
+      await setPushAccount(uid);
+      if (!active || !firebaseUser || !await getNativeNotificationPermission()) return;
+      const token = await fetchNativeFcmToken();
+      const credential = await firebaseUser.getIdToken();
+      if (active && token) await registerTokenWithBackend(token, credential);
+    }
+    const refresh = () => { if (!document.hidden) void reconcile().catch(() => {}); };
+    refresh();
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [isLoading, firebaseUser?.uid]);
+  React.useEffect(() => {
+    if (!foregroundNotice) return;
+    const timer = window.setTimeout(() => setForegroundNotice(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [foregroundNotice]);
+
+  const allowPushNavigation = isProfileComplete && serviceAreaStatus === 'inside' &&
+    !isSimulating && !['splash','auth','onboarding','otp','phone-auth','location-verification','location-permission-required'].includes(currentView);
   // Native Android FCM token refresh & cold/warm notification deep-link handling.
   React.useEffect(() => {
     if (isLoading || !isAuthenticated || !firebaseUser) return;
 
     const handleDeepLinkPayload = (payload: NativeDeepLinkPayload | null | undefined) => {
-      if (!payload?.deepLink) return;
+      if (!payload?.deepLink || !allowPushNavigation) return;
+      void acknowledgePushLink(payload.notificationId);
+      if (payload.recipientUid && payload.recipientUid !== firebaseUser.uid) return;
       if (payload.type === 'SMART_DISCOVER' || payload.type === 'recommendation' || payload.category) {
         smartDiscoverService.trackNotificationOpened(payload.category || null);
       }
-      const parsed = resolveDiscoverDeepLink(payload.deepLink);
+      const parsed = payload.type === 'CITY_SAFETY'
+        ? {view:'alerts',params:{id:payload.entityId}}
+        : resolveDiscoverDeepLink(payload.deepLink);
       if (parsed) {
         navigate(parsed.view as ViewType, parsed.params);
       } else {
@@ -301,6 +334,9 @@ const AppContent: React.FC = () => {
       }
     };
 
+    (window as any).onMYJPGReceipt = (payload: any) => {
+      if (!document.hidden && payload.recipientUid === firebaseUser.uid) setForegroundNotice(payload);
+    };
     (window as any).onMYJPGDeepLink = (payload: NativeDeepLinkPayload) => {
       handleDeepLinkPayload(payload);
     };
@@ -323,10 +359,11 @@ const AppContent: React.FC = () => {
 
     return () => {
       active = false;
+      delete (window as any).onMYJPGReceipt;
       if ((window as any).onMYJPGDeepLink) delete (window as any).onMYJPGDeepLink;
       if ((window as any).onMYJPGPushToken) delete (window as any).onMYJPGPushToken;
     };
-  }, [isLoading, isAuthenticated, firebaseUser?.uid, navigate]);
+  }, [isLoading, isAuthenticated, firebaseUser?.uid, navigate, allowPushNavigation]);
 
   // Unified Router & Protection State Machine
   React.useEffect(() => {
@@ -447,6 +484,16 @@ const AppContent: React.FC = () => {
         {locationGate === 'verifying' ? <LocationVerificationView /> : locationGate === 'permission'
           ? <LocationPermissionRequiredView onNavigate={navigate} /> : <OutsideAreaView onNavigate={navigate} />}
       </main>
+      {foregroundNotice && foregroundNotice.recipientUid === firebaseUser?.uid && !isSplashActive && (
+        <aside role="status" className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto max-w-md rounded-2xl border border-blue-200 bg-white p-4 text-blue-950 shadow-lg dark:border-blue-800 dark:bg-slate-900 dark:text-white animate-in slide-in-from-top">
+          <button aria-label="Dismiss notification" className="float-right px-2" onClick={() => setForegroundNotice(null)}>×</button>
+          <strong>{foregroundNotice.title}</strong><p className="text-sm">{foregroundNotice.body}</p>
+          <button className="mt-2 text-sm font-semibold text-blue-600 dark:text-blue-300" onClick={() => {
+            (window as any).onMYJPGDeepLink?.(foregroundNotice);
+            setForegroundNotice(null);
+          }}>View update</button>
+        </aside>
+      )}
       <Toast />
     </div>;
   }
@@ -656,24 +703,50 @@ const AppContent: React.FC = () => {
           </React.Suspense>
         </div>
 
-        <Toast />
+        {foregroundNotice && foregroundNotice.recipientUid === firebaseUser?.uid && !isSplashActive && (
+        <aside role="status" className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto max-w-md rounded-2xl border border-blue-200 bg-white p-4 text-blue-950 shadow-lg dark:border-blue-800 dark:bg-slate-900 dark:text-white animate-in slide-in-from-top">
+          <button aria-label="Dismiss notification" className="float-right px-2" onClick={() => setForegroundNotice(null)}>×</button>
+          <strong>{foregroundNotice.title}</strong><p className="text-sm">{foregroundNotice.body}</p>
+          <button className="mt-2 text-sm font-semibold text-blue-600 dark:text-blue-300" onClick={() => {
+            (window as any).onMYJPGDeepLink?.(foregroundNotice);
+            setForegroundNotice(null);
+          }}>View update</button>
+        </aside>
+      )}
+      <Toast />
       </div>
     );
   }
 
   return (
     <div id="app-root-scroll" className="app-root-safe-area w-full h-screen h-[100dvh] bg-[#FAF8F5] dark:bg-[#020617] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col relative transition-colors overflow-hidden">
-      {quotaExceeded && (
+      {mapsIssueReason && (
         <div
           role="alert"
           className="sticky top-0 z-50 flex items-center justify-between gap-4 bg-amber-100 border-b border-amber-300 px-4 py-2.5 text-sm text-amber-950 shrink-0"
         >
           <span>
-            <strong>Maps Limit Reached:</strong> Google Maps temporarily reached a rate or billing limit. Other MYJPG features continue to work normally.
+            {mapsIssueReason === 'referer' ? (
+              <>
+                <strong>Maps Access Restricted:</strong> This origin is not yet authorized on the Google Maps API key. Other MYJPG features continue to work normally.
+              </>
+            ) : mapsIssueReason === 'key' || mapsIssueReason === 'auth' ? (
+              <>
+                <strong>Maps Key Issue:</strong> Google Maps could not authenticate the configured API key. Other MYJPG features continue to work normally.
+              </>
+            ) : mapsIssueReason === 'billing' ? (
+              <>
+                <strong>Maps Billing Unavailable:</strong> Google Maps billing is inactive for this project. Other MYJPG features continue to work normally.
+              </>
+            ) : (
+              <>
+                <strong>Maps Limit Reached:</strong> Google Maps temporarily reached a rate or billing limit. Other MYJPG features continue to work normally.
+              </>
+            )}
           </span>
           <button
             type="button"
-            onClick={() => setQuotaExceeded(false)}
+            onClick={() => setMapsIssueReason(null)}
             className="shrink-0 rounded px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-200 cursor-pointer"
           >
             Dismiss
@@ -733,6 +806,16 @@ const AppContent: React.FC = () => {
         </React.Suspense>
       )}
 
+      {foregroundNotice && foregroundNotice.recipientUid === firebaseUser?.uid && !isSplashActive && (
+        <aside role="status" className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto max-w-md rounded-2xl border border-blue-200 bg-white p-4 text-blue-950 shadow-lg dark:border-blue-800 dark:bg-slate-900 dark:text-white animate-in slide-in-from-top">
+          <button aria-label="Dismiss notification" className="float-right px-2" onClick={() => setForegroundNotice(null)}>×</button>
+          <strong>{foregroundNotice.title}</strong><p className="text-sm">{foregroundNotice.body}</p>
+          <button className="mt-2 text-sm font-semibold text-blue-600 dark:text-blue-300" onClick={() => {
+            (window as any).onMYJPGDeepLink?.(foregroundNotice);
+            setForegroundNotice(null);
+          }}>View update</button>
+        </aside>
+      )}
       <Toast />
     </div>
   );

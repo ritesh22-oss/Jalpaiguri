@@ -29,6 +29,8 @@ class MYJPGMessagingService : FirebaseMessagingService() {
         @Volatile
         var tokenListener: ((String) -> Unit)? = null
 
+        @Volatile var receiptListener: ((JSONObject) -> Unit)? = null
+
         fun getSavedToken(context: Context): String? =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_FCM_TOKEN, null)
@@ -52,6 +54,13 @@ class MYJPGMessagingService : FirebaseMessagingService() {
         super.onNewToken(token)
         saveToken(applicationContext, token)
         tokenListener?.invoke(token)
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getString("uid", "").isNullOrBlank() && prefs.contains("installationKey")) {
+            val scheduler = getSystemService(android.app.job.JobScheduler::class.java)
+            scheduler.schedule(android.app.job.JobInfo.Builder(4103,
+                android.content.ComponentName(this, TokenRotationJob::class.java))
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY).build())
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -66,12 +75,15 @@ class MYJPGMessagingService : FirebaseMessagingService() {
         }
 
         val data = message.data
-        val channelId = NotificationChannels.resolveChannelId(data["channelId"])
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (data["recipientUid"]?.let { it != prefs.getString("uid", null) } == true) return
+        if ((data["expiresAt"]?.toLongOrNull() ?: Long.MAX_VALUE) <= System.currentTimeMillis()) return
+        val channelId = NotificationChannels.deliveryChannel(this, data["channelId"], data["type"])
         val title = message.notification?.title ?: data["title"] ?: "MYJPG"
         val body = message.notification?.body ?: data["body"] ?: ""
         if (title.isBlank() && body.isBlank()) return
 
-        val notificationIdStr = data["notificationId"] ?: System.currentTimeMillis().toString()
+        val notificationIdStr = data["notificationId"] ?: message.messageId ?: System.currentTimeMillis().toString()
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_DEEP_LINK, data["deepLink"] ?: "/home")
@@ -79,8 +91,10 @@ class MYJPGMessagingService : FirebaseMessagingService() {
             putExtra(EXTRA_ENTITY_ID, data["entityId"] ?: "")
             putExtra(EXTRA_NOTIFICATION_ID, notificationIdStr)
             putExtra(EXTRA_TYPE, data["type"] ?: "")
+            putExtra("recipientUid", data["recipientUid"])
         }
 
+        if (Build.VERSION.SDK_INT >= 29) intent.identifier = notificationIdStr
         val requestCode = notificationIdStr.hashCode()
         val pendingIntent = PendingIntent.getActivity(
             this,
@@ -89,36 +103,89 @@ class MYJPGMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val isEmergency = channelId == NotificationChannels.EMERGENCY_SAFETY ||
+        val isEmergency = data["urgent"]?.toBoolean() ?: (channelId == NotificationChannels.EMERGENCY_SAFETY ||
             channelId == NotificationChannels.DISASTER_ALERTS ||
-            channelId == NotificationChannels.BLOOD_REQUESTS
+            channelId in setOf(NotificationChannels.BLOOD_REQUESTS, NotificationChannels.BLOOD, NotificationChannels.WEATHER_UPDATES, NotificationChannels.EMERGENCY))
 
+        val actionLabel = when (channelId) {
+            NotificationChannels.EMERGENCY, NotificationChannels.WEATHER_UPDATES -> "View alert"
+            NotificationChannels.COMMUNITY -> "View discussion"
+            NotificationChannels.HEALTH -> "View camp"
+            NotificationChannels.JOBS -> "View job"
+            NotificationChannels.RECOMMENDATIONS -> "Explore nearby"
+            else -> "View update"
+        }
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.ic_splash_icon)
+            .setSmallIcon(R.drawable.ic_stat_myjpg)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            .setOnlyAlertOnce(true)
+            .setColor(0xff176ada.toInt())
+            .setWhen(message.sentTime.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .addAction(R.drawable.ic_stat_myjpg, actionLabel, pendingIntent)
             .setPriority(if (isEmergency) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(
-                if (channelId == NotificationChannels.RECOMMENDATIONS ||
-                    channelId == NotificationChannels.BLOOD_REQUESTS ||
-                    channelId == NotificationChannels.SERVICE_REQUESTS
-                )
-                    NotificationCompat.VISIBILITY_PRIVATE
-                else
-                    NotificationCompat.VISIBILITY_PUBLIC
-            )
-
-        if (channelId == NotificationChannels.RECOMMENDATIONS) {
-            builder.setSilent(true)
-        }
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
         runCatching {
-            NotificationManagerCompat.from(this).notify(requestCode, builder.build())
+            val manager = NotificationManagerCompat.from(this)
+            if (!manager.areNotificationsEnabled()) return
+            if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId)?.importance == 0) return
+            val recent = prefs.getStringSet("recent", emptySet()).orEmpty()
+            val key = data["recipientUid"].orEmpty() + "/" + notificationIdStr
+            if (key in recent) return
+            manager.notify(notificationIdStr, 0, builder.build())
+            prefs.edit().putStringSet("recent", (recent.toList().takeLast(99) + key).toSet())
+                .putLong("lastReceipt", System.currentTimeMillis()).apply()
+            receiptListener?.invoke(JSONObject(data as Map<*, *>).put("title", title).put("body", body))
+            if (data["category"] == "news" && data["urgent"] != "true") {
+                val picture = data["imageUrl"]?.let { verifiedNewsPhoto(it) }
+                if (picture != null && prefs.getString("uid", null) == data["recipientUid"] &&
+                    manager.activeNotifications.any { it.tag == notificationIdStr }) {
+                    builder.setStyle(NotificationCompat.BigPictureStyle().bigPicture(picture).setSummaryText(body))
+                    manager.notify(notificationIdStr, 0, builder.build())
+                }
+            }
+
         }
     }
+
+    private fun verifiedNewsPhoto(raw: String): android.graphics.Bitmap? = runCatching {
+        val url = java.net.URL(raw)
+        val hosts = setOf("uttarbangasambad.com", "www.uttarbangasambad.com", "www.sangbadpratidin.in", "sangbadpratidin.in")
+        if (url.protocol != "https" || url.host !in hosts || url.userInfo != null || url.port !in setOf(-1, 443)) return null
+        val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 900
+            connection.readTimeout = 900
+            val deadline = android.os.SystemClock.elapsedRealtime() + 2200
+            if (connection.responseCode != 200 || connection.contentType?.startsWith("image/") != true) return null
+            val output = java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    if (android.os.SystemClock.elapsedRealtime() > deadline) return null
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > 524288) return null
+                    output.write(buffer, 0, count)
+                }
+            }
+            val bytes = output.toByteArray()
+            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            if (options.outWidth !in 1..8192 || options.outHeight !in 1..8192) return null
+            options.inJustDecodeBounds = false
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1024) {
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } finally { connection.disconnect() }
+    }.getOrNull()
+
 }
 
 fun buildDeepLinkJson(intent: Intent?): JSONObject? {
@@ -141,6 +208,7 @@ fun buildDeepLinkJson(intent: Intent?): JSONObject? {
         ?: intent.getStringExtra("type").orEmpty()
     return JSONObject()
         .put("deepLink", deepLink)
+        .put("recipientUid", intent.getStringExtra("recipientUid"))
         .put("category", category)
         .put("entityId", entityId)
         .put("notificationId", notificationId)

@@ -21,7 +21,7 @@ import { generateContextualCopy, getGeminiCopyHealth } from './smartDiscoverCopy
 import {
   evaluateAndSendRecommendationNotifications,
   isValidFcmTokenFormat,
-  registerUserFcmDevice,
+  registerUserFcmDevice, rotateDeviceToken,
   unregisterUserFcmDevice
 } from './smartDiscoverPush';
 
@@ -458,12 +458,26 @@ smartDiscoverRouter.post('/copy', copyRateLimiter, async (req: Request, res: Res
 // 4. Native Android FCM Device Token Registration (strictly authenticated owner only)
 smartDiscoverRouter.post('/devices/register', requireFirebaseUser, async (req: Request, res: Response) => {
   const decoded = res.locals.firebaseUser as DecodedIdToken;
-  const { token, platform, appVersion } = req.body || {};
+  const { token, platform, appVersion, installationKey } = req.body || {};
   if (!isValidFcmTokenFormat(token)) {
     return res.status(400).json({ error: 'Valid FCM device token is required.' });
   }
-  const result = await registerUserFcmDevice(decoded.uid, token, { platform, appVersion });
+  if (platform !== "android") return res.status(400).json({ error: "Android device required." });
+  try {
+  if (installationKey && !/^[a-f0-9]{64}$/.test(installationKey)) return res.sendStatus(400);
+    const result = await registerUserFcmDevice(decoded.uid, token, { platform, appVersion, installationKey });
   return res.json({ success: true, ...result });
+  } catch { return res.status(503).json({error: "Device registration storage unavailable."}); }
+});
+
+smartDiscoverRouter.post('/devices/rotate', async (req, res) => {
+  const key = String(req.headers.authorization || '').replace(/^Installation /, '');
+  const {uid, token} = req.body || {};
+  if (!/^[a-f0-9]{64}$/.test(key) || typeof uid !== 'string' || !uid || uid.includes('/') || !isValidFcmTokenFormat(token)) return res.sendStatus(400);
+  try {
+    const rotated = await rotateDeviceToken(key, uid, token);
+    return res.sendStatus(rotated ? 204 : 403);
+  } catch { return res.sendStatus(503); }
 });
 
 // 5. Native Android FCM Device Token Removal (logout disassociation)
@@ -473,8 +487,10 @@ smartDiscoverRouter.post('/devices/unregister', requireFirebaseUser, async (req:
   if (!isValidFcmTokenFormat(token)) {
     return res.status(400).json({ error: 'Valid FCM device token is required.' });
   }
+  try {
   const result = await unregisterUserFcmDevice(decoded.uid, token);
   return res.json({ success: true, ...result });
+  } catch { return res.status(503).json({error: "Device registration storage unavailable."}); }
 });
 
 // 6. Protected server-side push evaluation endpoint (Cron secret or verified admin only)
@@ -521,6 +537,7 @@ const handleEvaluateNotifications = async (req: Request, res: Response) => {
   return res.json({ success: true, result, evaluatedAt: lastEvaluatorRunAt });
 };
 
+smartDiscoverRouter.get('/internal/evaluate-notifications', handleEvaluateNotifications);
 smartDiscoverRouter.post('/internal/evaluate-notifications', handleEvaluateNotifications);
 
 // 7. Admin overview (strictly verified admin; aggregate analytics only — zero user profiles or FCM tokens)

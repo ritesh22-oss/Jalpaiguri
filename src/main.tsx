@@ -88,15 +88,29 @@ if (typeof window !== 'undefined') {
       'background: #111; color: #ff3333; padding: 6px; font-weight: bold; border-radius: 4px;'
     );
     window.dispatchEvent(new Event('google-maps-auth-failure'));
-    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason: 'auth' } }));
     if (typeof prevAuthFailure === 'function') {
       try { prevAuthFailure(); } catch {}
     }
   };
   const origConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
-    if (args.some((a) => typeof a === 'string' && (a.includes('OverQuotaMapError') || a.includes('RefererNotAllowedMapError') || a.includes('InvalidKeyMapError') || a.includes('BillingNotEnabledMapError')))) {
-      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    const matched = args.find((a): a is string =>
+      typeof a === 'string' &&
+      (a.includes('OverQuotaMapError') ||
+        a.includes('RefererNotAllowedMapError') ||
+        a.includes('InvalidKeyMapError') ||
+        a.includes('BillingNotEnabledMapError'))
+    );
+    if (matched) {
+      const reason = matched.includes('RefererNotAllowedMapError')
+        ? 'referer'
+        : matched.includes('InvalidKeyMapError')
+          ? 'key'
+          : matched.includes('BillingNotEnabledMapError')
+            ? 'billing'
+            : 'quota';
+      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason } }));
     }
     origConsoleError(...args);
   };

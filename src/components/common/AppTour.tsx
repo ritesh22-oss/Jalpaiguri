@@ -1,140 +1,37 @@
 import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  ChevronRight, 
-  ChevronLeft, 
-  X, 
-  Home, 
-  Search, 
-  MapPin, 
-  Compass, 
-  Wrench,
-  Store,
-  Droplet,
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import {
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Compass,
   Languages,
-  CheckCircle2
+  CheckCircle2,
+  ArrowRight
 } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-
-interface TourStep {
-  id: string;
-  targetId: string;
-  categoryEn: string;
-  categoryBn: string;
-  titleEn: string;
-  titleBn: string;
-  descEn: string;
-  descBn: string;
-  icon: React.ReactNode;
-  accentColor: string;
-}
-
-const TOUR_STEPS: TourStep[] = [
-  {
-    id: 'welcome',
-    targetId: 'home-top-logo',
-    categoryEn: 'PORTAL',
-    categoryBn: 'পোর্টাল',
-    titleEn: 'Welcome to MYJPG',
-    titleBn: 'MYJPG-এ স্বাগতম',
-    descEn: 'Your digital civic hub for Jalpaiguri services, workers, and community resources.',
-    descBn: 'জলপাইগুড়ির নিজস্ব ডিজিটাল নাগরিক পোর্টাল। সকল সেবা এক ক্লিকে পান।',
-    icon: <Home className="w-3.5 h-3.5" />,
-    accentColor: '#007AFF'
-  },
-  {
-    id: 'locality',
-    targetId: 'home-locality-btn',
-    categoryEn: 'LOCATION',
-    categoryBn: 'এলাকা',
-    titleEn: 'Select Your Area',
-    titleBn: 'আপনার এলাকা নির্বাচন',
-    descEn: 'Pick your ward or tap GPS to discover nearby services and shops around you.',
-    descBn: 'ওয়ার্ড নির্বাচন করুন বা জিপিএস দিয়ে কাছের পরিষেবাগুলো দেখুন।',
-    icon: <MapPin className="w-3.5 h-3.5" />,
-    accentColor: '#0284C7'
-  },
-  {
-    id: 'search',
-    targetId: 'home-search-bar',
-    categoryEn: 'SEARCH',
-    categoryBn: 'অনুসন্ধান',
-    titleEn: 'Instant Search',
-    titleBn: 'দ্রুত অনুসন্ধান',
-    descEn: 'Search to find doctors, electricians, shops, bus timings, and helplines.',
-    descBn: 'ডাক্তার, কারিগর, দোকান বা হেল্পলাইন সহজেই খুঁজুন।',
-    icon: <Search className="w-3.5 h-3.5" />,
-    accentColor: '#2563EB'
-  },
-  {
-    id: 'city-services',
-    targetId: 'home-city-services',
-    categoryEn: 'SERVICES',
-    categoryBn: 'পরিষেবা',
-    titleEn: 'City Services',
-    titleBn: 'শহরের সকল পরিষেবা',
-    descEn: '16+ categories: Mechanics, Plumbers, Health, Transport, and Govt portals.',
-    descBn: '১৬টিরও বেশি ক্যাটাগরি: মেকানিক, চিকিৎসা, পরিবহন ও সরকারি সেবা।',
-    icon: <Wrench className="w-3.5 h-3.5" />,
-    accentColor: '#059669'
-  },
-  {
-    id: 'marketplace',
-    targetId: 'home-marketplace-card',
-    categoryEn: 'MARKET',
-    categoryBn: 'বাজার',
-    titleEn: 'Neighborhood Shops',
-    titleBn: 'পাড়ার দোকান ও বাজার',
-    descEn: 'Discover local shops and catalogs with direct WhatsApp ordering.',
-    descBn: 'স্থানীয় দোকানগুলো ব্রাউজ করুন এবং সরাসরি কল বা হোয়াটসঅ্যাপে অর্ডার করুন।',
-    icon: <Store className="w-3.5 h-3.5" />,
-    accentColor: '#D97706'
-  },
-  {
-    id: 'map',
-    targetId: 'home-live-map',
-    categoryEn: 'LIVE MAP',
-    categoryBn: 'ম্যাপ',
-    titleEn: 'Interactive Map',
-    titleBn: 'লাইভ মানচিত্র',
-    descEn: 'View nearby clinics, pharmacies, ATMs, and landmark places on the live map.',
-    descBn: 'কাছের হাসপাতাল, এটিএম ও গুরুত্বপূর্ণ স্থানের অবস্থান ম্যাপে সরাসরি দেখুন।',
-    icon: <Compass className="w-3.5 h-3.5" />,
-    accentColor: '#EA580C'
-  },
-  {
-    id: 'blood',
-    targetId: 'nav-blood',
-    categoryEn: 'EMERGENCY',
-    categoryBn: 'জরুরি',
-    titleEn: 'Blood Donor Network',
-    titleBn: 'জরুরি রক্তদাতা নেটওয়ার্ক',
-    descEn: 'Find verified donors by group or post an urgent blood request anytime.',
-    descBn: 'রক্তের গ্রুপ অনুযায়ী রক্তদাতা খুঁজুন অথবা রক্তের জরুরি আবেদন জানান।',
-    icon: <Droplet className="w-3.5 h-3.5" />,
-    accentColor: '#DC2626'
-  },
-  {
-    id: 'navigation',
-    targetId: 'nav-home',
-    categoryEn: 'NAVIGATION',
-    categoryBn: 'নেভিগেশন',
-    titleEn: 'Quick Navigation',
-    titleBn: 'সহজ নেভিগেশন',
-    descEn: 'Switch between Home, Shops, Blood Donors, City Hub, and Profile anytime.',
-    descBn: 'হোম, দোকান, রক্তদান ও প্রোফাইলের মাঝে সহজে চলাফেরা করুন।',
-    icon: <Compass className="w-3.5 h-3.5" />,
-    accentColor: '#007AFF'
-  }
-];
+import { JPGLogo } from './JPGLogo';
+import {
+  CURRENT_TOUR_VERSION,
+  TOUR_STEPS,
+  clearLocalTourState,
+  readLocalTourState,
+  writeLocalTourState
+} from '../../config/onboardingTour';
 
 export const AppTour: React.FC = () => {
-  const { user, updateProfile, isProfileComplete } = useAuth();
+  const { user, firebaseUser, updateProfile, isProfileComplete, isLoading: authLoading } = useAuth();
   const { isBengali, toggleLanguage: globalToggleLanguage } = useLanguage();
   const { currentView } = useNav();
+  const prefersReducedMotion = useReducedMotion();
 
+  const uid = firebaseUser?.uid || user?.id || '';
+
+  const [isVisible, setIsVisible] = useState(false);
+  const [isCompleteScreen, setIsCompleteScreen] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<{
     top: number;
@@ -145,64 +42,113 @@ export const AppTour: React.FC = () => {
     right: number;
   } | null>(null);
   const [showSkipConfirm, setShowSkipConfirm] = useState(false);
-  const [isReady, setIsReady] = useState(false);
   const [tourLang, setTourLang] = useState<'bn' | 'en'>(isBengali ? 'bn' : 'en');
 
-  // Dynamic viewport tracking
   const [viewport, setViewport] = useState({
     width: typeof window !== 'undefined' ? window.innerWidth : 360,
     height: typeof window !== 'undefined' ? window.innerHeight : 640
   });
 
-  // Dynamic card height measurement
   const cardRef = useRef<HTMLDivElement>(null);
-  const [measuredCardHeight, setMeasuredCardHeight] = useState(110);
+  const [measuredCardHeight, setMeasuredCardHeight] = useState(148);
+  const initializedUidRef = useRef<string>('');
 
-  const animationFrameRef = useRef<number | null>(null);
-
+  // Keep tour language synchronized with app language
   useEffect(() => {
-    const handleResize = () => {
-      setViewport({
-        width: window.innerWidth,
-        height: window.innerHeight
-      });
+    setTourLang(isBengali ? 'bn' : 'en');
+  }, [isBengali]);
+
+  // Listen for explicit Replay App Guide event even when tour is currently hidden
+  useEffect(() => {
+    const handleReplay = () => {
+      if (uid) clearLocalTourState(uid);
+      setShowSkipConfirm(false);
+      setIsCompleteScreen(false);
+      setCurrentStepIndex(0);
+      setTargetRect(null);
+      setIsVisible(true);
     };
+    window.addEventListener('replay-app-tour', handleReplay);
+    return () => window.removeEventListener('replay-app-tour', handleReplay);
+  }, [uid]);
+
+  // Determine whether the tour should automatically start for the current user
+  useEffect(() => {
+    if (authLoading || !uid || !isProfileComplete || currentView !== 'home') {
+      return;
+    }
+    if (initializedUidRef.current === uid) return;
+    initializedUidRef.current = uid;
+
+    const localState = readLocalTourState(uid);
+    const completedRemote = Boolean(
+      user?.tourCompleted && (user?.tourVersion ?? 1) >= CURRENT_TOUR_VERSION
+    );
+    const completedLocal = Boolean(
+      localState &&
+        (localState.status === 'completed' || localState.status === 'skipped') &&
+        localState.completedVersion >= CURRENT_TOUR_VERSION
+    );
+
+    if (completedRemote || completedLocal) {
+      setIsVisible(false);
+      return;
+    }
+
+    // Resume from last completed step if previously interrupted
+    if (localState?.status === 'in_progress' && localState.lastCompletedStepId) {
+      const lastIdx = TOUR_STEPS.findIndex((s) => s.id === localState.lastCompletedStepId);
+      setCurrentStepIndex(lastIdx >= 0 && lastIdx + 1 < TOUR_STEPS.length ? lastIdx + 1 : 0);
+    } else {
+      setCurrentStepIndex(0);
+    }
+
+    setIsCompleteScreen(false);
+    setShowSkipConfirm(false);
+    setIsVisible(true);
+  }, [authLoading, uid, isProfileComplete, currentView, user?.tourCompleted, user?.tourVersion]);
+
+  // Reset per-account ref on logout / account switch
+  useEffect(() => {
+    if (!uid) {
+      initializedUidRef.current = '';
+      setIsVisible(false);
+      setIsCompleteScreen(false);
+      setShowSkipConfirm(false);
+    }
+  }, [uid]);
+
+  // Viewport resize listener (only when active)
+  useEffect(() => {
+    if (!isVisible) return;
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    handleResize();
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };
-  }, []);
+  }, [isVisible]);
 
   useLayoutEffect(() => {
-    if (cardRef.current) {
-      const h = cardRef.current.offsetHeight;
-      if (h > 0 && Math.abs(h - measuredCardHeight) > 2) {
-        setMeasuredCardHeight(h);
-      }
+    if (!isVisible || !cardRef.current) return;
+    const h = cardRef.current.offsetHeight;
+    if (h > 0 && Math.abs(h - measuredCardHeight) > 2) {
+      setMeasuredCardHeight(h);
     }
-  }, [currentStepIndex, tourLang, measuredCardHeight]);
+  }, [isVisible, currentStepIndex, isCompleteScreen, tourLang, measuredCardHeight]);
 
-  // Keep local tour language in sync with global language context
-  useEffect(() => {
-    setTourLang(isBengali ? 'bn' : 'en');
-  }, [isBengali]);
-
-  const handleToggleLanguage = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const nextLang = tourLang === 'bn' ? 'en' : 'bn';
-    setTourLang(nextLang);
-    globalToggleLanguage();
-  };
-
-  const displayBengali = tourLang === 'bn';
   const currentStep = TOUR_STEPS[currentStepIndex] || TOUR_STEPS[0];
+  const isWelcomePhase = !isCompleteScreen && currentStep.id === 'welcome';
 
-  // Measurement function reading DOM node bounding rect
   const measureTarget = useCallback(() => {
-    if (currentView !== 'home' || !isProfileComplete) return;
-
+    if (!isVisible || isCompleteScreen || isWelcomePhase || currentView !== 'home') {
+      setTargetRect(null);
+      return true;
+    }
     const el = document.getElementById(currentStep.targetId);
     if (el) {
       const r = el.getBoundingClientRect();
@@ -215,450 +161,457 @@ export const AppTour: React.FC = () => {
           bottom: r.bottom,
           right: r.right
         });
+        return true;
       }
-    } else {
-      // Fallback area centered in top half
-      const w = Math.min(window.innerWidth - 32, 260);
-      const h = 80;
-      setTargetRect({
-        top: Math.max(60, window.innerHeight * 0.15),
-        left: (window.innerWidth - w) / 2,
-        width: w,
-        height: h,
-        bottom: Math.max(60, window.innerHeight * 0.15) + h,
-        right: (window.innerWidth - w) / 2 + w
-      });
     }
-  }, [currentStep.targetId, currentView, isProfileComplete]);
+    setTargetRect(null);
+    return false;
+  }, [isVisible, isCompleteScreen, isWelcomePhase, currentView, currentStep.targetId]);
 
-  // Scroll target smoothly and update rect
+  // Scroll target into view and track position with bounded animation frames
   useEffect(() => {
-    if (currentView !== 'home' || !isProfileComplete) return;
-
-    setIsReady(false);
+    if (!isVisible || isCompleteScreen || isWelcomePhase || currentView !== 'home') {
+      setTargetRect(null);
+      return;
+    }
 
     const el = document.getElementById(currentStep.targetId);
-    if (el) {
-      const isFixedBottom = currentStep.targetId.startsWith('nav-');
-      if (!isFixedBottom) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+    if (el && !currentStep.targetId.startsWith('nav-')) {
+      el.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'center'
+      });
     }
 
-    let count = 0;
-    const startPolling = () => {
+    let rafId: number | null = null;
+    let frames = 0;
+    const poll = () => {
       measureTarget();
-      count++;
-      if (count < 20) {
-        animationFrameRef.current = requestAnimationFrame(startPolling);
-      } else {
-        setIsReady(true);
+      frames++;
+      if (frames < 24) {
+        rafId = requestAnimationFrame(poll);
       }
     };
 
-    const initialTimer = setTimeout(() => {
-      startPolling();
-    }, 60);
-
-    const handleScrollOrResize = () => {
+    const startTimer = window.setTimeout(poll, 50);
+    const scrollContainer = document.querySelector('.app-content-scroll');
+    const onScrollOrResize = () => {
       measureTarget();
     };
 
-    window.addEventListener('resize', handleScrollOrResize);
-    window.addEventListener('scroll', handleScrollOrResize, true);
-
-    const scrollContainer = document.getElementById('app-root-scroll');
-    scrollContainer?.addEventListener('scroll', handleScrollOrResize);
-
-    const handleReplay = () => {
-      setCurrentStepIndex(0);
-      setIsReady(true);
-      updateProfile({ tourCompleted: false });
-    };
-
-    window.addEventListener('replay-app-tour', handleReplay);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    scrollContainer?.addEventListener('scroll', onScrollOrResize, { passive: true });
 
     return () => {
-      clearTimeout(initialTimer);
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-      window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-      scrollContainer?.removeEventListener('scroll', handleScrollOrResize);
-      window.removeEventListener('replay-app-tour', handleReplay);
+      window.clearTimeout(startTimer);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      scrollContainer?.removeEventListener('scroll', onScrollOrResize);
     };
-  }, [currentStepIndex, currentView, isProfileComplete, measureTarget, updateProfile]);
+  }, [isVisible, isCompleteScreen, isWelcomePhase, currentStepIndex, currentView, currentStep.targetId, measureTarget, prefersReducedMotion]);
 
-  // Keyboard navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === ' ') {
-        handleNext();
-      } else if (e.key === 'ArrowLeft') {
-        handleBack();
-      } else if (e.key === 'Escape') {
-        setShowSkipConfirm(true);
+  const finishTour = useCallback(
+    async (status: 'completed' | 'skipped') => {
+      setIsVisible(false);
+      setShowSkipConfirm(false);
+      setIsCompleteScreen(false);
+      if (uid) {
+        writeLocalTourState(uid, {
+          completedVersion: CURRENT_TOUR_VERSION,
+          status,
+          lastCompletedStepId: TOUR_STEPS[currentStepIndex]?.id || null,
+          updatedAt: new Date().toISOString()
+        });
       }
-    };
+      // Best-effort Firestore persistence — never blocks or traps the user in a loop
+      try {
+        await updateProfile({ tourCompleted: true, tourVersion: CURRENT_TOUR_VERSION });
+      } catch {
+        // Local per-UID completion state prevents re-prompting on failure
+      }
+    },
+    [uid, currentStepIndex, updateProfile]
+  );
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  });
-
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
+    if (isCompleteScreen) {
+      void finishTour('completed');
+      return;
+    }
+    if (uid) {
+      writeLocalTourState(uid, {
+        completedVersion: 0,
+        status: 'in_progress',
+        lastCompletedStepId: currentStep.id,
+        updatedAt: new Date().toISOString()
+      });
+    }
     if (currentStepIndex < TOUR_STEPS.length - 1) {
       setCurrentStepIndex((prev) => prev + 1);
     } else {
-      handleComplete();
+      setIsCompleteScreen(true);
+      setTargetRect(null);
     }
-  };
+  }, [isCompleteScreen, finishTour, uid, currentStep.id, currentStepIndex]);
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
+    if (isCompleteScreen) {
+      setIsCompleteScreen(false);
+      return;
+    }
     if (currentStepIndex > 0) {
       setCurrentStepIndex((prev) => prev - 1);
     }
-  };
+  }, [isCompleteScreen, currentStepIndex]);
 
-  const handleSkip = () => {
-    setShowSkipConfirm(true);
-  };
+  // Keyboard navigation — strictly active ONLY when tour is visible
+  useEffect(() => {
+    if (!isVisible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') handleNext();
+      else if (e.key === 'ArrowLeft') handleBack();
+      else if (e.key === 'Escape') setShowSkipConfirm(true);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isVisible, handleNext, handleBack]);
 
-  const handleComplete = async () => {
-    document.body.style.overflow = '';
-    document.body.style.touchAction = '';
-    try {
-      localStorage.setItem('jpg_has_seen_tour', 'true');
-    } catch (_) {}
-    await updateProfile({ tourCompleted: true, tourVersion: 1 });
-  };
-
-  const hasSeenTourLocal = localStorage.getItem('jpg_has_seen_tour') === 'true';
-
-  if (!user || user.tourCompleted || hasSeenTourLocal || currentView !== 'home' || !isProfileComplete) {
+  if (!isVisible || currentView !== 'home' || typeof document === 'undefined') {
     return null;
   }
 
-  // Compact spotlight calculation
-  const pad = 6;
-  const spotlight = targetRect
-    ? {
-        x: Math.max(4, Math.min(targetRect.left - pad, viewport.width - (Math.min(viewport.width - 8, targetRect.width + pad * 2)) - 4)),
-        y: Math.max(4, targetRect.top - pad),
-        w: Math.min(viewport.width - 8, targetRect.width + pad * 2),
-        h: targetRect.height + pad * 2,
-        r: targetRect.width < 50 && targetRect.height < 50 ? 20 : 12
-      }
-    : {
-        x: 16,
-        y: 70,
-        w: viewport.width - 32,
-        h: 90,
-        r: 12
-      };
+  const displayBengali = tourLang === 'bn';
 
-  const cardHeight = measuredCardHeight || 110;
+  // Dedicated opaque full-screen welcome phase — zero spotlight cutouts, zero leaking background UI.
+  if (isWelcomePhase) {
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={displayBengali ? 'MYJPG-এ স্বাগতম' : 'Welcome to MYJPG'}
+        style={{
+          paddingTop: 'max(env(safe-area-inset-top, 0px), 24px)',
+          paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)',
+          paddingLeft: 'max(env(safe-area-inset-left, 0px), 20px)',
+          paddingRight: 'max(env(safe-area-inset-right, 0px), 20px)'
+        }}
+        className="fixed inset-0 z-[1000] h-[100dvh] w-screen overflow-y-auto bg-gradient-to-b from-[#04142B] via-[#072247] to-[#04142B] text-white flex flex-col justify-between select-none"
+      >
+        <div className="flex items-center justify-end w-full max-w-md mx-auto">
+          <button
+            type="button"
+            onClick={() => {
+              const next = tourLang === 'bn' ? 'en' : 'bn';
+              setTourLang(next);
+              globalToggleLanguage();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-sky-100 cursor-pointer"
+          >
+            <Languages className="w-3.5 h-3.5" />
+            <span>{displayBengali ? 'EN' : 'বাংলা'}</span>
+          </button>
+        </div>
 
-  // Vertical placement math: strictly inside viewport boundaries
-  const targetTop = spotlight.y;
-  const targetBottom = spotlight.y + spotlight.h;
-  const spaceAbove = targetTop - 8;
-  const spaceBelow = viewport.height - targetBottom - 8;
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: prefersReducedMotion ? 0.15 : 0.35, ease: 'easeOut' }}
+          className="w-full max-w-sm mx-auto text-center space-y-5 my-auto py-8"
+        >
+          <div className="w-24 h-24 rounded-3xl bg-white/10 border border-cyan-300/30 shadow-2xl shadow-cyan-500/20 flex items-center justify-center mx-auto">
+            <JPGLogo className="w-16 h-16" />
+          </div>
 
-  let isCardAbove = false;
-  if (spaceBelow >= cardHeight + 8) {
-    if (targetTop > viewport.height * 0.58 && spaceAbove >= cardHeight + 8) {
-      isCardAbove = true;
-    } else {
-      isCardAbove = false;
-    }
-  } else {
-    isCardAbove = true;
+          <div className="space-y-2.5">
+            <span className="inline-block px-3 py-1 rounded-full bg-cyan-400/15 border border-cyan-300/30 text-[10px] font-extrabold uppercase tracking-[0.2em] text-cyan-200">
+              {displayBengali ? 'জলপাইগুড়ির আপনার সাথী' : 'Your Jalpaiguri Connected'}
+            </span>
+            <h1 className="text-3xl font-black tracking-tight text-white">
+              {displayBengali ? 'MYJPG-এ স্বাগতম' : 'Welcome to MYJPG'}
+            </h1>
+            <p className="text-sm text-sky-100/80 leading-relaxed max-w-[300px] mx-auto">
+              {displayBengali
+                ? 'স্থানীয় পরিষেবা, সিটি পালস সংবাদ, ম্যাপ, রক্তদান ও কমিউনিটি — সবকিছু এক জায়গায়।'
+                : 'Discover local services, City Pulse news, maps, blood support, and community updates in one place.'}
+            </p>
+          </div>
+        </motion.div>
+
+        <div className="w-full max-w-sm mx-auto space-y-2.5">
+          <button
+            type="button"
+            onClick={handleNext}
+            className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] hover:from-[#38BDF8] hover:to-[#3B82F6] text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>{displayBengali ? 'গাইড শুরু করুন' : 'Start Tour'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void finishTour('skipped')}
+            className="w-full py-3 px-5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-sky-100/85 font-bold text-xs cursor-pointer"
+          >
+            {displayBengali ? 'এখন এড়িয়ে যান' : 'Skip Tour'}
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
   }
 
-  const desiredTop = isCardAbove ? targetTop - cardHeight - 6 : targetBottom + 6;
-  const minTop = 10;
-  const maxTop = Math.max(minTop, viewport.height - cardHeight - 12);
-  const cardTop = Math.min(Math.max(desiredTop, minTop), maxTop);
+  const pad = 6;
+  const hasTarget = !isCompleteScreen && Boolean(targetRect);
+  const spotlight =
+    hasTarget && targetRect
+      ? {
+          x: Math.max(
+            4,
+            Math.min(
+              targetRect.left - pad,
+              viewport.width - Math.min(viewport.width - 8, targetRect.width + pad * 2) - 4
+            )
+          ),
+          y: Math.max(4, targetRect.top - pad),
+          w: Math.min(viewport.width - 8, targetRect.width + pad * 2),
+          h: targetRect.height + pad * 2,
+          r: targetRect.width < 52 && targetRect.height < 52 ? 22 : 14
+        }
+      : null;
 
-  return (
-    <div className="fixed inset-0 z-[100] select-none pointer-events-none">
-      {/* SVG Mask Cut-out (Crystal clear section spotlight) */}
-      <svg 
-        className="fixed inset-0 w-full h-full pointer-events-auto cursor-pointer"
-        onClick={handleNext}
+  const cardHeight = measuredCardHeight || 148;
+  const minTop = 14;
+  const maxTop = Math.max(minTop, viewport.height - cardHeight - 18);
+
+  let cardTop = Math.max(minTop, Math.round((viewport.height - cardHeight) / 2));
+  if (spotlight) {
+    const spaceAbove = spotlight.y - 12;
+    const spaceBelow = viewport.height - (spotlight.y + spotlight.h) - 12;
+    const placeAbove =
+      currentStep.preferredPlacement === 'top'
+        ? spaceAbove >= cardHeight
+        : currentStep.preferredPlacement === 'bottom'
+          ? spaceBelow < cardHeight && spaceAbove >= cardHeight
+          : spotlight.y > viewport.height * 0.55 && spaceAbove >= cardHeight;
+    const rawTop = placeAbove ? spotlight.y - cardHeight - 10 : spotlight.y + spotlight.h + 10;
+    cardTop = Math.min(Math.max(rawTop, minTop), maxTop);
+  }
+
+  const cardWidth = Math.min(viewport.width - 24, 340);
+  const cardLeft = Math.max(12, Math.round((viewport.width - cardWidth) / 2));
+
+  return createPortal(
+    <div className="fixed inset-0 z-[1000] select-none pointer-events-none">
+      {/* Backdrop / SVG spotlight cutout */}
+      <svg
+        className="fixed inset-0 w-full h-full pointer-events-auto"
+        onClick={() => (isCompleteScreen ? void finishTour('completed') : handleNext())}
         aria-hidden="true"
       >
         <defs>
-          <mask id="app-tour-spotlight-mask">
+          <mask id="myjpg-tour-mask">
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
-            <rect
-              x={spotlight.x}
-              y={spotlight.y}
-              width={spotlight.w}
-              height={spotlight.h}
-              rx={spotlight.r}
-              ry={spotlight.r}
-              fill="black"
-            />
+            {spotlight && (
+              <rect
+                x={spotlight.x}
+                y={spotlight.y}
+                width={spotlight.w}
+                height={spotlight.h}
+                rx={spotlight.r}
+                fill="black"
+              />
+            )}
           </mask>
         </defs>
-
         <rect
           x="0"
           y="0"
           width="100%"
           height="100%"
-          fill="rgba(11, 17, 32, 0.76)"
-          mask="url(#app-tour-spotlight-mask)"
+          fill="rgba(2, 6, 23, 0.70)"
+          mask="url(#myjpg-tour-mask)"
         />
+        {spotlight && (
+          <rect
+            x={spotlight.x}
+            y={spotlight.y}
+            width={spotlight.w}
+            height={spotlight.h}
+            rx={spotlight.r}
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="2.5"
+          />
+        )}
       </svg>
 
-      {/* Dynamic Animated Spotlight Frame */}
-      <motion.div
-        className="fixed pointer-events-none z-[101]"
-        initial={false}
-        animate={{
-          top: spotlight.y,
-          left: spotlight.x,
-          width: spotlight.w,
-          height: spotlight.h,
-          borderRadius: spotlight.r
-        }}
-        transition={{
-          type: 'spring',
-          stiffness: 400,
-          damping: 34,
-          mass: 0.5
-        }}
-      >
-        <div 
-          className="absolute inset-0 rounded-[inherit] border-2 transition-colors duration-300 shadow-[0_0_16px_rgba(0,122,255,0.6)]"
-          style={{ borderColor: currentStep.accentColor }}
-        />
-
-        <div 
-          className="absolute -top-1 -left-1 w-2.5 h-2.5 border-t-2 border-l-2"
-          style={{ borderColor: currentStep.accentColor }}
-        />
-        <div 
-          className="absolute -top-1 -right-1 w-2.5 h-2.5 border-t-2 border-r-2"
-          style={{ borderColor: currentStep.accentColor }}
-        />
-        <div 
-          className="absolute -bottom-1 -left-1 w-2.5 h-2.5 border-b-2 border-l-2"
-          style={{ borderColor: currentStep.accentColor }}
-        />
-        <div 
-          className="absolute -bottom-1 -right-1 w-2.5 h-2.5 border-b-2 border-r-2"
-          style={{ borderColor: currentStep.accentColor }}
-        />
-      </motion.div>
-
-      {/* Container wrapper for horizontal centering without transform conflicts */}
-      <div 
-        className="fixed inset-x-0 z-[105] pointer-events-none flex justify-center px-3"
-        style={{ top: `${cardTop}px` }}
-      >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentStep.id}
-            ref={cardRef}
-            initial={{ opacity: 0, y: isCardAbove ? -6 : 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: isCardAbove ? -6 : 6, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="w-full max-w-[260px] pointer-events-auto relative"
-          >
-            {/* Direction Pointer */}
-            <div 
-              className={`absolute left-1/2 -translate-x-1/2 flex items-center justify-center pointer-events-none transition-all ${
-                isCardAbove ? '-bottom-1.5' : '-top-1.5'
-              }`}
-            >
-              {isCardAbove ? (
-                <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-white dark:border-t-[#0F172A]" />
-              ) : (
-                <div className="w-0 h-0 border-x-4 border-x-transparent border-b-4 border-b-white dark:border-b-[#0F172A]" />
-              )}
-            </div>
-
-            <div className="bg-white/98 dark:bg-[#0F172A]/98 backdrop-blur-xl rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.35)] border border-slate-200/90 dark:border-white/10 p-2.5 relative overflow-hidden">
-              {/* Top Accent Gradient Line */}
-              <div 
-                className="absolute top-0 left-0 right-0 h-0.5 transition-colors duration-300"
-                style={{ background: `linear-gradient(90deg, ${currentStep.accentColor}, #38BDF8)` }}
-              />
-
-              {/* Header: Category Badge, Step Counter & Controls */}
-              <div className="flex items-center justify-between gap-1 mb-1 pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  <span 
-                    className="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded"
-                    style={{
-                      backgroundColor: `${currentStep.accentColor}18`,
-                      color: currentStep.accentColor
-                    }}
-                  >
-                    {displayBengali ? currentStep.categoryBn : currentStep.categoryEn}
-                  </span>
-                  <span className="text-[9px] font-bold text-slate-400">
-                    {currentStepIndex + 1}/{TOUR_STEPS.length}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  {/* Language Switcher */}
-                  <button
-                    type="button"
-                    onClick={handleToggleLanguage}
-                    className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[8.5px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                    title="Switch Language"
-                  >
-                    <Languages className="w-2.5 h-2.5 text-blue-500" />
-                    <span>{displayBengali ? 'EN' : 'বাং'}</span>
-                  </button>
-
-                  {/* Close Button */}
-                  <button
-                    type="button"
-                    onClick={handleSkip}
-                    className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
-                    title="Close Tour"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
+      {/* Compact Guide Card */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={isCompleteScreen ? 'complete' : currentStep.id}
+          ref={cardRef}
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
+          animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
+          transition={{ duration: prefersReducedMotion ? 0.12 : 0.2, ease: 'easeOut' }}
+          style={{ top: cardTop, left: cardLeft, width: cardWidth }}
+          className="fixed pointer-events-auto rounded-2xl bg-white dark:bg-[#0F172A] border border-sky-200/80 dark:border-white/15 shadow-2xl p-4 space-y-3"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isCompleteScreen ? 'Tour complete' : currentStep.titleEn}
+        >
+          {isCompleteScreen ? (
+            <div className="text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-sky-400 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
               </div>
-
-              {/* Title & Icon Row */}
-              <div className="flex items-start gap-1.5 mb-1">
-                <div
-                  className="w-5.5 h-5.5 rounded-md flex items-center justify-center text-white shrink-0 shadow-sm mt-0.5"
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {displayBengali ? 'আপনি প্রস্তুত!' : "You're all set!"}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {displayBengali
+                    ? 'জলপাইগুড়ির সেবা, সংবাদ ও কমিউনিটি ঘুরে দেখতে শুরু করুন।'
+                    : 'Start exploring Jalpaiguri services, news, and community updates.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void finishTour('completed')}
+                className="w-full py-2.5 rounded-xl bg-[#007AFF] hover:bg-blue-600 text-white text-xs font-extrabold cursor-pointer"
+              >
+                {displayBengali ? 'এক্সপ্লোর শুরু করুন' : 'Start Exploring'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white"
                   style={{ backgroundColor: currentStep.accentColor }}
                 >
-                  {currentStep.icon}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-[11.5px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
-                    {displayBengali ? currentStep.titleBn : currentStep.titleEn}
-                  </h3>
-                  <p className="text-[9.5px] text-slate-600 dark:text-slate-300 leading-snug mt-0.5 line-clamp-2">
-                    {displayBengali ? currentStep.descBn : currentStep.descEn}
-                  </p>
-                </div>
-              </div>
-
-              {/* Slim Progress Bar */}
-              <div className="flex items-center gap-0.5 my-1">
-                {TOUR_STEPS.map((step, idx) => (
-                  <button
-                    key={step.id}
-                    type="button"
-                    onClick={() => setCurrentStepIndex(idx)}
-                    className={`h-0.5 flex-1 rounded-full transition-all duration-300 cursor-pointer ${
-                      idx === currentStepIndex
-                        ? 'bg-blue-600 dark:bg-blue-400 shadow-sm'
-                        : idx < currentStepIndex
-                        ? 'bg-blue-200 dark:bg-blue-900'
-                        : 'bg-slate-200 dark:bg-slate-800'
-                    }`}
-                    title={displayBengali ? step.titleBn : step.titleEn}
-                  />
-                ))}
-              </div>
-
-              {/* Action Buttons: Back, Skip, Next / Complete */}
-              <div className="flex items-center justify-between pt-0.5">
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  disabled={currentStepIndex === 0}
-                  className={`flex items-center gap-0.5 text-[9.5px] font-bold py-1 px-1 rounded transition-all cursor-pointer ${
-                    currentStepIndex === 0
-                      ? 'opacity-25 cursor-not-allowed text-slate-400'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                >
-                  <ChevronLeft className="w-3 h-3" />
-                  <span>{displayBengali ? 'আগের' : 'Prev'}</span>
-                </button>
-
-                <div className="flex items-center gap-1">
+                  {displayBengali ? currentStep.categoryBn : currentStep.categoryEn}
+                </span>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={handleSkip}
-                    className="text-[9.5px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 px-1 py-0.5 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const next = tourLang === 'bn' ? 'en' : 'bn';
+                      setTourLang(next);
+                      globalToggleLanguage();
+                    }}
+                    aria-label="Toggle guide language"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                   >
-                    {displayBengali ? 'বাদ দিন' : 'Skip'}
+                    <Languages className="w-3 h-3" />
+                    <span>{displayBengali ? 'EN' : 'বাংলা'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSkipConfirm(true)}
+                    aria-label="Skip tour"
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-                  <motion.button
-                    whileTap={{ scale: 0.95 }}
+              <div className="space-y-1">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {displayBengali ? currentStep.titleBn : currentStep.titleEn}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {displayBengali ? currentStep.descBn : currentStep.descEn}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-bold text-slate-400">
+                  {currentStepIndex + 1} / {TOUR_STEPS.length}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowSkipConfirm(true)}
+                    className="px-2 py-1.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  >
+                    {displayBengali ? 'স্কিপ' : 'Skip'}
+                  </button>
+                  {currentStepIndex > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>{displayBengali ? 'পিছনে' : 'Back'}</span>
+                    </button>
+                  )}
+                  <button
                     type="button"
                     onClick={handleNext}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] px-2 py-0.5 rounded shadow-sm flex items-center gap-0.5 cursor-pointer transition-all"
+                    className="inline-flex items-center gap-0.5 px-3 py-1.5 rounded-xl bg-[#007AFF] hover:bg-blue-600 text-white text-[11px] font-extrabold cursor-pointer"
                   >
                     <span>
                       {currentStepIndex === TOUR_STEPS.length - 1
                         ? displayBengali
-                          ? 'সম্পন্ন'
+                          ? 'শেষ'
                           : 'Finish'
                         : displayBengali
-                        ? 'পরবর্তী'
-                        : 'Next'}
+                          ? 'পরবর্তী'
+                          : 'Next'}
                     </span>
                     {currentStepIndex < TOUR_STEPS.length - 1 ? (
-                      <ChevronRight className="w-3 h-3" />
+                      <ChevronRight className="w-3.5 h-3.5" />
                     ) : (
-                      <CheckCircle2 className="w-3 h-3" />
+                      <CheckCircle2 className="w-3.5 h-3.5" />
                     )}
-                  </motion.button>
+                  </button>
                 </div>
               </div>
-            </div>
-          </motion.div>
-        </AnimatePresence>
-      </div>
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
 
-      {/* Skip Confirmation Dialog (Compact for mobile) */}
+      {/* Skip Confirmation Dialog */}
       <AnimatePresence>
         {showSkipConfirm && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 bg-black/70 pointer-events-auto">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/70 pointer-events-auto">
             <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 8 }}
-              className="bg-white dark:bg-[#0F172A] rounded-xl p-3.5 w-full max-w-[250px] shadow-2xl border border-slate-200 dark:border-white/10 space-y-2.5"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              className="bg-white dark:bg-[#0F172A] rounded-2xl p-4 w-full max-w-[260px] shadow-2xl border border-slate-200 dark:border-white/10 space-y-3 text-center"
             >
-              <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto shadow-inner">
-                <Compass className="w-4 h-4 animate-pulse" />
+              <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#007AFF] dark:text-sky-400 flex items-center justify-center mx-auto">
+                <Compass className="w-5 h-5" />
               </div>
-
-              <div className="text-center space-y-0.5">
-                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                  {displayBengali ? 'ট্যুর এড়িয়ে যাবেন?' : 'Skip tour?'}
+              <div className="space-y-1">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {displayBengali ? 'গাইড এড়িয়ে যাবেন?' : 'Skip guide?'}
                 </h4>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {displayBengali
-                    ? 'আপনি পরেও প্রোফাইল থেকে পুনরায় ট্যুরটি দেখতে পারবেন।'
-                    : 'You can replay the tour anytime from your Profile.'}
+                    ? 'আপনি পরে প্রোফাইল থেকে গাইডটি আবার দেখতে পারবেন।'
+                    : 'You can replay this guide anytime from your Profile.'}
                 </p>
               </div>
-
-              <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleComplete}
-                  className="py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-[10px] font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                  onClick={() => void finishTour('skipped')}
+                  className="py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
                 >
-                  {displayBengali ? 'হ্যাঁ, বন্ধ' : 'Yes, Skip'}
+                  {displayBengali ? 'হ্যাঁ, স্কিপ' : 'Yes, Skip'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowSkipConfirm(false)}
-                  className="py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold shadow transition-all cursor-pointer"
+                  className="py-2 bg-[#007AFF] text-white rounded-xl text-xs font-bold cursor-pointer"
                 >
                   {displayBengali ? 'চালিয়ে যান' : 'Continue'}
                 </button>
@@ -667,6 +620,7 @@ export const AppTour: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body
   );
 };

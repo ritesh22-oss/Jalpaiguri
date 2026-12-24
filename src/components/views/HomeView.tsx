@@ -172,7 +172,9 @@ export const HomeView: React.FC = () => {
           {/* Notifications & Profile Avatar */}
           <div className="flex shrink-0 items-center gap-2">
             <DeveloperModePanel />
-            <NotificationBell userId={user?.id} />
+            <div id="home-notifications" data-tour-id="notifications">
+              <NotificationBell userId={user?.id} />
+            </div>
             {authLoading ? (
               <div
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse"
@@ -269,10 +271,14 @@ export const HomeView: React.FC = () => {
           </div>
 
         {/* MYJPG Smart Discover — Real-Time Personalized Recommendations */}
-        <SmartDiscoverCarousel />
+        <div id="home-smart-discover" data-tour-id="smart-discover">
+          <SmartDiscoverCarousel />
+        </div>
 
         {/* MYJPG Live City Pulse Widget */}
-        <CityPulseCard onNavigate={navigate} />
+        <div id="home-city-pulse" data-tour-id="city-pulse">
+          <CityPulseCard onNavigate={navigate} />
+        </div>
 
         {/* 12 Quick Services Icon Grid */}
         <div id="home-city-services">

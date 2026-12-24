@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { User, Check, AlertCircle, Loader2, X, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { User, Check, AlertCircle, Loader2, X, Sparkles, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { communityService } from '../../services/communityService';
 import { validateUsernameFormat } from '../../utils/communityValidation';
@@ -11,6 +11,15 @@ interface CommunityIdentityModalProps {
   canDismiss?: boolean;
 }
 
+type CheckState =
+  | 'empty'
+  | 'invalid'
+  | 'checking'
+  | 'available'
+  | 'taken'
+  | 'unavailable'
+  | 'auth_required';
+
 export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
   isOpen,
   onClose,
@@ -19,76 +28,109 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
 }) => {
   const { user, firebaseUser } = useAuth();
   const [usernameInput, setUsernameInput] = useState('');
-  const [isChecking, setIsChecking] = useState(false);
-  const [availability, setAvailability] = useState<{
-    valid: boolean;
-    available?: boolean;
-    message?: string;
-    suggestions?: string[];
-  }>({ valid: false });
+  const [checkState, setCheckState] = useState<CheckState>('empty');
+  const [statusMessage, setStatusMessage] = useState<string>('');
+  const [suggestions, setSuggestions] = useState<string[] | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const checkSeqRef = useRef(0);
 
   // Derive private full name for visual display
   const privateFullName =
     user?.name || firebaseUser?.displayName || 'Citizen of Jalpaiguri';
 
+  const runAvailabilityCheck = useCallback(async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setCheckState('empty');
+      setStatusMessage('');
+      setSuggestions(undefined);
+      return;
+    }
+
+    const format = validateUsernameFormat(trimmed);
+    if (!format.valid) {
+      setCheckState('invalid');
+      setStatusMessage(format.reason || 'Invalid username format.');
+      setSuggestions(undefined);
+      return;
+    }
+
+    const seq = ++checkSeqRef.current;
+    setCheckState('checking');
+    setStatusMessage('Checking availability...');
+    setSuggestions(undefined);
+
+    try {
+      const result = await communityService.checkUsername(trimmed);
+      if (seq !== checkSeqRef.current) return; // Ignore stale response
+
+      if (result.status === 'available' || result.available) {
+        setCheckState('available');
+        setStatusMessage('Username is available');
+      } else if (result.status === 'taken') {
+        setCheckState('taken');
+        setStatusMessage(result.reason || 'Username already taken. Try another one.');
+        setSuggestions(result.suggestions);
+      } else if (result.status === 'invalid') {
+        setCheckState('invalid');
+        setStatusMessage(result.reason || 'Username contains invalid characters.');
+      } else if (result.status === 'auth_required') {
+        setCheckState('auth_required');
+        setStatusMessage(result.reason || 'Please sign in again to check availability.');
+      } else {
+        setCheckState('unavailable');
+        setStatusMessage(result.reason || 'Unable to check availability. Try again shortly.');
+      }
+    } catch {
+      if (seq !== checkSeqRef.current) return;
+      setCheckState('unavailable');
+      setStatusMessage('Unable to check availability. Try again shortly.');
+    }
+  }, []);
+
   // Debounced format & availability check
   useEffect(() => {
     const trimmed = usernameInput.trim();
     if (!trimmed) {
-      setAvailability({ valid: false });
-      setIsChecking(false);
+      checkSeqRef.current++;
+      setCheckState('empty');
+      setStatusMessage('');
+      setSuggestions(undefined);
+      return;
+    }
+    const format = validateUsernameFormat(trimmed);
+    if (!format.valid) {
+      checkSeqRef.current++;
+      setCheckState('invalid');
+      setStatusMessage(format.reason || 'Invalid username format.');
+      setSuggestions(undefined);
       return;
     }
 
-    const check = validateUsernameFormat(trimmed);
-    if (!check.valid) {
-      setAvailability({
-        valid: false,
-        message: check.reason || 'Invalid format'
-      });
-      setIsChecking(false);
-      return;
-    }
-
-    setIsChecking(true);
-    const timer = setTimeout(async () => {
-      try {
-        const result = await communityService.checkUsername(trimmed);
-        if (result.available) {
-          setAvailability({
-            valid: true,
-            available: true,
-            message: 'Valid username format'
-          });
-        } else {
-          setAvailability({
-            valid: false,
-            available: false,
-            message: result.reason || 'Username already taken. Try another one.',
-            suggestions: result.suggestions
-          });
-        }
-      } catch {
-        setAvailability({
-          valid: false,
-          message: 'Unable to check availability.'
-        });
-      } finally {
-        setIsChecking(false);
-      }
-    }, 400);
+    const timer = setTimeout(() => {
+      void runAvailabilityCheck(trimmed);
+    }, 350);
 
     return () => clearTimeout(timer);
-  }, [usernameInput]);
+  }, [usernameInput, runAvailabilityCheck]);
 
   if (!isOpen) return null;
+
+  const isFormatValid = Boolean(usernameInput.trim()) && validateUsernameFormat(usernameInput.trim()).valid;
+  // Allow atomic server-side confirmation even when the precheck temporarily fails;
+  // only block empty, invalid format, confirmed taken, or active checking/submission.
+  const canConfirm =
+    !isSubmitting &&
+    isFormatValid &&
+    checkState !== 'checking' &&
+    checkState !== 'taken' &&
+    checkState !== 'auth_required';
 
   const handleClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanUsername = usernameInput.trim();
-    if (!cleanUsername || !availability.valid || availability.available === false) return;
+    if (!cleanUsername || !canConfirm) return;
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -100,13 +142,13 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
       onSuccess(res.username);
       onClose();
     } else {
-      setSubmitError(res.error || 'Failed to claim username. Please try again.');
+      setSubmitError(res.error || 'Could not reserve username. Please try again.');
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white dark:bg-[#0F172A] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 overflow-hidden">
+      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-[#0F172A] rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-7">
         {/* Optional close button if can dismiss */}
         {canDismiss && (
           <button
@@ -154,18 +196,21 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
               <input
                 type="text"
                 value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                onChange={(e) => {
+                  setSubmitError(null);
+                  setUsernameInput(e.target.value.toLowerCase().replace(/\s+/g, ''));
+                }}
                 placeholder="ritesh_jpg"
                 maxLength={20}
                 autoFocus
                 className="w-full pl-8 pr-10 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-white text-sm font-medium placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#007AFF] focus:border-transparent transition-all"
               />
               <div className="absolute right-3.5">
-                {isChecking && <Loader2 className="w-4 h-4 text-sky-500 animate-spin" />}
-                {!isChecking && availability.valid && availability.available && (
+                {checkState === 'checking' && <Loader2 className="w-4 h-4 text-sky-500 animate-spin" />}
+                {checkState === 'available' && (
                   <Check className="w-4 h-4 text-emerald-500 stroke-[2.5]" />
                 )}
-                {!isChecking && usernameInput && !availability.valid && (
+                {(checkState === 'invalid' || checkState === 'taken' || checkState === 'unavailable' || checkState === 'auth_required') && (
                   <AlertCircle className="w-4 h-4 text-rose-500" />
                 )}
               </div>
@@ -173,23 +218,36 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
 
             {/* Validation & Feedback message */}
             <div className="mt-2 min-h-[20px]">
-              {availability.valid && availability.available && (
+              {checkState === 'available' && (
                 <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold animate-in fade-in">
                   <Check className="w-3.5 h-3.5" />
-                  <span>Valid username format</span>
+                  <span>{statusMessage}</span>
                 </div>
               )}
-              {usernameInput && !availability.valid && availability.message && (
+              {(checkState === 'invalid' || checkState === 'taken' || checkState === 'auth_required') && statusMessage && (
                 <div className="text-xs text-rose-600 dark:text-rose-400 font-medium animate-in fade-in">
-                  {availability.message}
+                  {statusMessage}
+                </div>
+              )}
+              {checkState === 'unavailable' && (
+                <div className="flex items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium animate-in fade-in">
+                  <span>{statusMessage}</span>
+                  <button
+                    type="button"
+                    onClick={() => void runAvailabilityCheck(usernameInput)}
+                    className="shrink-0 inline-flex items-center gap-1 font-bold text-[#007AFF] hover:underline cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
                 </div>
               )}
 
               {/* Suggestions */}
-              {availability.suggestions && availability.suggestions.length > 0 && (
+              {suggestions && suggestions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   <span className="text-[11px] text-slate-400">Suggestions:</span>
-                  {availability.suggestions.map((sug) => (
+                  {suggestions.map((sug) => (
                     <button
                       key={sug}
                       type="button"
@@ -214,8 +272,8 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">
-            Actual username availability must be verified through your Firebase backend.
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Your username is visible to other community members. Your personal information stays private.
           </p>
 
           {submitError && (
@@ -228,7 +286,7 @@ export const CommunityIdentityModal: React.FC<CommunityIdentityModalProps> = ({
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isSubmitting || !availability.valid || availability.available === false}
+              disabled={!canConfirm}
               className="w-full py-3.5 px-4 bg-[#007AFF] hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm rounded-2xl shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               {isSubmitting ? (

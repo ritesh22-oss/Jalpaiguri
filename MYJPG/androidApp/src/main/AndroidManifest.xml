@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
+        android:name=".MYJPGApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="MYJPG"
@@ -25,8 +26,10 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="myjpg_recommendations" />
+            android:value="myjpg_general" />
 
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_myjpg" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -40,6 +43,7 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".notifications.TokenRotationJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".notifications.MYJPGMessagingService"
             android:exported="false">

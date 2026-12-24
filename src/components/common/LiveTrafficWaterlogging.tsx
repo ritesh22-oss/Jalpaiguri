@@ -78,6 +78,8 @@ export const JALPAIGURI_CORRIDORS = [
 ];
 
 export interface LiveTrafficWaterloggingProps {
+  mapLayers?: React.ReactNode;
+  onPick?: (point:{lat:number;lng:number})=>void;
   className?: string;
   height?: string | number;
   showControls?: boolean;
@@ -128,7 +130,7 @@ const TrafficCameraController: React.FC<{
 };
 
 export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = ({
-  className = '',
+  className = '', mapLayers, onPick,
   height = '48vh',
   showCorridorShortcuts = true,
   showTelemetryCard = true,
@@ -167,14 +169,14 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
       } else {
         setWaterloggingData({
           available: false,
-          message: 'Live waterlogging data is currently unavailable.',
+          message: 'Local observation register unavailable.',
           reason: 'Unable to connect to municipal telemetry feed.'
         });
       }
     } catch {
       setWaterloggingData({
         available: false,
-        message: 'Live waterlogging data is currently unavailable.',
+        message: 'Local observation register unavailable.',
         reason: 'Service temporarily unreachable.'
       });
     } finally {
@@ -183,14 +185,14 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
   }, []);
 
   useEffect(() => {
-    fetchTelemetry();
-  }, [fetchTelemetry]);
+    if (showTelemetryCard) void fetchTelemetry();
+  }, [fetchTelemetry,showTelemetryCard]);
 
   const handleSilentRefresh = useCallback(() => {
     setRefreshTick((t) => t + 1);
     setLastRefreshed(new Date());
-    void fetchTelemetry();
-  }, [fetchTelemetry]);
+    if (showTelemetryCard) void fetchTelemetry();
+  }, [fetchTelemetry,showTelemetryCard]);
 
   useEffect(() => {
     autoRefreshTimerRef.current = setInterval(() => {
@@ -240,13 +242,13 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
             </span>
-            <span>Live</span>
+            <span>Map</span>
           </div>
 
           <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400" />
             <span>
-              Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              Map checked {lastRefreshed.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone:'Asia/Kolkata' })}
             </span>
           </div>
         </div>
@@ -306,7 +308,7 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
               </span>
             </button>
 
-            <button
+            {showTelemetryCard && <button
               onClick={() => setLayers((prev) => ({ ...prev, waterlogging: !prev.waterlogging }))}
               className={`p-2.5 rounded-2xl border text-left flex items-start justify-between transition-all cursor-pointer ${
                 layers.waterlogging
@@ -324,7 +326,7 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
               <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${layers.waterlogging ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-white/10 text-transparent'}`}>
                 ✓
               </span>
-            </button>
+            </button>}
 
             <button
               onClick={() => setLayers((prev) => ({ ...prev, corridors: !prev.corridors }))}
@@ -394,6 +396,7 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
               mapId={DEFAULT_GOOGLE_MAP_ID}
               defaultCenter={JALPAIGURI_CENTER}
               defaultZoom={14}
+              onClick={event=>{if(event.detail.latLng) onPick?.(event.detail.latLng);}}
               mapTypeId={layers.satellite ? 'hybrid' : 'roadmap'}
               colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
               gestureHandling="greedy"
@@ -404,6 +407,7 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
               internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
               className="w-full h-full"
             >
+              {mapLayers}
               <TrafficLayerController enabled={layers.traffic} refreshTick={refreshTick} />
               <TrafficCameraController target={cameraTarget} />
 
@@ -544,10 +548,10 @@ export const LiveTrafficWaterlogging: React.FC<LiveTrafficWaterloggingProps> = (
                 </div>
                 <div className="space-y-0.5">
                   <h4 className="text-xs font-extrabold text-[#0F172A] dark:text-white">
-                    Live waterlogging data is currently unavailable.
+                    Local observation register unavailable.
                   </h4>
                   <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    No official municipal sensor feeds are currently configured for Jalpaiguri. In accordance with strict civic data integrity standards, synthetic or simulated waterlogging markers are never displayed.
+                    Check City Safety for official warnings and recent field reports.
                   </p>
                 </div>
               </div>

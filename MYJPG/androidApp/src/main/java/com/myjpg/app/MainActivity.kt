@@ -26,6 +26,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.messaging.FirebaseMessaging
 import com.myjpg.app.auth.PhoneAuthManager
 import com.myjpg.app.auth.GoogleAuthManager
@@ -82,10 +84,83 @@ class MainActivity : ComponentActivity() {
     private var pushPermissionReply: androidx.webkit.JavaScriptReplyProxy? = null
     private var pushPermissionReqId: String? = null
     private var pendingDeepLink: JSONObject? = null
+    private var googleSignInInFlight = false
+
+    private fun deliverGoogleSignInSuccess(googleIdToken: String) {
+        googleSignInInFlight = false
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "if(window.onAndroidGoogleSignInSuccess) window.onAndroidGoogleSignInSuccess(${JSONObject.quote(googleIdToken)});",
+                null
+            )
+        }
+    }
+
+    private fun deliverGoogleSignInError(userMessage: String) {
+        googleSignInInFlight = false
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "if(window.onAndroidGoogleSignInError) window.onAndroidGoogleSignInError(${JSONObject.quote(userMessage)});",
+                null
+            )
+        }
+    }
+
+    private val legacyGoogleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { activityResult ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(activityResult.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account?.idToken
+            if (!idToken.isNullOrBlank()) {
+                Log.d(TAG, "Successfully received Google ID token via legacy GoogleSignIn fallback")
+                deliverGoogleSignInSuccess(idToken)
+            } else {
+                Log.e(TAG, "Legacy GoogleSignIn returned null/blank ID token")
+                deliverGoogleSignInError("Google Sign-In did not return a valid session token. Please retry.")
+            }
+        } catch (e: ApiException) {
+            when (e.statusCode) {
+                12501 -> {
+                    // SIGN_IN_CANCELLED
+                    Log.w(TAG, "User cancelled legacy GoogleSignIn prompt (12501)")
+                    deliverGoogleSignInError(GoogleAuthManager.CANCELLED_USER_MESSAGE)
+                }
+                10 -> {
+                    // DEVELOPER_ERROR (SHA-1 / package / OAuth client mismatch)
+                    Log.e(TAG, "Legacy GoogleSignIn DEVELOPER_ERROR (10): check SHA-1 fingerprint and Web OAuth client ID")
+                    deliverGoogleSignInError("Google Sign-In configuration mismatch. Please update the app or contact support.")
+                }
+                12500 -> {
+                    Log.e(TAG, "Legacy GoogleSignIn failed (12500): ${e.message}")
+                    deliverGoogleSignInError(GoogleAuthManager.NO_ACCOUNT_USER_MESSAGE)
+                }
+                7 -> {
+                    Log.e(TAG, "Legacy GoogleSignIn NETWORK_ERROR (7)")
+                    deliverGoogleSignInError("Network error during Google Sign-In. Check your internet connection and retry.")
+                }
+                else -> {
+                    Log.e(TAG, "Legacy GoogleSignIn ApiException statusCode=${e.statusCode}: ${e.message}")
+                    deliverGoogleSignInError("Google Sign-In could not complete. Please retry.")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Legacy GoogleSignIn unexpected error (${e.javaClass.simpleName}): ${e.message}")
+            deliverGoogleSignInError("Google Sign-In could not complete. Please retry.")
+        }
+    }
 
     private fun hasNotificationPermission(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+
+    private fun openNotificationSettings() {
+        val settings = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        startActivity(settings)
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -103,12 +178,14 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun trustedPushPage() = ::webView.isInitialized && webView.url?.startsWith("https://appassets.androidplatform.net/") == true
+
     private fun handleNotificationIntent(intent: Intent?) {
         val payload = buildDeepLinkJson(intent) ?: return
         pendingDeepLink = payload
         intent?.removeExtra(MYJPGMessagingService.EXTRA_DEEP_LINK)
         intent?.removeExtra("deepLink")
-        if (::webView.isInitialized && webContentReady) {
+        if (trustedPushPage() && webContentReady) {
             runOnUiThread {
                 webView.evaluateJavascript("window.onMYJPGDeepLink?.(${payload.toString()});", null)
             }
@@ -167,7 +244,6 @@ class MainActivity : ComponentActivity() {
         }
 
         super.onCreate(savedInstanceState)
-        NotificationChannels.createAll(this)
         handleNotificationIntent(intent)
         configureSystemBars()
 
@@ -325,9 +401,14 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) { /* Reject malformed bridge messages without logging credentials. */ }
                 }
             }
+            MYJPGMessagingService.receiptListener = { payload ->
+                runOnUiThread {
+                    if (trustedPushPage() && webView.hasWindowFocus()) webView.evaluateJavascript("window.onMYJPGReceipt?.(${payload});", null)
+                }
+            }
             MYJPGMessagingService.tokenListener = { newToken ->
                 runOnUiThread {
-                    if (::webView.isInitialized) {
+                    if (trustedPushPage()) {
                         webView.evaluateJavascript("window.onMYJPGPushToken?.(${JSONObject.quote(newToken)});", null)
                     }
                 }
@@ -342,14 +423,83 @@ class MainActivity : ComponentActivity() {
                     "requestPermission" -> {
                         if (hasNotificationPermission()) {
                             reply.postMessage(JSONObject().put("id", reqId).put("action", "requestPermission").put("granted", true).toString())
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            pushPermissionReply = reply
-                            pushPermissionReqId = reqId
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            val prefs = getSharedPreferences(MYJPGMessagingService.PREFS_NAME, MODE_PRIVATE)
+                            fun declined() = reply.postMessage(JSONObject().put("id", reqId).put("granted", false).toString())
+                            val dialog = android.app.AlertDialog.Builder(this)
+                                .setTitle("MYJPG notifications")
+                                .setMessage("Receive local alerts and updates in your Android notification shade.")
+                                .setNegativeButton("Later") { _, _ -> declined() }
+                                .setOnCancelListener { declined() }
+                            if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("requested", false)) {
+                                dialog.setPositiveButton("Continue") { _, _ ->
+                                    prefs.edit().putBoolean("requested", true).apply()
+                                    pushPermissionReply = reply
+                                    pushPermissionReqId = reqId
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } else {
+                                dialog.setPositiveButton("Open settings") { _, _ ->
+                                    openNotificationSettings()
+                                    declined()
+                                }
+                            }
+                            dialog.show()
+                        }
+                    }
+                    "openNotificationSettings" -> {
+                        openNotificationSettings()
+                        reply.postMessage(JSONObject().put("id", reqId).put("ok", true).toString())
+                    }
+                    "safetyPreference", "enableSafety", "disableSafety" -> {
+                        val prefs = getSharedPreferences("city_safety", MODE_PRIVATE)
+                        val action = data.optString("action")
+                        fun respond(enabled: Boolean) {
+                            reply.postMessage(JSONObject().put("id", reqId).put("action", action).put("enabled", enabled).toString())
+                        }
+                        when {
+                            action == "safetyPreference" -> respond(prefs.getBoolean("enabled", false))
+                            action == "enableSafety" && !hasNotificationPermission() -> respond(false)
+                            else -> {
+                                val enable = action == "enableSafety"
+                                val messaging = FirebaseMessaging.getInstance()
+                                val task = if (enable) messaging.subscribeToTopic("myjpg_city_safety") else messaging.unsubscribeFromTopic("myjpg_city_safety")
+                                task.addOnCompleteListener {
+                                    if (it.isSuccessful) prefs.edit().putBoolean("enabled", enable).apply()
+                                    respond(prefs.getBoolean("enabled", false))
+                                }
+                            }
                         }
                     }
                     "getPermissionStatus" -> {
                         reply.postMessage(JSONObject().put("id", reqId).put("action", "getPermissionStatus").put("granted", hasNotificationPermission()).toString())
+                    }
+                    "setAccount" -> {
+                        val prefs = getSharedPreferences(MYJPGMessagingService.PREFS_NAME, MODE_PRIVATE)
+                        val uid = data.optString("uid").take(128)
+                        if (uid != prefs.getString("uid", "")) {
+                            androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
+                            prefs.edit().putString("uid", uid).remove("recent").remove("installationKey").apply()
+                        }
+                        reply.postMessage(JSONObject().put("id", reqId).put("ok", true).toString())
+                    }
+                    "registrationMetadata" -> {
+                        val prefs = getSharedPreferences(MYJPGMessagingService.PREFS_NAME, MODE_PRIVATE)
+                        val key = prefs.getString("installationKey", null) ?: ByteArray(32).also {
+                            java.security.SecureRandom().nextBytes(it)
+                        }.joinToString("") { "%02x".format(it) }.also { prefs.edit().putString("installationKey", it).apply() }
+                        reply.postMessage(JSONObject().put("id", reqId).put("key", key).put("version", BuildConfig.VERSION_NAME).toString())
+                    }
+                    "diagnostics" -> {
+                        val prefs = getSharedPreferences(MYJPGMessagingService.PREFS_NAME, MODE_PRIVATE)
+                        val channels = JSONObject()
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            androidx.core.app.NotificationManagerCompat.from(this).notificationChannels.forEach {
+                                channels.put(it.id, it.importance)
+                            }
+                        }
+                        reply.postMessage(JSONObject().put("id", reqId).put("granted", hasNotificationPermission())
+                            .put("channels", channels).put("lastReceipt", prefs.getLong("lastReceipt", 0)).toString())
                     }
                     "getToken" -> {
                         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
@@ -374,7 +524,7 @@ class MainActivity : ComponentActivity() {
                         reply.postMessage(JSONObject().put("id", reqId).put("action", "getPendingDeepLink").put("payload", payload ?: JSONObject.NULL).toString())
                     }
                     "clearPendingDeepLink" -> {
-                        pendingDeepLink = null
+                        if (pendingDeepLink?.optString("notificationId") == data.optString("notificationId")) pendingDeepLink = null
                         reply.postMessage(JSONObject().put("id", reqId).put("action", "clearPendingDeepLink").put("ok", true).toString())
                     }
                 }
@@ -513,22 +663,38 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun requestGoogleSignIn() {
             Log.d(TAG, "Received JavaScript call: AndroidGoogleAuth.requestGoogleSignIn()")
+            if (googleSignInInFlight) {
+                Log.w(TAG, "Ignoring duplicate requestGoogleSignIn() while sign-in is already in progress")
+                return
+            }
+            googleSignInInFlight = true
             lifecycleScope.launch {
                 val result = googleAuthManager.signInWithGoogle()
                 result.onSuccess { googleIdToken ->
-                    runOnUiThread {
-                        webView.evaluateJavascript(
-                            "if(window.onAndroidGoogleSignInSuccess) window.onAndroidGoogleSignInSuccess(${JSONObject.quote(googleIdToken)});",
-                            null
-                        )
-                    }
+                    deliverGoogleSignInSuccess(googleIdToken)
                 }.onFailure { err ->
-                    val errorMsg = err.message ?: "Google Sign-In failed"
-                    runOnUiThread {
-                        webView.evaluateJavascript(
-                            "if(window.onAndroidGoogleSignInError) window.onAndroidGoogleSignInError(${JSONObject.quote(errorMsg)});",
-                            null
-                        )
+                    if (err is GoogleAuthManager.LegacyFallbackRequiredException) {
+                        Log.w(TAG, "Launching legacy Play Services GoogleSignIn fallback (reason=${err.reason})")
+                        runOnUiThread {
+                            try {
+                                val signInClient = googleAuthManager.buildLegacySignInClient()
+                                // Sign out the legacy client cache so the OS shows the full account picker.
+                                signInClient.signOut().addOnCompleteListener {
+                                    try {
+                                        legacyGoogleSignInLauncher.launch(signInClient.signInIntent)
+                                    } catch (launchErr: Exception) {
+                                        Log.e(TAG, "Failed launching legacy GoogleSignIn intent: ${launchErr.message}")
+                                        deliverGoogleSignInError(GoogleAuthManager.NO_ACCOUNT_USER_MESSAGE)
+                                    }
+                                }
+                            } catch (clientErr: Exception) {
+                                Log.e(TAG, "Failed building legacy GoogleSignInClient: ${clientErr.message}")
+                                deliverGoogleSignInError(GoogleAuthManager.NO_ACCOUNT_USER_MESSAGE)
+                            }
+                        }
+                    } else {
+                        val errorMsg = err.message ?: "Google Sign-In could not complete. Please retry."
+                        deliverGoogleSignInError(errorMsg)
                     }
                 }
             }
@@ -631,6 +797,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        MYJPGMessagingService.receiptListener = null
         MYJPGMessagingService.tokenListener = null
         pushPermissionReply = null
         if (::phoneAuthManager.isInitialized) phoneAuthManager.cancel()

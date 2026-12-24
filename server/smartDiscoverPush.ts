@@ -1,3 +1,4 @@
+import { createNotificationOnce } from './notificationRecord';
 import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices, isFirestorePermissionError } from './firebaseAdmin';
@@ -21,7 +22,7 @@ import {
 import { generateContextualCopy } from './smartDiscoverCopy';
 
 export const FCM_RECOMMENDATION_CHANNEL_ID = 'myjpg_recommendations';
-const MAX_DEVICES_PER_USER = 5;
+
 
 export function hashFcmToken(token: string): string {
   return createHash('sha256').update(token.trim()).digest('hex').slice(0, 32);
@@ -36,66 +37,71 @@ export function isValidFcmTokenFormat(raw: unknown): raw is string {
 export async function registerUserFcmDevice(
   uid: string,
   token: string,
-  meta: { platform?: string; appVersion?: string }
-): Promise<{ ok: boolean; deviceId?: string; storageMode: 'firestore' | 'memory' }> {
+  meta: { platform?: string; appVersion?: string; installationKey?: string }
+) {
+  const { db } = adminServices();
   const deviceId = hashFcmToken(token);
-  try {
-    const { db } = adminServices();
-    const devicesRef = db.collection('users').doc(uid).collection('fcmDevices');
-    await devicesRef.doc(deviceId).set(
-      {
-        deviceId,
-        token: token.trim(),
-        platform: String(meta.platform || 'android').slice(0, 24),
-        appVersion: String(meta.appVersion || '').slice(0, 24),
-        updatedAt: FieldValue.serverTimestamp(),
-        lastSeenMs: Date.now()
-      },
-      { merge: true }
-    );
-
-    // Keep legacy user.fcmTokens list capped and clean for compatibility with City Pulse sender.
-    await db
-      .collection('users')
-      .doc(uid)
-      .set({ fcmTokens: FieldValue.arrayUnion(token.trim()) }, { merge: true });
-
-    // Prune oldest devices if user exceeds MAX_DEVICES_PER_USER.
-    const existing = await devicesRef.orderBy('lastSeenMs', 'desc').get();
-    if (existing.size > MAX_DEVICES_PER_USER) {
-      const batch = db.batch();
-      existing.docs.slice(MAX_DEVICES_PER_USER).forEach((d) => batch.delete(d.ref));
-      await batch.commit();
+  const owner = db.collection('_pushDeviceOwners').doc(deviceId);
+  const user = db.collection('users').doc(uid);
+  const installation = meta.installationKey ? db.collection('_pushInstallations').doc(hashFcmToken(meta.installationKey)) : null;
+  await db.runTransaction(async tx => {
+    const old = installation ? (await tx.get(installation)).data() : null;
+    const profile = await tx.get(user);
+    const previous = (await tx.get(owner)).get('uid');
+    if (profile.exists && (profile.get('fcmTokens') || profile.get('fcmToken'))) tx.update(user, {fcmTokens: FieldValue.delete(), fcmToken: FieldValue.delete()});
+    if (previous && previous !== uid) tx.delete(db.collection('users').doc(previous).collection('fcmDevices').doc(deviceId));
+    if (installation) {
+      if (old && (old.uid !== uid || old.deviceId !== deviceId)) {
+        tx.delete(db.collection('users').doc(old.uid).collection('fcmDevices').doc(old.deviceId));
+      }
+      tx.set(installation,{uid,deviceId});
     }
-
-    return { ok: true, deviceId, storageMode: 'firestore' };
-  } catch (err) {
-    if (isFirestorePermissionError(err)) {
-      return { ok: true, deviceId, storageMode: 'memory' };
-    }
-    throw err;
-  }
+    tx.set(owner, {uid});
+    tx.set(user.collection('fcmDevices').doc(deviceId), {
+      deviceId, token, installationId: installation?.id || null, platform: 'android', status: 'active',
+      appVersion: String(meta.appVersion || '').slice(0, 24),
+      updatedAt: FieldValue.serverTimestamp(), lastSeenMs: Date.now()
+    }, {merge: true});
+  });
+  return {ok: true, deviceId, storageMode: 'firestore'};
 }
 
-export async function unregisterUserFcmDevice(
-  uid: string,
-  token: string
-): Promise<{ ok: boolean; storageMode: 'firestore' | 'memory' }> {
+// A previously authenticated installation can rotate only its own active registration.
+export async function rotateDeviceToken(key: string, uid: string, token: string) {
+  const {db} = adminServices();
+  const installation = db.collection('_pushInstallations').doc(hashFcmToken(key));
+  return db.runTransaction(async tx => {
+    const binding = await tx.get(installation);
+    if (!binding.exists || binding.get('uid') !== uid) return false;
+    const previousId = binding.get('deviceId');
+    const user = db.collection('users').doc(uid);
+    const previous = user.collection('fcmDevices').doc(previousId);
+    const owners = db.collection('_pushDeviceOwners');
+    const nextId = hashFcmToken(token);
+    const [old, owner] = await tx.getAll(previous, owners.doc(previousId));
+    if (!old.exists || old.get('installationId') !== installation.id || owner.get('uid') !== uid) return false;
+    if (previousId === nextId) return true;
+    const [destination, nextOwner] = await tx.getAll(user.collection('fcmDevices').doc(nextId), owners.doc(nextId));
+    if (destination.exists || nextOwner.exists && nextOwner.get('uid') !== uid) return false;
+    tx.delete(previous);
+    tx.delete(owner.ref);
+    tx.set(owners.doc(nextId), {uid});
+    tx.update(installation, {deviceId:nextId});
+    tx.create(destination.ref, {...old.data(), token, deviceId:nextId, updatedAt:FieldValue.serverTimestamp(), lastSeenMs:Date.now()});
+    return true;
+  });
+}
+
+export async function unregisterUserFcmDevice(uid: string, token: string) {
+  const { db } = adminServices();
   const deviceId = hashFcmToken(token);
-  try {
-    const { db } = adminServices();
-    await db.collection('users').doc(uid).collection('fcmDevices').doc(deviceId).delete();
-    await db
-      .collection('users')
-      .doc(uid)
-      .set({ fcmTokens: FieldValue.arrayRemove(token.trim()) }, { merge: true });
-    return { ok: true, storageMode: 'firestore' };
-  } catch (err) {
-    if (isFirestorePermissionError(err)) {
-      return { ok: true, storageMode: 'memory' };
-    }
-    throw err;
-  }
+  const owner = db.collection('_pushDeviceOwners').doc(deviceId);
+  await db.runTransaction(async tx => {
+    const current = await tx.get(owner);
+    if (current.get('uid') === uid) tx.delete(owner);
+    tx.delete(db.collection('users').doc(uid).collection('fcmDevices').doc(deviceId));
+  });
+  return {ok: true, storageMode: 'firestore'};
 }
 
 export interface EvaluatePushOutcome {
@@ -141,11 +147,9 @@ export async function evaluateAndSendRecommendationNotifications(
   }
 
   let db: ReturnType<typeof adminServices>['db'];
-  let authApp: ReturnType<typeof adminServices>['auth']['app'];
   try {
     const services = adminServices();
     db = services.db;
-    authApp = services.auth.app;
   } catch {
     outcome.storageMode = 'memory';
     recordReason(outcome.reasons, 'admin_unavailable');
@@ -189,8 +193,7 @@ export async function evaluateAndSendRecommendationNotifications(
       ? [await db.collection('users').doc(options.targetUid).get()].filter((d) => d.exists)
       : (await db.collection('users').limit(250).get()).docs;
 
-    const { getMessaging } = await import('firebase-admin/messaging');
-    const messaging = getMessaging(authApp);
+
 
     for (const userDoc of userDocs) {
       outcome.evaluated += 1;
@@ -202,9 +205,8 @@ export async function evaluateAndSendRecommendationNotifications(
         continue;
       }
 
-      const [profileSnap, devicesSnap, logSnap] = await Promise.all([
+      const [profileSnap, logSnap] = await Promise.all([
         db.collection('users').doc(uid).collection('discoverProfile').doc('state').get(),
-        db.collection('users').doc(uid).collection('fcmDevices').limit(MAX_DEVICES_PER_USER).get(),
         db.collection('users').doc(uid).collection('discoverNotificationLog').doc('state').get()
       ]);
 
@@ -302,80 +304,8 @@ export async function evaluateAndSendRecommendationNotifications(
         continue;
       }
 
-      const tokens = devicesSnap.docs
-        .map((d) => ({ id: d.id, token: String(d.data()?.token || '').trim() }))
-        .filter((d) => isValidFcmTokenFormat(d.token));
-
-      let pushStatus: 'delivered' | 'queued' | 'no_device_tokens' | 'failed' = tokens.length > 0 ? 'queued' : 'no_device_tokens';
-
-      if (tokens.length > 0) {
-        try {
-          const response = await messaging.sendEachForMulticast({
-            tokens: tokens.map((t) => t.token),
-            notification: {
-              title: copy.notificationTitle,
-              body: copy.notificationBody
-            },
-            data: {
-              notificationId: idempotencyKey,
-              channelId: FCM_RECOMMENDATION_CHANNEL_ID,
-              deepLink: topRec.deepLink,
-              category: topRec.candidate.category,
-              entityId: topRec.id,
-              language,
-              type: 'SMART_DISCOVER'
-            },
-            android: {
-              priority: 'normal',
-              notification: {
-                channelId: FCM_RECOMMENDATION_CHANNEL_ID,
-                visibility: 'private', // Lock-screen privacy-friendly preview
-                defaultSound: false
-              }
-            }
-          });
-
-          const invalidBatch = db.batch();
-          let anyInvalid = false;
-          response.responses.forEach((resp, idx) => {
-            if (!resp.success) {
-              const code = String(resp.error?.code || '');
-              if (
-                code.includes('registration-token-not-registered') ||
-                code.includes('invalid-argument')
-              ) {
-                invalidBatch.delete(db.collection('users').doc(uid).collection('fcmDevices').doc(tokens[idx].id));
-                outcome.invalidTokensRemoved += 1;
-                anyInvalid = true;
-              }
-            }
-          });
-          if (anyInvalid) {
-            await invalidBatch.commit().catch(() => {});
-          }
-
-          if (response.successCount > 0) {
-            pushStatus = 'delivered';
-            outcome.sent += 1;
-            options?.recordMetric?.(topRec.candidate.category, 'notificationsSent');
-          } else {
-            pushStatus = 'failed';
-            outcome.failures += 1;
-            options?.recordMetric?.(topRec.candidate.category, 'deliveryFailures');
-          }
-        } catch {
-          pushStatus = 'failed';
-          outcome.failures += 1;
-          options?.recordMetric?.(topRec.candidate.category, 'deliveryFailures');
-        }
-      } else {
-        // Still record inside the in-app Notification Centre even if no native device token is registered yet.
-        pushStatus = 'no_device_tokens';
-        outcome.sent += 1;
-      }
-
       const meta = CATEGORY_LABELS[topRec.candidate.category];
-      await notifRef.set({
+      const queued = await createNotificationOnce(notifRef, {
         notificationId: idempotencyKey,
         id: idempotencyKey,
         userId: uid,
@@ -399,12 +329,13 @@ export async function evaluateAndSendRecommendationNotifications(
           actionData: { entityId: topRec.id, category: topRec.candidate.category, ...(topRec.candidate.routeParams || {}) }
         },
         read: false,
-        deliveryStatus: pushStatus,
+        deliveryStatus: 'queued',
         source: 'smart_discover_v2',
         createdAt: FieldValue.serverTimestamp(),
         timestamp: FieldValue.serverTimestamp()
       });
 
+      if (!queued) continue;
       await db
         .collection('users')
         .doc(uid)

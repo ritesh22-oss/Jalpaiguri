@@ -496,13 +496,16 @@ export function resolveDiscoverDeepLink(rawDeepLink?: string | null): { view: st
   if (queryPart) {
     const sp = new URLSearchParams(queryPart);
     sp.forEach((v, k) => {
-      if (['id', 'restaurantId', 'shopId', 'workerId', 'jobId', 'rentalId', 'category', 'newsId', 'locality'].includes(k)) {
+      if (['id', 'restaurantId', 'shopId', 'workerId', 'postId', 'jobId', 'rentalId', 'category', 'newsId', 'locality'].includes(k)) {
         params[k] = v.slice(0, 120);
       }
     });
   }
 
-  const campMatch = pathPart.match(/^blood\/camps\/([^/]+)$/);
+  if (/%(?![0-9a-f]{2})/i.test(pathPart)) return null;
+  const health = pathPart.match(/^medical\/camps\/([a-zA-Z0-9_-]+)$/);
+  if (health) return {view:'medical', params:{tab:'camps', campId:health[1]}};
+  const campMatch = pathPart.match(/^blood\/camps\/([a-zA-Z0-9_.-]+)$/);
   if (campMatch) {
     return { view: 'blood-camp-detail', params: { campId: decodeURIComponent(campMatch[1]) } };
   }
@@ -513,13 +516,15 @@ export function resolveDiscoverDeepLink(rawDeepLink?: string | null): { view: st
     return { view: 'blood', params: { action: 'activity' } };
   }
 
-  const newsMatch = pathPart.match(/^city-pulse\/news\/([^/]+)$/);
+  const newsMatch = pathPart.match(/^city-pulse\/news\/([a-zA-Z0-9_.-]+)$/);
   if (newsMatch) {
     return { view: 'city-pulse-detail', params: { newsId: decodeURIComponent(newsMatch[1]) } };
   }
 
   const ALLOWED_VIEWS = new Set([
     'home',
+    'connect-post-detail', 'my-applications', 'employer-dashboard', 'medical', 'connect', 'profile', 'lost-found',
+    'alerts',
     'dining-marketplace',
     'restaurant-detail',
     'vehicle-services',

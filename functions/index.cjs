@@ -7,8 +7,9 @@ const { nextCounter } = require('./sms-policy.cjs');
 
 initializeApp();
 const hashSecret = defineSecret('AUTH_SMS_HASH_SECRET');
+const notificationDatabase = 'ai-studio-jalpaiguri-c7f24f1b-1627-4ebc-b7c6-5ea86cab913a';
 const databaseId = defineString('AUTH_DATABASE_ID', {
-  default: 'ai-studio-jalpaiguri-c7f24f1b-1627-4ebc-b7c6-5ea86cab913a',
+  default: notificationDatabase,
 });
 
 // This hook executes inside Firebase's SMS pipeline, including requests that bypass our UI/API.
@@ -39,4 +40,41 @@ exports.guardPhoneSms = beforeSmsSent({ secrets: [hashSecret], region: 'us-centr
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'SMS protection unavailable.');
   }
+});
+
+exports.dispatchNativeNotification = require('./notification-dispatch.cjs').notificationDispatcher(notificationDatabase);
+const camps = require('./camp-notifications.cjs');
+exports.upcomingCampReminders = camps.campReminders(databaseId);
+exports.healthCampAnnouncement = camps.healthAnnouncements(notificationDatabase);
+exports.verifiedSafetyAlert = require('./safety-notifications.cjs')(notificationDatabase);
+
+const {onDocumentCreated} = require('firebase-functions/v2/firestore');
+exports.discussionMilestone = onDocumentCreated({database:notificationDatabase,region:'us-central1',retry:true,
+  document:'communityPosts/{post}/milestones/{count}'}, async event => {
+  const milestone = event.data;
+  if (!milestone || Date.now()-milestone.createTime.toMillis()>86400000) return;
+  const post = milestone.ref.parent.parent;
+  if ((await post.get()).get('status') !== 'published') return;
+  const db = post.firestore;
+  const author = await db.collection('userPrivateCommunity').where('authorOpaqueId','==',milestone.get('author')).limit(1).get();
+  const directlyNotified = milestone.get('directAuthor') ? await db.collection('userPrivateCommunity')
+    .where('authorOpaqueId','==',milestone.get('directAuthor')).limit(1).get() : null;
+  const excluded = new Set([milestone.get('actor'), directlyNotified?.docs[0]?.id]);
+  async function notify(uid) {
+    if (!uid || excluded.has(uid)) return;
+    const user = db.collection('users').doc(uid);
+    const day = new Date(milestone.createTime.toMillis() + 19800000).toISOString().slice(0,10);
+    const id = 'discussion_' + post.id + '_' + day;
+    const marker = user.collection('_pushHistory').doc(id);
+    const route = '/connect-post-detail?id=' + encodeURIComponent(post.id);
+    await db.runTransaction(async tx => {
+      if ((await tx.get(marker)).exists) return;
+      tx.create(marker,{createdAt:new Date()});
+      tx.create(user.collection('notifications').doc(id),{notificationId:id,userId:uid,type:'COMMUNITY_DISCUSSION',
+        category:'community',title:'JPG Connect discussion update',message:'This discussion has reached ' + milestone.get('count') +
+        ' replies.',read:false,deepLink:route,actionType:route,createdAt:new Date()});
+    });
+  }
+  await notify(author.docs[0]?.id);
+  for await (const subscriber of post.collection('subscribers').stream()) await notify(subscriber.id);
 });
