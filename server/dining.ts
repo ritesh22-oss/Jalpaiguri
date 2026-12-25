@@ -26,7 +26,8 @@ router.get('/discover', async (req, res) => {
       (result.businesses.length === 0 || diningDiscoveryService.isCacheStale())
     ) {
       if (force || result.businesses.length === 0) {
-        result = await diningDiscoveryService.refreshDiscovery({ force: true });
+        await diningDiscoveryService.refreshDiscovery({ force });
+        result = await diningDiscoveryService.getCachedBusinesses();
       } else {
         // Stale-while-revalidate in background
         void diningDiscoveryService.refreshDiscovery();
@@ -65,7 +66,8 @@ router.post('/refresh', async (req, res) => {
   }
   lastPublicRefreshAttempt = now;
   try {
-    const result = await diningDiscoveryService.refreshDiscovery({ force: true });
+    await diningDiscoveryService.refreshDiscovery({ force: true });
+    const result = await diningDiscoveryService.getCachedBusinesses();
     return res.json(result);
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Refresh failed' });

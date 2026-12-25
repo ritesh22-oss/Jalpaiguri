@@ -61,6 +61,7 @@ export interface DiscoveredFoodBusiness {
 
 export interface DiningDiscoverySyncState {
   lastRefreshedAt: string | null;
+  lastAttemptAt?: string | null;
   totalBusinesses: number;
   sourcesUsed: string[];
   failedRequests: number;
@@ -265,12 +266,14 @@ class DiningDiscoveryService {
   private refreshPromise: Promise<{ businesses: DiscoveredFoodBusiness[]; syncState: DiningDiscoverySyncState }> | null = null;
   private schedulerTimer: NodeJS.Timeout | null = null;
   private firestoreAvailable = Boolean(db);
+  private lastAttemptAtMs = 0;
 
   public getSyncState(): DiningDiscoverySyncState {
     return { ...this.syncState };
   }
 
   public isCacheStale(): boolean {
+    if (this.syncState.lastError && Date.now() - this.lastAttemptAtMs < 5 * 60 * 1000) return false;
     if (!this.syncState.lastRefreshedAt || this.memoryCache.length === 0) return true;
     return Date.now() - new Date(this.syncState.lastRefreshedAt).getTime() > CACHE_TTL_MS;
   }
@@ -293,6 +296,13 @@ class DiningDiscoveryService {
           };
         }
       }
+      const stateSnap = await db.collection('dining_sync_state').doc('latest').get();
+      if (stateSnap.exists) {
+        const state = stateSnap.data() || {};
+        this.syncState = { ...this.syncState, ...state, isRefreshing: false };
+        const lastAttemptAt = Date.parse(String(state.lastAttemptAt || ''));
+        if (Number.isFinite(lastAttemptAt)) this.lastAttemptAtMs = lastAttemptAt;
+      }
     } catch (err) {
       if (isFirestorePermissionError(err)) {
         this.firestoreAvailable = false;
@@ -310,10 +320,74 @@ class DiningDiscoveryService {
     if (this.memoryCache.length === 0) {
       await this.loadFromFirestore();
     }
+    const ownerListings = await this.loadApprovedRestaurantListings();
+    const businesses = [...ownerListings, ...this.memoryCache.filter((place) =>
+      !ownerListings.some((listing) => listing.placeId && listing.placeId === place.placeId)
+    )];
     return {
-      businesses: this.memoryCache,
-      syncState: this.getSyncState()
+      businesses,
+      syncState: { ...this.getSyncState(), totalBusinesses: businesses.length, sourcesUsed: ownerListings.length
+        ? [...new Set([...this.syncState.sourcesUsed, 'Approved MYJPG restaurant listings'])]
+        : this.syncState.sourcesUsed }
     };
+  }
+
+  /** Public restaurant fields only. Owner contact credentials and private account data are never returned. */
+  private async loadApprovedRestaurantListings(): Promise<DiscoveredFoodBusiness[]> {
+    if (!db || !this.firestoreAvailable) return [];
+    try {
+      const snapshot = await db.collection('restaurants').get();
+      return snapshot.docs.flatMap((doc: any) => {
+        const data = doc.data() || {};
+        const status = String(data.status || data.moderationStatus || '').toLowerCase();
+        const approved = data.isVerified === true || status === 'verified' || status === 'approved';
+        if (!approved || ['rejected', 'suspended', 'closed', 'pending'].includes(status) || data.isClosed === true) return [];
+        const name = String(data.name || '').trim();
+        if (!name) return [];
+        const coordinate = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
+        const lat = coordinate(data.lat) ? data.lat : coordinate(data.latitude) ? data.latitude : undefined;
+        const lng = coordinate(data.lng) ? data.lng : coordinate(data.longitude) ? data.longitude : undefined;
+        const categories = Array.isArray(data.categories) && data.categories.length
+          ? data.categories.map((value: unknown) => String(value))
+          : classifyDiningCategories({ name, category: data.category, cuisineTypes: data.cuisineTypes, description: data.description });
+        const publicRecord: Record<string, unknown> = {
+          id: doc.id,
+          placeId: data.placeId ? String(data.placeId) : undefined,
+          name,
+          category: categories[0] || String(data.category || 'Restaurants'),
+          categories,
+          cuisineTypes: Array.isArray(data.cuisineTypes) ? data.cuisineTypes : [],
+          description: String(data.description || ''),
+          locality: String(data.locality || data.city || 'Jalpaiguri'),
+          address: String(data.address || ''),
+          pincode: String(data.pincode || ''),
+          phone: typeof data.phone === 'string' ? data.phone : undefined,
+          website: typeof data.website === 'string' ? data.website : undefined,
+          googleMapsUri: typeof data.googleMapsUri === 'string' ? data.googleMapsUri : undefined,
+          rating: typeof data.rating === 'number' ? data.rating : 0,
+          reviewCount: typeof data.reviewCount === 'number' ? data.reviewCount : 0,
+          isOpen: typeof data.isOpen === 'boolean' ? data.isOpen : undefined,
+          openingHours: data.openingHours,
+          priceLevel: typeof data.priceLevel === 'number' ? data.priceLevel : undefined,
+          facilities: data.facilities,
+          photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+          source: 'myjpg',
+          sourceAttribution: 'MYJPG verified restaurant listing',
+          verificationStatus: 'verified',
+          isVerified: true,
+          status: 'verified',
+          lastVerifiedAt: String(data.lastVerifiedAt || data.updatedAt || data.createdAt || ''),
+          updatedAt: String(data.updatedAt || data.createdAt || ''),
+          createdAt: String(data.createdAt || ''),
+          ...(lat !== undefined && lng !== undefined ? { lat, lng } : {})
+        };
+        return [publicRecord as unknown as DiscoveredFoodBusiness];
+      });
+    } catch (err) {
+      if (isFirestorePermissionError(err)) this.firestoreAvailable = false;
+      console.warn('[DiningDiscovery] Approved restaurant fallback unavailable:', (err as any)?.message || err);
+      return [];
+    }
   }
 
   public async getBusinessById(id: string): Promise<DiscoveredFoodBusiness | null> {
@@ -452,6 +526,9 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
     syncState: DiningDiscoverySyncState;
   }> {
     if (this.refreshPromise) return this.refreshPromise;
+    if (!options?.force && this.syncState.lastError && Date.now() - this.lastAttemptAtMs < 5 * 60 * 1000) {
+      return { businesses: this.memoryCache, syncState: this.getSyncState() };
+    }
     if (!options?.force && !this.isCacheStale()) {
       return { businesses: this.memoryCache, syncState: this.getSyncState() };
     }
@@ -467,12 +544,15 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
     }
 
     this.syncState = { ...this.syncState, isRefreshing: true, lastError: null };
+    this.lastAttemptAtMs = Date.now();
+    this.syncState.lastAttemptAt = new Date(this.lastAttemptAtMs).toISOString();
 
     this.refreshPromise = (async () => {
       const nowIso = new Date().toISOString();
       const dedupByPlaceId = new Map<string, DiscoveredFoodBusiness>();
       const sourcesUsed = new Set<string>(['Google Places API (New)']);
       let failedRequests = 0;
+      let successfulRequests = 0;
       let quotaExhausted = false;
 
       const handleDiscoveryError = (err: unknown) => {
@@ -490,6 +570,7 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
           tasks.push(() =>
             this.queryGoogleNearby(apiKey, center.lat, center.lng, center.radiusMeters, types)
               .then((places) => {
+                successfulRequests += 1;
                 for (const p of places) {
                   const norm = normalizePlace(p, center.name, nowIso);
                   if (norm && !dedupByPlaceId.has(norm.placeId)) {
@@ -516,6 +597,7 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
           batch.map((q) =>
             this.queryGoogleText(apiKey, q)
               .then((places) => {
+                successfulRequests += 1;
                 for (const p of places) {
                   const norm = normalizePlace(p, 'Jalpaiguri', nowIso);
                   if (norm && !dedupByPlaceId.has(norm.placeId)) {
@@ -531,15 +613,26 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
       const discovered = Array.from(dedupByPlaceId.values());
 
       // Never erase valid cached businesses if a temporary API outage returns nothing
-      if (discovered.length === 0 && this.memoryCache.length > 0) {
+      if (discovered.length === 0 && failedRequests > 0 && successfulRequests === 0) {
         this.syncState = {
           ...this.syncState,
+          lastAttemptAt: new Date(this.lastAttemptAtMs).toISOString(),
           failedRequests,
           lastError: quotaExhausted
             ? 'Google Places quota exceeded (429); retaining previous cached listings.'
             : 'Temporary discovery API failure; retaining previous verified cache.',
           isRefreshing: false
         };
+        if (db && this.firestoreAvailable) {
+          try {
+            await db.collection('dining_sync_state').doc('latest').set(
+              { ...this.syncState, updatedAt: FieldValue.serverTimestamp() },
+              { merge: true }
+            );
+          } catch (err) {
+            if (isFirestorePermissionError(err)) this.firestoreAvailable = false;
+          }
+        }
         return { businesses: this.memoryCache, syncState: this.getSyncState() };
       }
 
@@ -554,6 +647,7 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
       }
       this.syncState = {
         lastRefreshedAt: nowIso,
+        lastAttemptAt: new Date(this.lastAttemptAtMs).toISOString(),
         totalBusinesses: this.memoryCache.length,
         sourcesUsed: Array.from(sourcesUsed),
         failedRequests,

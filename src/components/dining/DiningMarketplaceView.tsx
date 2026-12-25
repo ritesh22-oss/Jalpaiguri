@@ -257,6 +257,11 @@ export const DiningMarketplaceView: React.FC = () => {
         const res = await fetchDiscoveredDining({ force, signal });
         setDiscovered(res.businesses || []);
         setSyncState(res.syncState);
+        if (res.syncState.failedRequests > 0) {
+          setDiscoveryError(res.syncState.lastError || (isBengali
+            ? 'কিছু লাইভ খাবারের তথ্যসূত্র সাময়িকভাবে ব্যর্থ হয়েছে। আগে পাওয়া যাচাইকৃত তালিকা দেখানো হচ্ছে।'
+            : 'Some live dining sources failed. Available verified listings are still shown.'));
+        }
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
         setDiscoveryError(

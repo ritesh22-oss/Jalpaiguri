@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classifyAndFilterJalpaiguri,
   deduplicateAndMergeItems,
+  isCityNewsCacheStale,
   parseFlexiblePublishedDate,
   parseJalpaiguriGovNotices,
   parseRssFeedXml,
@@ -15,6 +16,13 @@ import {
   getScopeLabel,
   prioritizeCityPulseUpdates,
 } from '../src/utils/cityPulseUtils';
+
+test('news cache revalidation threshold is five minutes and preserves a fresh sync', () => {
+  const now = Date.parse('2026-12-25T14:00:00Z');
+  assert.equal(isCityNewsCacheStale(now - 4 * 60_000, now), false);
+  assert.equal(isCityNewsCacheStale(now - 6 * 60_000, now), true);
+  assert.equal(isCityNewsCacheStale(0, now), true);
+});
 
 test('parseRssFeedXml unwraps Bing apiclick URLs and cleans publisher suffixes', () => {
   const xml = `<?xml version="1.0" encoding="utf-8"?>

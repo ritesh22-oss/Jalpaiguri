@@ -188,18 +188,21 @@ export function mergeAndDedupeRestaurants(
 
     const cleanPlaceId = r.placeId ? r.placeId.replace(/^gp_/, '') : '';
     const normName = (r.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const rLat = typeof r.lat === 'number' && Number.isFinite(r.lat) ? r.lat : userLat;
-    const rLng = typeof r.lng === 'number' && Number.isFinite(r.lng) ? r.lng : userLng;
+    const hasCoordinates =
+      typeof r.lat === 'number' && Number.isFinite(r.lat) &&
+      typeof r.lng === 'number' && Number.isFinite(r.lng);
+    const rLat = hasCoordinates ? r.lat : undefined;
+    const rLng = hasCoordinates ? r.lng : undefined;
     // Keep separate branches distinct using 3 decimal precision (~110m)
-    const coordKey = `${normName}_${rLat.toFixed(3)}_${rLng.toFixed(3)}`;
+    const coordKey = hasCoordinates ? `${normName}_${rLat!.toFixed(3)}_${rLng!.toFixed(3)}` : '';
 
     if (cleanPlaceId && byPlaceId.has(cleanPlaceId)) return;
-    if (normName && byNameAndCoord.has(coordKey)) return;
+    if (coordKey && byNameAndCoord.has(coordKey)) return;
 
     if (cleanPlaceId) byPlaceId.add(cleanPlaceId);
-    if (normName) byNameAndCoord.add(coordKey);
+    if (coordKey) byNameAndCoord.add(coordKey);
 
-    const distanceKm = calculateHaversineDistance(userLat, userLng, rLat, rLng);
+    const distanceKm = hasCoordinates ? calculateHaversineDistance(userLat, userLng, rLat!, rLng!) : undefined;
     const categories =
       Array.isArray(r.categories) && r.categories.length > 0
         ? r.categories
@@ -212,12 +215,10 @@ export function mergeAndDedupeRestaurants(
 
     merged.push({
       ...r,
-      lat: rLat,
-      lng: rLng,
+      ...(hasCoordinates ? { lat: rLat, lng: rLng } : {}),
       categories,
       category: categories[0] || r.category || 'Restaurants',
-      distanceKm,
-      distanceText: formatDistanceString(distanceKm)
+      ...(distanceKm !== undefined ? { distanceKm, distanceText: formatDistanceString(distanceKm) } : { distanceKm: undefined, distanceText: undefined })
     });
   };
 

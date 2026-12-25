@@ -381,7 +381,7 @@ const STOP_WORDS = new Set([
 
 const DETAIL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const SYNC_COOLDOWN_MS = 60 * 1000;
-const STALE_CACHE_MS = 15 * 60 * 1000;
+const STALE_CACHE_MS = 5 * 60 * 1000;
 const SCHEDULER_INTERVAL_MS = 15 * 60 * 1000;
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
 
@@ -389,6 +389,10 @@ const H24_MS = 24 * 60 * 60 * 1000;
 const H48_MS = 48 * 60 * 60 * 1000;
 const D7_MS = 7 * 24 * 60 * 60 * 1000;
 const D30_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function isCityNewsCacheStale(lastSuccessfulSyncMs: number, nowMs = Date.now()): boolean {
+  return !Number.isFinite(lastSuccessfulSyncMs) || lastSuccessfulSyncMs <= 0 || nowMs - lastSuccessfulSyncMs > STALE_CACHE_MS;
+}
 
 const DISK_CACHE_PATH = process.env.VERCEL
   ? '/tmp/myjpg-city-pulse-cache.json'
@@ -1321,6 +1325,17 @@ export class CityPulseService {
           });
         }
       });
+      try {
+        const stateDoc = await db.collection('news_sync_state').doc('jalpaiguri').get();
+        const storedStatus = stateDoc.exists ? stateDoc.data() : null;
+        if (storedStatus && typeof storedStatus === 'object') {
+          this.syncStatus = { ...this.syncStatus, ...storedStatus, isSyncing: false };
+          const lastSuccessAt = Date.parse(String(storedStatus.lastSuccessAt || ''));
+          if (Number.isFinite(lastSuccessAt)) this.lastSyncCompletedAtMs = lastSuccessAt;
+        }
+      } catch {
+        // The article collection remains usable if sync metadata is unavailable.
+      }
       return loaded;
     } catch (err: any) {
       if (isFirestorePermissionError(err)) {
@@ -1383,7 +1398,7 @@ export class CityPulseService {
   public isCacheStale(): boolean {
     this.ensureHydratedFromDisk();
     if (this.itemsCache.size === 0) return true;
-    return Date.now() - this.lastSyncCompletedAtMs > STALE_CACHE_MS;
+    return isCityNewsCacheStale(this.lastSyncCompletedAtMs);
   }
 
   public async getCachedNews(): Promise<{
@@ -1414,6 +1429,20 @@ export class CityPulseService {
         candidates = Array.from(this.itemsCache.values());
       } catch {
         // Non-fatal: return honest empty status rather than crashing /api/news
+      }
+    }
+
+    // Vercel does not keep an Express process alive for the in-process scheduler.
+    // Revalidate stale Firestore data during a real client request, with a hard wait bound.
+    if (candidates.length > 0 && this.isCacheStale() && !this.syncStatus.isSyncing) {
+      try {
+        await Promise.race([
+          this.syncJalpaiguriNews({ force: false }),
+          new Promise<void>((resolve) => setTimeout(resolve, 12_000)),
+        ]);
+        candidates = Array.from(this.itemsCache.values());
+      } catch {
+        // Keep the last valid Firestore dataset and its original timestamps on refresh failure.
       }
     }
 
