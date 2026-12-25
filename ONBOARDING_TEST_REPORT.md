@@ -3,29 +3,28 @@
 Updated: 2026-12-24
 Project: `MYJPG` (`/Users/ritesh/jpg/Jalpaiguri`, Android package `com.myjpg.app`)
 Tour Version: `CURRENT_TOUR_VERSION = 2`
+Latest Pushed Commit: `f82a424`
 
-## 1. Root Cause of Broken First Welcome Phase
+## 1. Root Cause of Logo Overflow on Welcome Screen
 
-1. `AppTour.tsx` rendered inside the main React container (`#app-root-scroll`) instead of via `createPortal(..., document.body)`, exposing it to parent stacking contexts and `overflow` clipping.
-2. Step 0 (`welcome`) rendered the semi-transparent SVG spotlight mask with a cutout over the underlying Home header/icons, allowing dashboard icons and chrome to leak around the welcome card.
+- `<JPGLogo />` in [BrandLogo.tsx](file:///Users/ritesh/jpg/Jalpaiguri/src/components/common/BrandLogo.tsx) defaults to `variant="inline"`, which renders the emblem **plus** `MYJPG` wordmark **plus** `JALPAIGURI CONNECTED` horizontally.
+- Placing `<JPGLogo className="w-16 h-16" />` inside a `w-24 h-24` rounded square container forced the text outside the container.
 
 ## 2. Fixes Applied
 
 - [AppTour.tsx](file:///Users/ritesh/jpg/Jalpaiguri/src/components/common/AppTour.tsx)
-  - Portaled both the welcome phase and the spotlight walkthrough directly into `document.body` at `z-[1000]`.
-  - Built a dedicated, opaque, full-screen (`h-[100dvh] w-screen`) dark-blue/cyan welcome screen for step 0 (`welcome`) with safe-area inset padding, `JPGLogo`, smooth entrance animation, `Welcome to MYJPG` heading, intro text, **Start Tour**, **Skip Tour**, and language toggle (`EN` / `বাংলা`).
-  - Zero spotlight cutouts and zero background UI leakage during the welcome phase.
-  - Clicking **Start Tour** transitions directly to the spotlight walkthrough (`locality`, `search`, `smart-discover`, `city-pulse`, `city-services`, `map`, `connect`, `blood`, `discover`, `notifications`, `profile`).
-  - Preserved per-UID + versioned resume/completion state, bounded `requestAnimationFrame` target polling, centered-card fallback if a target is missing, reduced-motion support, and Replay Tour support.
+  - Portaled to `document.body` (`z-[1000]`) with an opaque full-screen (`h-[100dvh] w-screen`) dark-blue/cyan welcome phase — zero spotlight cutouts and zero background UI leakage.
+  - Switched the badge inside the glowing `96–112px` rounded container to `<JPGLogo variant="icon-only" size="lg" className="w-full h-full" />` with `overflow-hidden` and `p-3`.
+  - Placed `MYJPG` wordmark and `JALPAIGURI CONNECTED` subtitle cleanly **beneath** the logo container with balanced letter spacing.
+  - Added lightweight transform/opacity animations (soft cyan glow, subtle float, staggered entrance, reduced-motion support).
+  - Responsive layout (`max-w-xs sm:max-w-sm`, safe-area padding, `h-[52px]` **Start Tour** button, `h-11` **Skip Tour** button) for `320px`, `360px`, `390px`, `412px`, tablets, and desktop in English and Bengali.
 
 ## 3. Verification Matrix
 
-| Check | Status | Notes |
+| Check | Status | Result |
 |---|---|---|
-| TypeScript lint (`npm run lint`) | PASS | `tsc --noEmit` exited with code 0 |
-| Tour config & target IDs (`tests/onboarding-tour.test.ts`) | PASS | 2/2 passed (all target IDs exist in `HomeView.tsx` or `BottomNav.tsx`) |
-| Production regression suite (`npm run test:production`) | PASS | 56/56 passed (prior run on same backend/config) |
-| Portal & opaque welcome phase review | PASS | Code verified; `createPortal(..., document.body)` with `z-[1000]` and no spotlight on step 0 |
-| Debug APK build (`:androidApp:assembleDebug`) | IN PROGRESS / VERIFYING | Rebuilding with synced web assets |
-| Physical Android device testing (new Google account, small/large screen, rotation) | NOT TESTED | `adb devices` reported zero connected Android devices |
-| Signed Release APK / AAB | BLOCKED | `MYJPG_RELEASE_*` signing variables are unset |
+| `npm run lint` (`tsc --noEmit`) | PASS | 0 errors |
+| `tests/onboarding-tour.test.ts` | PASS | 2/2 passed |
+| `npm run build` | PASS | Clean production web bundle |
+| Updated Debug APK (`MYJPG-1.1.3-debug.apk`) | PASS | `51M`, SHA-256 `7246642cd6e0fe7318afbda3e4804a822bb3263900bc2690e8d042e19c840f32` |
+| Physical Android device visual QA (EN/BN, small/large screen, rotation) | NOT TESTED | No Android device connected via `adb` |
