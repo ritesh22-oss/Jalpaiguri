@@ -57,6 +57,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         document.documentElement.classList.remove('dark');
       }
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', isDarkMode ? '#091524' : '#FFFFFF');
+      }
+      const nativeThemeBridge = (window as unknown as { MYJPGTheme?: { postMessage?: (msg: string) => void } }).MYJPGTheme;
+      nativeThemeBridge?.postMessage?.(JSON.stringify({ dark: isDarkMode }));
     } catch {
       // ignore
     }

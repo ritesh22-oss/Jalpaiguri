@@ -1,0 +1,1131 @@
+Act as a senior UI/UX product designer, accessibility specialist,
+AI recommendation engineer, full-stack developer and senior
+Android engineer.
+
+PROJECT: MYJPG — Jalpaiguri Connected
+
+OBJECTIVE:
+
+Transform the existing MYJPG homepage into a premium, clean,
+intelligent and citizen-friendly digital platform exclusively
+serving the people of Jalpaiguri.
+
+The application must be understandable even to elderly citizens,
+people with limited literacy, Bengali-speaking users and people
+who have little experience using technology.
+
+The homepage must not look like a crowded collection of features.
+
+Instead, create an organized, visually beautiful experience
+where users can immediately understand what they need to do.
+
+IMPORTANT:
+
+First inspect the existing codebase, homepage components,
+database, recommendation engine, navigation routes, APIs,
+authentication and Android implementation.
+
+Reuse existing working functionality.
+
+Do not rebuild the application from scratch.
+Do not remove existing useful features.
+Do not introduce duplicate sections or databases.
+Do not break functionality that is already working.
+
+==================================================
+1. COMPLETE HOMEPAGE STRUCTURE
+==================================================
+
+Arrange the homepage in this exact order:
+
+1. MYJPG header
+2. Personalized greeting
+3. Universal search with voice search
+4. Compact emergency assistance
+5. What's happening in JPG?
+6. What are you looking for?
+7. See All Services
+8. Especially for You
+9. Explore Jalpaiguri
+10. Popular Government Services
+11. Travel & Safety
+12. Existing bottom navigation
+
+Remove unnecessary headings, repeated descriptions,
+decorative badges and duplicate buttons.
+
+Do not display every service directly on the homepage.
+
+Keep sufficient spacing between sections and ensure that users
+can recognize each section without reading long descriptions.
+
+==================================================
+2. HEADER AND PERSONALIZED GREETING
+==================================================
+
+Create a compact, beautiful header containing:
+
+- Existing MYJPG branding
+- Actual current locality name
+- Notification bell with genuine unread count
+- Profile access
+- Bengali/English language selector
+
+Do not show raw latitude or longitude to ordinary users.
+
+Use friendly personalized greetings, such as:
+
+"Nomoskar, Ritesh! 👋"
+
+"Suprabhat, Ritesh!"
+
+"Shubho Sondhya, Ritesh!"
+
+Greeting should respect local time in Jalpaiguri and
+the user's selected language.
+
+Add a short supporting question:
+
+"আজ কী খুঁজছেন?"
+"What do you need today?"
+
+Do not make the header unnecessarily tall.
+
+==================================================
+3. UNIVERSAL SEARCH AND VOICE SEARCH
+==================================================
+
+Implement the existing universal search prominently.
+
+Search should support:
+
+- English
+- Bengali
+- Banglish
+- Partial words
+- Autocomplete
+- Common spelling variations
+- Voice input where supported
+
+Examples:
+
+"Doctor"
+"ডাক্তার"
+"Daktar"
+"Blood"
+"Mechanic"
+"Kadamtala"
+"Chakri"
+"Krishi"
+
+Search results must navigate directly to the relevant
+existing section or specific listing.
+
+For a place search, open the existing map and provide
+directions from the current or selected starting location.
+
+Preserve all search functionality across web and Android.
+
+Do not continuously refresh or reset search results while
+the user is typing.
+
+==================================================
+4. COMPACT EMERGENCY HELP
+==================================================
+
+Create a visually recognizable but compact emergency card.
+
+Title:
+
+Emergency Help
+জরুরি সাহায্য
+
+Use a restrained red or rose accent with a recognizable
+emergency icon.
+
+On interaction, open existing emergency services including
+ambulance, police, fire, hospitals, blood assistance and
+other verified emergency resources.
+
+Only display verified emergency contact information.
+
+Do not occupy unnecessary homepage space.
+
+==================================================
+5. WHAT'S HAPPENING IN JPG?
+==================================================
+
+IMPORTANT:
+
+Remove the visible homepage heading "Jalpaiguri City Pulse".
+
+Replace it with:
+
+"What's happening in JPG?"
+
+Bengali supporting label:
+
+"শহরের খবর, শহরের কথা"
+
+Keep the existing City Pulse backend, database, news routes
+and news-fetching functionality.
+
+This is a UI naming and placement improvement, not the
+removal of the existing news feature.
+
+Place this section near the top of the homepage so users
+immediately discover recent developments in Jalpaiguri.
+
+NEWS CAROUSEL:
+
+Implement a premium horizontal news carousel.
+
+Each news card should display:
+
+- Actual photograph associated with the news article
+- Clear headline
+- News category
+- Publisher name
+- Actual publication time
+- Relative time such as "25 minutes ago"
+- Read Full Story action
+
+Provide:
+
+- Slow automatic side scrolling
+- Approximately 6-8 seconds per slide
+- Smooth transitions
+- Manual left and right navigation
+- Touch swipe support
+- Pagination indicators
+- View All News action
+
+Pause automatic scrolling during reading, touching,
+keyboard navigation or interaction.
+
+Respect reduced-motion and accessibility preferences.
+
+Only fetch relevant Jalpaiguri news, including:
+
+- Local developments
+- Upcoming events
+- Government announcements
+- Municipal updates
+- Local achievements
+- Road closures
+- Weather and civic issues
+- Important public notices
+
+Prioritize genuinely recent news.
+
+On clicking an article, open the existing detailed news
+page containing a source-grounded explanation and the
+original publisher link.
+
+Gemini may summarize verified articles but must not invent
+events, quotations, statistics or missing information.
+
+Use actual source imagery when available and authorized.
+Do not generate fake news photographs.
+
+PERFORMANCE:
+
+Cache previously fetched verified articles.
+Refresh in the background.
+Deduplicate news by canonical URL and article identity.
+Do not block homepage rendering while waiting for Gemini.
+Preserve the last successful feed if a temporary refresh fails.
+Clearly indicate stale information when necessary.
+
+Never add fake news to make the homepage appear active.
+
+==================================================
+6. PRIMARY DAILY SERVICES
+==================================================
+
+Create exactly six main service cards using a responsive
+three-column, two-row layout.
+
+Cards:
+
+1. Doctor & Medicine
+   ডাক্তার ও ওষুধ
+
+2. Food & Cafés
+   খাবার
+
+3. Nearby Shops
+   দোকান
+
+4. Find Workers
+   মিস্ত্রি
+
+5. Find Jobs
+   চাকরি
+
+6. Transport
+   যাতায়াত
+
+Remove Find a Place from this primary grid because the
+Explore Jalpaiguri section already provides map navigation.
+
+Do not add a separate MYJPG Krishi card to the homepage grid.
+
+Krishi will remain available through All Services,
+universal search and the intelligent recommendation system.
+
+DESIGN:
+
+- Recognizable large icons
+- Medium-sized cards
+- Short, clear text
+- Bengali secondary labels
+- Distinct but restrained category colors
+- Rounded corners
+- Subtle gradients
+- Smooth touch feedback
+- Proper alignment
+- No clipped titles
+
+The entire service card must be clickable.
+
+Do not use excessively large icons or cards that consume
+multiple screens.
+
+==================================================
+7. SEE ALL SERVICES
+==================================================
+
+Below the six primary service cards, add one compact button:
+
+See All Services · সব পরিষেবা
+
+Open a properly organized service directory containing
+all existing MYJPG functionality.
+
+Organize services into logical groups:
+
+Health & Emergency
+- Doctors
+- Pharmacies
+- Hospitals
+- Blood services
+- Health and vaccination camps
+
+Daily Life
+- Restaurants
+- Cafés
+- Shops
+- Workers
+- Banks and ATMs
+
+Travel
+- Transport
+- Rentals
+- Vehicle assistance
+- Map and directions
+
+Community
+- JPG Connect
+- Lost & Found
+- Civic reporting
+- Local events
+
+Agriculture
+- Krishi
+- Agricultural market prices
+- Farmer services
+- KVK and agricultural assistance
+
+Government
+- Schemes
+- Scholarships
+- Documents
+- Loans
+- Pension and allowances
+- Government portals
+
+Preserve existing routes and backend functionality.
+
+Do not create a second implementation of an existing feature.
+
+==================================================
+8. ESPECIALLY FOR YOU
+==================================================
+
+This must become one of the most intelligent and engaging
+features of MYJPG.
+
+Create a premium personalized horizontal recommendation
+carousel.
+
+Show one main recommendation at a time, with a small
+portion of the next card visible where appropriate.
+
+Provide:
+
+- Automatic side scrolling
+- Smooth animation
+- Manual swipe
+- Previous and next controls
+- Pagination indicators
+- Dismiss recommendation
+- Not Interested option
+
+Automatically rotate recommendations approximately every
+8-12 seconds when the user is not interacting.
+
+Pause while users are reading or interacting.
+
+Do not create separate large homepage sections for every
+recommendation category.
+
+All categories should be discoverable inside this single
+intelligent recommendation carousel.
+
+==================================================
+9. RECOMMENDATION INTELLIGENCE
+==================================================
+
+Upgrade the existing recommendation engine to consider:
+
+- Current local time
+- Day of the week
+- Actual locality, with location consent
+- Nearby available services
+- User's explicitly selected interests
+- Previously visited service categories
+- Recent in-app searches, where permitted
+- Saved places
+- Recommendation clicks
+- Dismissed recommendations
+- Verified recently opened businesses
+- Verified upcoming events
+- Seasonal relevance
+- Real local updates
+
+Recommendations must be relevant to Jalpaiguri.
+
+Different users should receive different suggestions based
+on their individual preferences and context.
+
+Do not repeatedly show the same restaurant or category.
+
+Use controlled exploration to introduce relevant existing
+services that a user may not have discovered.
+
+Use a hybrid recommendation architecture:
+
+STEP 1:
+Retrieve actual eligible listings and services from the
+existing database and authorized data providers.
+
+STEP 2:
+Filter by geographic relevance, availability, verification,
+user preferences and freshness.
+
+STEP 3:
+Rank using relevance, proximity, time, previous interactions
+and diversity.
+
+STEP 4:
+Use Gemini to generate catchy natural-language messages
+for the selected real listings.
+
+STEP 5:
+Validate Gemini's response against the original retrieved
+listing IDs and allowed facts.
+
+STEP 6:
+Return structured recommendations to the homepage.
+
+Gemini should generate the presentation text, not invent
+restaurants, shops, doctors, hospitals, prices or events.
+
+Use caching to reduce Gemini latency and unnecessary cost.
+
+Do not send unnecessary personal information to Gemini.
+
+Provide an option to disable personalized recommendations
+and clear recommendation history.
+
+Do not infer medical conditions, religion, financial status
+or other sensitive personal characteristics.
+
+==================================================
+10. CATCHY BENGALI AND BANGLISH MESSAGES
+==================================================
+
+Recommendations must sound like a friendly local person
+rather than robotic marketing text.
+
+Use simple, natural, conversational Banglish.
+
+Support:
+
+- Bengali written in English letters
+- Bengali script
+- English
+
+Generate the message according to the user's chosen language.
+
+The following are TONE EXAMPLES ONLY.
+
+Do not permanently hardcode these as recommendation content.
+
+BREAKFAST:
+
+"Uthte late hoye geche? Breakfast bairer theke kora jak!"
+
+"Aj sokale ranna korte icche korche na?"
+
+"Breakfast er jonno aj notun kichu try kora jak?"
+
+AFTERNOON:
+
+"Bikle ektu cha ar adda hole kemon hoy?"
+
+"Cha er sathe ektu snacks hoye jak?"
+
+"Bondhuder niye aj ektu ghure asha jak?"
+
+DINNER:
+
+"Aj barite ranna na kore baire khete gele kemon hoy?"
+
+"Onek din restaurant e jawa hoyni, tai na?"
+
+CAFÉS:
+
+"Ektu coffee ar nijer jonno kichu somoy?"
+
+"Aj notun ekta café try kora jak!"
+
+NEARBY SHOPS:
+
+"Bari r kichu bajar baki ache?"
+
+"Kacher dokan gulo ekbar dekhe neben?"
+
+TRANSPORT:
+
+"Kothao jawar plan ache? Kacher gari khuje nin."
+
+"Aj beroben? Jatayater option gulo dekhe nin."
+
+WORKERS:
+
+"Barir kono kaj pore ache?"
+
+"Kacher mechanic ba electrician khujchen?"
+
+JOBS:
+
+"Jalpaiguri te notun chakrir sujog khujchen?"
+
+"Apnar next opportunity hoyto kachei ache."
+
+KRISHI:
+
+"Ajker bajar dor dekhechen?"
+
+"Chasher jonno abohawar khobor jene nin."
+
+"Krishokder jonno kon kon sarkari subidha ache dekhe nin."
+
+LOST & FOUND:
+
+"Kono jinish hariye felechen?"
+
+"Kichu khuje peyechhen? Community ke janate paren."
+
+CIVIC REPORTING:
+
+"Elakar kono samasya chokhe poreche?"
+
+"Rasta ba streetlight er samasya janate paren."
+
+MEDICAL:
+
+"Kacher doctor ba medical store khujchen?"
+
+"Doctor er chamber er somoy jene nin."
+
+Use neutral, practical language in healthcare recommendations.
+Do not imply that a user is unwell or needs a treatment.
+
+GOVERNMENT SERVICES:
+
+"Kon sarkari subidha apnar jonno ache, jene nin."
+
+"Kono document bananor dorkar ache?"
+
+COMMUNITY:
+
+"Aj Jalpaiguri r manush ki niye kotha bolchen?"
+
+"Apnar elakar khobor community te share korte paren."
+
+Generate fresh and natural variations, not merely the same
+fixed sentences every day.
+
+==================================================
+11. DISPLAY ACTUAL PLACE NAMES
+==================================================
+
+IMPORTANT:
+
+Do not only show an abstract category such as:
+
+"Explore Food"
+
+The recommendation should show the actual café, restaurant,
+shop, hospital, clinic or relevant destination when a
+verified real listing is available.
+
+For example, a recommendation card may contain:
+
+- Natural Banglish headline
+- Actual place name retrieved from the database
+- Real photograph of that place
+- Actual locality
+- Distance from the user
+- Opening hours when reliable
+- Relevant rating information when available
+- View Details action
+- Directions action
+
+Use the real listing identity to navigate directly to the
+correct detail page.
+
+If a category-level recommendation has no verified specific
+listing, open that existing category instead.
+
+Do not invent a place name or display an unrelated photograph
+as if it belongs to the recommended business.
+
+==================================================
+12. RECOMMENDATION CARD VISUAL DESIGN
+==================================================
+
+Each card should have one clear focal point.
+
+DESIGN STRUCTURE:
+
+- Appropriate photographic banner or meaningful category icon
+- Catchy headline
+- Actual place or service name
+- One short supporting line
+- One primary action
+- Optional compact directions icon
+
+Avoid too many badges, descriptions, buttons or technical
+details inside cards.
+
+For restaurants and cafés, use actual venue imagery where
+available.
+
+For government services, Krishi, Lost & Found and reporting,
+use beautiful category-appropriate illustrations or icons.
+
+Do not use fabricated photographs of actual events.
+
+Use restrained visual animation such as fade, slide and
+small scale transitions.
+
+==================================================
+13. RECOMMENDATION PUSH NOTIFICATIONS
+==================================================
+
+Integrate relevant recommendations with the existing Firebase
+Cloud Messaging notification system.
+
+Use opt-in notification preferences.
+
+Push notifications must be able to appear in the Android
+notification shade through the existing native FCM integration.
+
+Examples of appropriate message styles:
+
+"Bikle ektu cha ar adda hole kemon hoy?"
+
+"Jalpaiguri te notun chakrir sujog dekhe nin."
+
+"Ajker krishi bajar dor dekhechen?"
+
+When clicked, the notification must open the correct
+recommendation, listing or service section.
+
+Prevent duplicate notifications.
+
+Respect quiet hours, notification permission and category
+preferences.
+
+Use a conservative frequency limit.
+
+Do not send every carousel recommendation as a push notification.
+
+Do not send promotional or fabricated emergency alerts.
+
+Keep Firebase Admin credentials exclusively on the backend.
+
+Never expose service account credentials in frontend bundles,
+Vercel public variables, APK resources, logs or source control.
+
+==================================================
+14. EXPLORE JALPAIGURI
+==================================================
+
+Preserve the existing Explore Jalpaiguri section.
+
+Keep its existing functional map and navigation architecture.
+
+Do not replace it with a decorative or static map.
+
+Only improve visual presentation and compactness.
+
+Retain:
+
+- Actual Google Maps integration
+- Real GPS
+- Current location
+- Automatic map centering and zoom
+- Nearby category filters
+- Place search
+- Real map markers
+- Route navigation
+- Blue route line
+- Distance and estimated travel time
+- Supported transportation modes
+- Explore Full Map button
+
+Keep the existing nearby filters, including food, medical,
+shops, workers, banks and other relevant services.
+
+Ensure homepage scrolling and map gestures do not conflict.
+
+Map initialization should not block the entire homepage.
+
+If Maps temporarily fails, maintain other homepage features
+and provide a useful retry action in the map section.
+
+==================================================
+15. GOVERNMENT SERVICES REDESIGN
+==================================================
+
+Improve the Government Services section significantly.
+
+Create a beautiful, compact light-blue gradient banner with
+the Bengali headline:
+
+"সরকারি পরিষেবা এখন আপনার হাতের মুঠোয়"
+
+Provide an optional Bengali audio guidance action:
+
+"বাংলায় শুনুন"
+
+Display six clearly recognizable category cards:
+
+- Education and scholarships
+- Healthcare schemes
+- Financial assistance
+- Government documents
+- Pension and allowances
+- Land and property
+
+Use Bengali labels with simple English translations.
+
+Place additional government categories under:
+
+Explore All Government Services
+
+Do not display a long list of individual schemes on
+the homepage.
+
+Create an intelligent government service finder.
+
+Allow users to voluntarily identify what type of service
+they need, such as student, farmer, senior citizen or
+general document assistance.
+
+Show potentially relevant schemes based on official
+eligibility criteria.
+
+Do not promise that a user qualifies automatically.
+
+Every scheme details page must contain:
+
+- Simple explanation
+- Official eligibility criteria
+- Required documents
+- Application process
+- Applicable fees
+- Deadline when available
+- Official website
+- Verified help centre when available
+- Source and last verified date
+- Bengali voice guidance
+
+Preserve admin controls for adding, editing and verifying
+government schemes and services.
+
+Never invent government scheme information.
+
+==================================================
+16. TRAVEL & SAFETY REDESIGN
+==================================================
+
+Rename or present this section as:
+
+"Travel & Safety"
+"যাতায়াত ও নিরাপত্তা"
+
+Make the section useful rather than displaying one generic
+large card containing everything.
+
+Create a compact, beautifully organized dashboard with
+three main cards:
+
+1. Weather
+   আবহাওয়া
+
+Display verified current weather, temperature,
+rain information and official warning status when available.
+
+2. Traffic & Road Updates
+   রাস্তার খবর
+
+Show verified road closures, traffic conditions and
+relevant public notices.
+
+3. Flood & Waterlogging
+   বন্যা ও জল জমা
+
+Show verified flood advisories, waterlogging reports,
+river-level data and officially published warnings
+when available.
+
+Add one compact action:
+
+"View All Safety Updates"
+
+Inside the full safety section, retain:
+
+- Earthquake information
+- Disaster advisories
+- Official emergency resources
+- Historical flood-prone areas
+- Forecasts and risk information
+- Existing community reports
+
+Clearly distinguish:
+
+- Official warning
+- Verified observation
+- Forecast or estimated risk
+- Unverified community report
+- Historical flood-prone area
+- Data temporarily unavailable
+
+Never label an AI prediction as an observed flood.
+
+Never claim that a locality is safe simply because no
+current data is available.
+
+Use real source timestamps and data freshness indicators.
+
+Only send emergency push notifications from verified
+and appropriately relevant information.
+
+Do not generate artificial waterlogging, flood or
+earthquake data.
+
+==================================================
+17. UI DESIGN SYSTEM
+==================================================
+
+Maintain MYJPG's existing visual identity.
+
+Preferred dark theme:
+
+Background: #091323
+Card surface: #102337
+Primary blue: #009DDB
+Cyan accent: #22D3EE
+Primary text: #F8FAFC
+Secondary text: #A8BDD0
+
+Use coordinated category accents.
+
+Medical: Cyan
+Food: Warm amber
+Shops: Purple
+Workers: Blue
+Jobs: Emerald
+Transport: Coral or blue
+Government: Light blue
+Emergency: Restrained red
+
+Support the existing light theme through shared design tokens.
+
+Use consistent:
+
+- 16px homepage side padding
+- 12-16px card spacing where appropriate
+- 16-20px corner radii
+- Clear visual hierarchy
+- Readable fonts
+- Subtle shadows
+- Comfortable whitespace
+
+Use responsive sizing instead of fixed dimensions that
+break on different devices.
+
+Do not apply gradients to every single component.
+Do not add excessive glow effects.
+Do not make everything animate simultaneously.
+
+The result should look premium, mature and professional.
+
+==================================================
+18. ACCESSIBILITY FOR EVERY CITIZEN
+==================================================
+
+The app must be usable by people who cannot comfortably
+read English or long written instructions.
+
+Implement:
+
+- Bengali and English language support
+- Recognizable service icons
+- Short and meaningful labels
+- Bengali voice search where supported
+- Bengali text-to-speech guidance where supported
+- TalkBack-compatible accessibility labels
+- Minimum 48dp touch targets
+- Proper text contrast
+- Respect for Android font scaling
+- Reduced-motion support
+
+Ensure Bengali characters render correctly.
+Do not truncate important labels with ellipses.
+
+Use icon AND text instead of unexplained icon-only navigation.
+
+When Bengali is selected, translate the meaningful
+application interface, rather than just a few headings.
+
+Provide graceful text-based alternatives when speech
+services are unavailable.
+
+==================================================
+19. SMOOTH SCROLLING AND PERFORMANCE
+==================================================
+
+Make the homepage extremely smooth.
+
+Avoid:
+
+- Unnecessary React rerenders
+- Repeated Firebase listeners
+- Duplicate API requests
+- Infinite refresh loops
+- Nested scrolling conflicts
+- Excessive animation rendering
+- Loading every large image simultaneously
+- Repeated map initialization
+- Blocking UI while Gemini responds
+
+Use:
+
+- Cached data
+- Background refresh
+- Image lazy loading
+- Optimized image sizes
+- Component memoization where beneficial
+- Stable list keys
+- Proper listener cleanup
+- Request deduplication
+- Controlled retries with backoff
+- Lightweight loading states
+
+Only initialize expensive below-the-fold components
+when needed.
+
+Preserve scroll position when navigating back from
+a listing or news article.
+
+==================================================
+20. BOTTOM NAVIGATION
+==================================================
+
+Preserve the existing five navigation destinations:
+
+Home
+Connect
+Blood
+Discover
+Profile
+
+Keep navigation compact, recognizable and consistent.
+
+The Blood section should remain prominent but must not
+overlap homepage content.
+
+Ensure correct Android bottom system inset handling.
+
+Do not add Krishi or Transport as additional bottom tabs.
+
+==================================================
+21. UPDATE THE ANIMATED APP TOUR
+==================================================
+
+Update the existing onboarding guide to reflect this
+new homepage structure.
+
+Show new users how to:
+
+- Search anything
+- Use Bengali voice search
+- Read local news
+- Find essential services
+- Discover personalized recommendations
+- Use Explore Jalpaiguri
+- Find government services
+- Access emergency assistance
+
+Ensure every highlighted element exists on the current
+homepage.
+
+Prevent outdated guide targets, clipped logos,
+incorrect overlays and broken padding.
+
+Support skipping and replaying the guide.
+
+Do not force returning users to repeat onboarding.
+
+==================================================
+22. PRESERVE SECURITY AND EXISTING FUNCTIONALITY
+==================================================
+
+Do not break:
+
+- Firebase authentication
+- Google sign-in
+- Persistent sessions
+- Existing authorized admin access
+- Native Android integrations
+- JPG Connect usernames
+- Post creation and deletion
+- Blood donation requests
+- Community camps
+- Doctor and pharmacy listings
+- Vaccination camps
+- Job advertisements
+- Lost & Found
+- Civic reporting
+- Krishi
+- Government services
+- Maps
+- GPS
+- Location restrictions
+- Explicit developer test mode
+- FCM notifications
+
+Do not weaken authentication or Firestore rules to make
+a feature appear functional.
+
+Preserve separation between test mode, ordinary user
+access and administrator authorization.
+
+==================================================
+23. CROSS-PLATFORM IMPLEMENTATION
+==================================================
+
+Ensure functional compatibility with:
+
+- Google AI Studio Preview
+- Localhost
+- Production web build
+- Vercel production deployment
+- Native Android APK
+- Signed release APK
+- Android App Bundle (AAB)
+
+Inspect environment variables, backend endpoints,
+authentication configuration and build settings.
+
+Do not assume that working in AI Studio Preview means
+working in the installed Android APK.
+
+Use consistent backend contracts across environments.
+
+Keep development and production data separated
+where applicable.
+
+==================================================
+24. FINAL TESTING AND ACCEPTANCE
+==================================================
+
+Do not stop after creating a visually attractive mockup.
+
+Implement the actual changes in the existing application.
+
+Test:
+
+- Responsive homepage layout
+- Bengali and English language switching
+- Voice search
+- Universal search routing
+- City Pulse carousel
+- Recommendation carousel
+- Actual recommended place navigation
+- All six service cards
+- All Services directory
+- Explore Jalpaiguri
+- GPS and map navigation
+- Government service details
+- Safety information
+- Native push notifications
+- Android scrolling and system insets
+- Authentication persistence
+- Onboarding guide
+- Production build
+
+Test multiple screen widths and Android font sizes.
+
+Run existing automated regression tests.
+Add new tests where needed.
+
+Use isolated test environments for synthetic test data.
+Never expose synthetic posts, alerts or recommendations
+to real production users.
+
+Provide a final implementation report containing:
+
+- Modified files
+- New components
+- Backend changes
+- Database changes
+- Security changes
+- Performance improvements
+- Actual test results
+- APK and AAB build status
+- Deployment status
+- Remaining configuration requirements
+
+Clearly separate PASS, FAILED, BLOCKED and NOT TESTED.
+
+Do not claim that real-device notifications, APK behavior
+or production deployment work unless actually verified.
+
+FINAL GOAL:
+
+MYJPG should feel like a personalized digital companion
+for every citizen of Jalpaiguri.
+
+It must be beautiful, fast, trustworthy, accessible,
+responsive and understandable without technical knowledge.
+
+The homepage should remain clean while intelligently
+helping users discover the full capabilities of the app.

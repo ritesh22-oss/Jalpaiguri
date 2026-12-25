@@ -8,7 +8,11 @@ import {
   DiscoverSafetyRules,
   SENSITIVE_EXCLUSION_TOKENS
 } from '../src/types/discover';
-import { headlineSimilarity, isSensitiveDiscoverToken } from '../src/utils/smartDiscoverEngine';
+import {
+  headlineSimilarity,
+  isMixedBengaliEnglishHeadline,
+  isSensitiveDiscoverToken
+} from '../src/utils/smartDiscoverEngine';
 
 export interface SanitizedCopyRequest {
   candidateId: string;
@@ -66,55 +70,41 @@ export function buildLocalFallbackCopy(req: SanitizedCopyRequest): DiscoverRecom
   const name = stripUnsafeText(req.approvedListingName, 60);
   const lang = req.language;
 
+  const mixedHeadlines: Record<DiscoverCategoryId, string> = {
+    dining:
+      req.timeBucket === 'morning'
+        ? 'ঘুম থেকে উঠতে Late হয়ে গেছে? আজ Breakfast বাইরে করা যাক!'
+        : req.timeBucket === 'afternoon'
+          ? 'আজ একটু Biriyani হয়ে যাক?'
+          : `আজ ${loc}-এ Dinner বাইরে করা যাক?`,
+    street_food:
+      req.timeBucket === 'morning'
+        ? `সকালে ${loc}-এ গরম Coffee আর নাস্তা হলে কেমন হয়?`
+        : 'বিকেলে একটু Coffee আর আড্ডা হলে কেমন হয়?',
+    vehicle_repair: `Bike বা Car-এর Service বাকি আছে ${loc}-এ?`,
+    rentals: `${loc}-এ Room বা Scooty ভাড়া খুঁজছেন?`,
+    workers: 'বাড়ির কোনো Repair-এর কাজ বাকি আছে?',
+    pets_aquarium: `Pet বা Aquarium-এর জন্য কিছু লাগবে ${loc}-এ?`,
+    shops: `${loc}-এর Local Shop ঘুরে দেখবেন?`,
+    banks_atms: `${loc}-এ Bank বা 24×7 ATM খুঁজছেন?`,
+    education: `${loc}-এ ভালো Coaching বা College খুঁজছেন?`,
+    jobs: 'নতুন Job খুঁজছেন? একবার দেখেই নিন!',
+    government: 'আপনার জন্য কোনো সরকারি Scheme আছে কি?',
+    scholarships: 'পড়াশোনার জন্য সরকারি Scholarship Check করেছেন?',
+    transport: `আজ বেরোবেন? ${loc}-এর Travel Route দেখে নিন!`,
+    courier: `${loc}-থেকে Parcel পাঠাবেন? Courier দেখে নিন!`,
+    krishi: 'আজকের বাজারদর Check করেছেন?',
+    lost_found: 'কোনো জিনিস হারিয়ে ফেলেছেন? Community-কে জানান!',
+    civic_report: 'এলাকার Road বা Drain সমস্যা চোখে পড়েছে?',
+    community: 'আজ Jalpaiguri-তে কী নিয়ে আলোচনা চলছে?',
+    events: 'শহরের নতুন Event ও Notice Check করেছেন?',
+    medical: `কাছাকাছি Hospital, Doctor বা Pharmacy খুঁজে নিন।`
+  };
+
   const catchyPools: Record<DiscoverLanguage, Record<DiscoverCategoryId, string>> = {
-    en: {
-      dining: `Craving good food around ${loc}?`,
-      street_food: `Tea or coffee break near ${loc}?`,
-      vehicle_repair: `Need a trusted mechanic near ${loc}?`,
-      rentals: `Looking for a ride or stay near ${loc}?`,
-      workers: `Need a skilled technician near ${loc}?`,
-      pets_aquarium: `Explore pet care & shops near ${loc}`,
-      shops: `Local stores worth visiting in ${loc}`,
-      banks_atms: `Banks & ATMs around ${loc}`,
-      education: `Schools & coaching around ${loc}`,
-      jobs: `Fresh job openings in ${loc}`,
-      government: `Jalpaiguri govt services & guides`,
-      scholarships: `Explore student scholarships & loans`,
-      transport: `City routes & timings in ${loc}`,
-      courier: `Courier hubs near ${loc}`
-    },
-    bn: {
-      dining: 'আজ একটু ভালো কিছু খাবে?',
-      street_food: 'চা না কফি? কাছাকাছি ক্যাফে দেখবে?',
-      vehicle_repair: 'বাইক বা গাড়ির মেকানিক লাগবে?',
-      rentals: `${loc}-এ রুম বা স্কুটি ভাড়া খুঁজছো?`,
-      workers: 'ইলেকট্রিশিয়ান বা মিস্ত্রি লাগবে?',
-      pets_aquarium: `${loc}-এর পেট শপ ও অ্যাকোয়ারিয়াম`,
-      shops: `${loc}-এর স্থানীয় দোকান দেখুন`,
-      banks_atms: `${loc}-এর ব্যাংক ও এটিএম`,
-      education: 'কাছাকাছি কোচিং ও শিক্ষাপ্রতিষ্ঠান',
-      jobs: 'নতুন চাকরির সুযোগ খুঁজছো?',
-      government: 'সরকারি পরিষেবা ও গাইড',
-      scholarships: 'পড়াশোনার জন্য বৃত্তি খুঁজছো?',
-      transport: 'শহরের যাতায়াত রুট দেখুন',
-      courier: 'পার্সেল পাঠাবে? কুরিয়ার খুঁজুন'
-    },
-    banglish: {
-      dining: 'Khawar khujcho? Kachakachi dekho!',
-      street_food: 'Cha na coffee? Kachakachi cafe dekhe nao!',
-      vehicle_repair: 'Bike niye problem? Kachakachi mechanic khojo.',
-      rentals: `Scooty ba room bhara khujcho ${loc}-e?`,
-      workers: 'Electrician ba plumber lagbe?',
-      pets_aquarium: 'Pet ba aquarium-er jonno kichu lagbe?',
-      shops: `${loc}-er local dokan gulo dekhe nao`,
-      banks_atms: `${loc}-er bank o ATM khujcho?`,
-      education: 'Porashonar jonno coaching khujcho?',
-      jobs: 'Notun job khujcho?',
-      government: 'Sorkari kaj ba certificate dorkar?',
-      scholarships: 'Porashonar jonno scholarship khujcho?',
-      transport: 'Kothao jabe? Local route dekhe nao.',
-      courier: 'Parcel pathabe? Kachakachi courier dekho.'
-    }
+    en: mixedHeadlines,
+    bn: mixedHeadlines,
+    banglish: mixedHeadlines
   };
 
   const maxNotifChars = Math.min(160, Math.max(80, Number(req.safetyRules?.maxNotificationChars) || 140));
@@ -159,56 +149,7 @@ export function buildLocalFallbackCopy(req: SanitizedCopyRequest): DiscoverRecom
     };
   }
 
-  const headlines: Record<DiscoverLanguage, Record<DiscoverCategoryId, string>> = {
-    en: {
-      dining: `Food around ${loc}`,
-      street_food: 'Tea or coffee break nearby?',
-      vehicle_repair: 'Need a reliable mechanic?',
-      rentals: `Rentals around ${loc}`,
-      workers: 'Need a local technician?',
-      pets_aquarium: `Pet shops near ${loc}`,
-      shops: `Local shops in ${loc}`,
-      banks_atms: `Banks & ATMs in ${loc}`,
-      education: `Education around ${loc}`,
-      jobs: 'Active local job openings',
-      government: 'Jalpaiguri govt services',
-      scholarships: 'Explore scholarships & loans',
-      transport: `Transport routes in ${loc}`,
-      courier: `Courier hubs near ${loc}`
-    },
-    bn: {
-      dining: 'কাছাকাছি ভালো খাবারের দোকান খুঁজছো?',
-      street_food: 'চা না কফি? কাছাকাছি ক্যাফে দেখবে?',
-      vehicle_repair: 'বাইক সারানোর জন্য মেকানিক খুঁজছো?',
-      rentals: `${loc}-এ রুম বা গাড়ি ভাড়া`,
-      workers: 'ইলেকট্রিশিয়ান বা মিস্ত্রি লাগবে?',
-      pets_aquarium: `${loc}-এর পেট শপ ও সেবা`,
-      shops: `${loc}-এর স্থানীয় দোকান দেখুন`,
-      banks_atms: `${loc}-এর ব্যাংক ও এটিএম`,
-      education: 'কাছাকাছি কোচিং ও শিক্ষা',
-      jobs: 'স্থানীয় চাকরির খবর দেখুন',
-      government: 'সরকারি পরিষেবা ও গাইড',
-      scholarships: 'পড়াশোনার জন্য বৃত্তি খুঁজছো?',
-      transport: 'শহরের যাতায়াত রুট দেখুন',
-      courier: 'পার্সেল পাঠাবে? কুরিয়ার খুঁজুন'
-    },
-    banglish: {
-      dining: 'Khawar khujcho? Cholo nearby dekhe ni!',
-      street_food: 'Cha na coffee? Kachakachi kichu cafe dekhe nao!',
-      vehicle_repair: 'Bike niye problem? Kachakachi mechanic khuje dekho.',
-      rentals: `${loc}-e room ba bike bhara khujcho?`,
-      workers: 'Electrician ba plumber lagbe?',
-      pets_aquarium: 'Pet ba aquarium-er jonno kichu lagbe?',
-      shops: `${loc}-er local dokan gulo dekhe nao`,
-      banks_atms: `${loc}-er bank o ATM khujcho?`,
-      education: 'Porashonar jonno coaching khujcho?',
-      jobs: 'Local chakri khujcho?',
-      government: 'Sorkari kaj ba certificate dorkar?',
-      scholarships: 'Porashonar jonno scholarship khujcho?',
-      transport: 'Kothao jabe? Local route dekhe nao.',
-      courier: 'Parcel pathabe? Kachakachi courier dekho.'
-    }
-  };
+  const headlines: Record<DiscoverLanguage, Record<DiscoverCategoryId, string>> = catchyPools;
 
   const hl = headlines[lang][req.category];
   return {
@@ -273,6 +214,11 @@ export function validateGeminiCopyOutput(
   const reason = stripUnsafeText(rawJson.reason || '', 90);
 
   if (!headline || !shortDescription || !notificationTitle || !notificationBody || !actionLabel) {
+    return null;
+  }
+
+  // Mandatory presentation rule: headline MUST combine Bengali script and natural English words.
+  if (!isMixedBengaliEnglishHeadline(headline)) {
     return null;
   }
 
@@ -349,11 +295,13 @@ export async function generateContextualCopy(
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
     });
 
+    const mixedHeadlineRule =
+      'MANDATORY: The "headline" field MUST ALWAYS combine Bengali script (বাংলা) AND at least one natural English word that local Jalpaiguri residents commonly use (example: "বিকেলে একটু Coffee আর আড্ডা হলে কেমন হয়?", "আজ একটু Biriyani হয়ে যাক?", "নতুন Job খুঁজছেন? একবার দেখেই নিন!"). NEVER return an English-only headline, a Bengali-only headline, or a Romanized-only Banglish headline. Keep it short, friendly, natural, and free of emojis or stiff marketing phrases.';
+
     const languageInstructions: Record<DiscoverLanguage, string> = {
-      en: 'Write warm, natural, brief English for Jalpaiguri residents.',
-      bn: 'Write warm, natural Bengali in Bengali script (বাংলা).',
-      banglish:
-        'Write friendly, natural Banglish (Bengali written in English letters, e.g., "Cha na coffee? Kachakachi cafe dekhe nao!"). Avoid stiff translation.'
+      en: `${mixedHeadlineRule} Write shortDescription, notificationBody, and actionLabel in concise English.`,
+      bn: `${mixedHeadlineRule} Write shortDescription, notificationBody, and actionLabel in warm, natural Bengali (বাংলা).`,
+      banglish: `${mixedHeadlineRule} Write shortDescription and notificationBody in friendly local style.`
     };
 
     const sanitizedPayload = {

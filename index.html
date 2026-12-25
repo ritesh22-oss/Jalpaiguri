@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <script>
       (function() {
+        try {
+          var savedLang = localStorage.getItem('jpg_language');
+          var lang = (savedLang === 'bn' || savedLang === 'বাংলা') ? 'bn' : 'en';
+          document.documentElement.lang = lang;
+          document.documentElement.setAttribute('data-lang', lang);
+        } catch (_) {}
+      })();
+    </script>
+    <script>
+      (function() {
         function reportNativeStartupError(message) {
           try {
             if (window.AndroidGoogleAuth && window.AndroidGoogleAuth.reportWebAppError) {

@@ -33,6 +33,69 @@ async function getAuthHeaders(): Promise<HeadersInit> {
   return headers;
 }
 
+const SELF_DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
+let serverClockOffsetMs = 0;
+
+function syncServerClock(serverNow?: string): void {
+  if (!serverNow || typeof serverNow !== 'string') return;
+  const parsed = Date.parse(serverNow);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    serverClockOffsetMs = parsed - Date.now();
+  }
+}
+
+export function getServerNowMs(): number {
+  return Date.now() + serverClockOffsetMs;
+}
+
+export interface DeleteWindowInfo {
+  canSelfDelete: boolean;
+  remainingMs: number;
+  label: string | null;
+  deleteDeadlineAt: string | null;
+}
+
+export function getDeleteWindowInfo(post: Pick<CommunityPost, 'createdAt' | 'createdAtMs' | 'deleteDeadlineAt'>, nowMs = getServerNowMs()): DeleteWindowInfo {
+  let deadlineMs: number | null = null;
+  if (post.deleteDeadlineAt) {
+    const parsed = Date.parse(post.deleteDeadlineAt);
+    if (Number.isFinite(parsed) && parsed > 0) deadlineMs = parsed;
+  }
+  if (deadlineMs === null && typeof post.createdAtMs === 'number' && Number.isFinite(post.createdAtMs) && post.createdAtMs > 0) {
+    deadlineMs = post.createdAtMs + SELF_DELETE_WINDOW_MS;
+  }
+  if (deadlineMs === null && post.createdAt) {
+    const parsed = Date.parse(post.createdAt);
+    if (Number.isFinite(parsed) && parsed > 0) deadlineMs = parsed + SELF_DELETE_WINDOW_MS;
+  }
+
+  if (deadlineMs === null) {
+    return { canSelfDelete: false, remainingMs: 0, label: null, deleteDeadlineAt: null };
+  }
+
+  const remainingMs = Math.max(0, deadlineMs - nowMs);
+  const canSelfDelete = remainingMs > 0;
+  let label: string | null = null;
+
+  if (canSelfDelete) {
+    const totalMinutes = Math.ceil(remainingMs / 60000);
+    if (totalMinutes < 60) {
+      label = `${totalMinutes}m left`;
+    } else {
+      const hours = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      label = mins > 0 ? `${hours}h ${mins}m left` : `${hours}h left`;
+    }
+  }
+
+  return {
+    canSelfDelete,
+    remainingMs,
+    label,
+    deleteDeadlineAt: new Date(deadlineMs).toISOString()
+  };
+}
+
 export const communityService = {
   /**
    * Verify username format & availability in real-time
@@ -145,6 +208,7 @@ export const communityService = {
       });
       if (!res.ok) return null;
       const data = await res.json();
+      syncServerClock(data.serverNow);
       if (!data.hasIdentity) return null;
       return {
         username: data.username,
@@ -178,9 +242,44 @@ export const communityService = {
       const res = await fetch(apiUrl(`/api/connect/posts?${queryParams.toString()}`));
       if (!res.ok) return [];
       const data = await res.json();
+      syncServerClock(data.serverNow);
       return data.posts || [];
     } catch {
       return [];
+    }
+  },
+
+  /**
+   * Fetch a single post for deep links / notification targets
+   */
+  async getPostById(postId: string): Promise<{
+    post: CommunityPost | null;
+    unavailable: boolean;
+    error?: string;
+    status?: string;
+  }> {
+    try {
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}`));
+      const data = await res.json().catch(() => ({}));
+      syncServerClock(data.serverNow);
+      if (res.status === 404 || res.status === 410) {
+        return {
+          post: null,
+          unavailable: true,
+          status: data.status,
+          error: data.error || 'This post is no longer available.'
+        };
+      }
+      if (!res.ok) {
+        return {
+          post: null,
+          unavailable: false,
+          error: data.error || 'Unable to load this post right now.'
+        };
+      }
+      return { post: data.post || null, unavailable: !data.post };
+    } catch {
+      return { post: null, unavailable: false, error: 'Network error loading post.' };
     }
   },
 
@@ -203,6 +302,7 @@ export const communityService = {
         body: JSON.stringify(post)
       });
       const data = await res.json();
+      syncServerClock(data.serverNow);
       if (!res.ok) {
         return { success: false, error: data.error || 'Failed to publish post.' };
       }
@@ -227,6 +327,7 @@ export const communityService = {
         body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
+      syncServerClock(data.serverNow);
       if (!res.ok) {
         return { success: false, error: data.error || 'Failed to update post.' };
       }
@@ -237,9 +338,14 @@ export const communityService = {
   },
 
   /**
-   * Delete a post owned by the signed-in user (server-verified ownership)
+   * Delete a post (server enforces 24-hour window for authors, any time for admins)
    */
-  async deletePost(postId: string): Promise<{ success: boolean; error?: string }> {
+  async deletePost(postId: string): Promise<{
+    success: boolean;
+    error?: string;
+    code?: string;
+    status?: number;
+  }> {
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}`), {
@@ -247,12 +353,86 @@ export const communityService = {
         headers
       });
       const data = await res.json().catch(() => ({}));
+      syncServerClock(data.serverNow);
       if (!res.ok) {
-        return { success: false, error: data.error || 'Failed to delete post.' };
+        return {
+          success: false,
+          status: res.status,
+          code: data.code,
+          error: data.error || 'Failed to delete post.'
+        };
       }
-      return { success: true };
+      return { success: true, status: res.status };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Network error deleting post.' };
+    }
+  },
+
+  /**
+   * Request removal of an older post (or privacy-related removal request)
+   */
+  async requestPostRemoval(
+    postId: string,
+    reason: 'author_removal' | 'privacy_removal' | 'personal_info' | 'other',
+    details?: string
+  ): Promise<{ success: boolean; alreadyRequested?: boolean; message?: string; error?: string }> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}/removal-request`), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reason, details })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Failed to submit removal request.' };
+      }
+      return {
+        success: true,
+        alreadyRequested: Boolean(data.alreadyRequested),
+        message: data.message || 'Removal request submitted.'
+      };
+    } catch {
+      return { success: false, error: 'Network error submitting removal request.' };
+    }
+  },
+
+  /**
+   * Fetch saved post IDs for current user
+   */
+  async getBookmarkedPostIds(): Promise<string[]> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(apiUrl('/api/connect/bookmarks'), { headers });
+      if (!res.ok) return [];
+      const data = await res.json().catch(() => ({}));
+      return Array.isArray(data.postIds) ? data.postIds : [];
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Toggle bookmark state for a post
+   */
+  async toggleBookmark(
+    postId: string,
+    saved: boolean
+  ): Promise<{ success: boolean; saved?: boolean; error?: string; code?: string }> {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}/bookmark`), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ saved })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, code: data.code, error: data.error || 'Failed to update saved post.' };
+      }
+      return { success: true, saved: Boolean(data.saved) };
+    } catch {
+      return { success: false, error: 'Network error updating saved post.' };
     }
   },
 
@@ -300,17 +480,36 @@ export const communityService = {
   },
 
   /**
+   * Fetch threaded comments for a post along with availability state
+   */
+  async getCommentsWithStatus(postId: string): Promise<{
+    comments: CommunityComment[];
+    postUnavailable: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}/comments`));
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 404 || res.status === 410 || data.postUnavailable) {
+        return {
+          comments: [],
+          postUnavailable: true,
+          error: data.error || 'This post has been deleted and can no longer receive comments.'
+        };
+      }
+      if (!res.ok) return { comments: [], postUnavailable: false };
+      return { comments: data.comments || [], postUnavailable: false };
+    } catch {
+      return { comments: [], postUnavailable: false };
+    }
+  },
+
+  /**
    * Fetch threaded comments for a post
    */
   async getComments(postId: string): Promise<CommunityComment[]> {
-    try {
-      const res = await fetch(apiUrl(`/api/connect/posts/${postId}/comments`));
-      if (!res.ok) return [];
-      const data = await res.json();
-      return data.comments || [];
-    } catch {
-      return [];
-    }
+    const result = await this.getCommentsWithStatus(postId);
+    return result.comments;
   },
 
   /**
@@ -319,17 +518,22 @@ export const communityService = {
   async addComment(
     postId: string,
     params: { content?: string; parentCommentId?: string | null; gifUrl?: string }
-  ): Promise<{ success: boolean; comment?: CommunityComment; error?: string }> {
+  ): Promise<{ success: boolean; comment?: CommunityComment; error?: string; code?: string; status?: number }> {
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(apiUrl(`/api/connect/posts/${postId}/comments`), {
+      const res = await fetch(apiUrl(`/api/connect/posts/${encodeURIComponent(postId)}/comments`), {
         method: 'POST',
         headers,
         body: JSON.stringify(params)
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        return { success: false, error: data.error || 'Failed to submit comment.' };
+        return {
+          success: false,
+          status: res.status,
+          code: data.code,
+          error: data.error || 'Failed to submit comment.'
+        };
       }
       return { success: true, comment: data.comment };
     } catch (err: any) {
@@ -425,7 +629,12 @@ export const communityService = {
               status: data.status,
               isEdited: data.isEdited,
               createdAt: data.createdAt,
-              updatedAt: data.updatedAt
+              createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : undefined,
+              updatedAt: data.updatedAt,
+              deleteDeadlineAt:
+                typeof data.createdAtMs === 'number' && Number.isFinite(data.createdAtMs)
+                  ? new Date(data.createdAtMs + SELF_DELETE_WINDOW_MS).toISOString()
+                  : undefined
             });
           });
           onPosts(posts);

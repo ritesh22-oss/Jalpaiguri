@@ -8,7 +8,7 @@ import {
   CalendarPlus,
   Compass
 } from 'lucide-react';
-import { HEALTH_HERO_ILLUSTRATION } from '../../services/healthConnectService';
+import { HealthHeroAnimatedIllustration } from './HealthHeroAnimatedIllustration';
 
 interface HealthHeroAndActionsProps {
   isBengali: boolean;
@@ -66,12 +66,7 @@ export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
           </div>
 
           <div className="relative rounded-2xl overflow-hidden border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0B132B] aspect-square sm:aspect-[4/3] shadow-xs md:max-w-[180px] md:justify-self-end">
-            <img
-              src={HEALTH_HERO_ILLUSTRATION}
-              alt={isBengali ? 'জলপাইগুড়ি স্বাস্থ্য সেবা ও কমিউনিটি ক্যাম্প' : 'Jalpaiguri healthcare and community camp discovery'}
-              className="w-full h-full object-cover object-[68%_center]"
-              loading="eager"
-            />
+            <HealthHeroAnimatedIllustration isBengali={isBengali} />
           </div>
         </div>
       </section>

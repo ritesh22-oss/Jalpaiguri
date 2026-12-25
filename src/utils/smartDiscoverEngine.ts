@@ -16,6 +16,8 @@ import {
   DiscoverSignalType,
   DiscoverUserProfile,
   DiscoverWeights,
+  FOOD_DISCOVER_CATEGORIES,
+  NON_PROFILED_DISCOVER_CATEGORIES,
   SENSITIVE_EXCLUSION_TOKENS
 } from '../types/discover';
 import { BankEntity } from '../data/banksData';
@@ -274,8 +276,11 @@ export function applyDiscoverSignal(
     next.dismissedCategories[category] = now;
   }
 
-  // Known minors and opted-out users never accumulate behavioral profiles.
-  if (!canPersonalizeProfile(profile) && signal !== 'dismiss' && signal !== 'not_interested') {
+  // Known minors, opted-out users, and non-profiled categories (e.g. medical) never accumulate behavioral profiles.
+  if (
+    NON_PROFILED_DISCOVER_CATEGORIES.has(category) ||
+    (!canPersonalizeProfile(profile) && signal !== 'dismiss' && signal !== 'not_interested')
+  ) {
     return next;
   }
 
@@ -393,30 +398,31 @@ export function isWithinQuietHours(istHour: number, startHour = 21, endHour = 8)
 export function getTimeContextScore(category: DiscoverCategoryId, istHour: number): number {
   // Morning: 6–11 IST
   if (istHour >= 6 && istHour < 11) {
-    if (['dining', 'street_food', 'workers', 'education', 'transport', 'courier'].includes(category)) return 0.94;
-    if (['shops', 'government', 'scholarships', 'jobs', 'rentals', 'vehicle_repair'].includes(category)) return 0.74;
+    if (['dining', 'street_food', 'krishi', 'transport', 'workers', 'education'].includes(category)) return 0.94;
+    if (['shops', 'government', 'scholarships', 'jobs', 'rentals', 'civic_report', 'events'].includes(category)) return 0.78;
+    if (['community', 'lost_found', 'medical', 'vehicle_repair', 'courier'].includes(category)) return 0.7;
     if (category === 'banks_atms') return 0.52;
     return 0.62;
   }
   // Midday / Office hours: 11–16 IST
   if (istHour >= 11 && istHour < 16) {
-    if (['dining', 'street_food', 'government', 'scholarships', 'jobs', 'education', 'shops', 'workers'].includes(category)) return 0.92;
-    if (['vehicle_repair', 'rentals', 'transport', 'courier', 'pets_aquarium'].includes(category)) return 0.78;
+    if (['government', 'jobs', 'dining', 'shops', 'scholarships', 'education', 'workers'].includes(category)) return 0.92;
+    if (['street_food', 'krishi', 'civic_report', 'community', 'lost_found', 'events', 'medical', 'vehicle_repair', 'rentals', 'transport', 'courier', 'pets_aquarium'].includes(category)) return 0.78;
     if (category === 'banks_atms') return 0.56;
     return 0.64;
   }
   // Evening: 16–21 IST
   if (istHour >= 16 && istHour < 21) {
-    if (['street_food', 'dining', 'shops', 'pets_aquarium', 'vehicle_repair'].includes(category)) return 0.96;
-    if (['rentals', 'jobs', 'education', 'scholarships', 'transport', 'courier'].includes(category)) return 0.74;
+    if (['street_food', 'dining', 'community', 'events', 'shops', 'pets_aquarium'].includes(category)) return 0.95;
+    if (['lost_found', 'civic_report', 'vehicle_repair', 'rentals', 'jobs', 'transport', 'krishi', 'medical'].includes(category)) return 0.76;
     if (category === 'banks_atms') return 0.44;
-    return 0.58;
+    return 0.6;
   }
   // Night: 21–6 IST
-  if (['dining', 'street_food', 'transport', 'rentals'].includes(category)) return 0.82;
-  if (['jobs', 'education', 'scholarships', 'government'].includes(category)) return 0.58;
+  if (['dining', 'street_food', 'transport', 'community', 'medical'].includes(category)) return 0.8;
+  if (['jobs', 'education', 'scholarships', 'government', 'lost_found', 'rentals'].includes(category)) return 0.62;
   if (category === 'banks_atms') return 0.34;
-  return 0.42;
+  return 0.48;
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -428,6 +434,232 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function pickRealPhotoUrl(item: Record<string, any>): string | undefined {
+  const candidates = [
+    item.photoUrl,
+    item.insidePhotoUrl,
+    item.imageUrl,
+    item.bannerUrl,
+    ...(Array.isArray(item.photos) ? item.photos : [])
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (/^https:\/\//i.test(trimmed) || trimmed.startsWith('/assets/')) {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
+function extractVerifiedHours(item: Record<string, any>): string | undefined {
+  const open = item.openingHours?.open || item.openingTime;
+  const close = item.openingHours?.close || item.closingTime;
+  if (typeof open === 'string' && typeof close === 'string' && open.trim() && close.trim()) {
+    return `${open.trim()} – ${close.trim()}`;
+  }
+  if (typeof item.openingHours === 'string' && item.openingHours.trim()) {
+    return item.openingHours.trim().slice(0, 40);
+  }
+  if (Array.isArray(item.weekdayDescriptions) && item.weekdayDescriptions.length > 0) {
+    const first = item.weekdayDescriptions.find((d: unknown) => typeof d === 'string' && d.trim());
+    if (typeof first === 'string') {
+      const cleaned = first.replace(/^[A-Za-z]+:\s*/, '').trim();
+      if (cleaned) return cleaned.slice(0, 40);
+    }
+  }
+  return undefined;
+}
+
+const GENERIC_CATEGORY_LABELS = new Set([
+  'cafes & dining',
+  'cafés & dining',
+  'street food & cafes',
+  'street food & cafés',
+  'food & cafes',
+  'food & cafés',
+  'food & dining',
+  'cafes & snacks',
+  'cafés & snacks',
+  'restaurants',
+  'restaurant',
+  'cafe',
+  'café',
+  'dining',
+  'all dining'
+]);
+
+export function isValidSpecificListingName(name?: string | null): boolean {
+  if (!name || typeof name !== 'string') return false;
+  const trimmed = name.trim();
+  if (trimmed.length < 2) return false;
+  return !GENERIC_CATEGORY_LABELS.has(trimmed.toLowerCase());
+}
+
+function hasValidCoords(lat?: number, lng?: number): boolean {
+  return (
+    typeof lat === 'number' &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    typeof lng === 'number' &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0)
+  );
+}
+
+function pickCleanLocality(item: Record<string, any>): string | undefined {
+  const raw = item.locality || item.area || item.shortFormattedAddress || item.address;
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const firstPart = trimmed.split(',')[0].trim();
+  return (firstPart || trimmed).slice(0, 42);
+}
+
+function stableIllustrationHash(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+const PURE_CATEGORY_ILLUSTRATION_POOLS: Record<DiscoverCategoryId, string[]> = {
+  street_food: [
+    'food_morning_coffee_croissant',
+    'food_clay_chai_singara',
+    'food_bakery_pastries',
+    'food_evening_cafe_adda',
+    'food_momos_chutney',
+    'food_bengali_sweets',
+    'food_street_snacks_roll'
+  ],
+  dining: [
+    'food_bengali_breakfast_luchi',
+    'food_biryani_handi',
+    'food_bengali_lunch_thali',
+    'food_dhaba_tandoor',
+    'food_night_dinner_lantern',
+    'food_morning_coffee_croissant',
+    'food_evening_cafe_adda'
+  ],
+  krishi: ['krishi_paddy_sunrise', 'krishi_tea_garden', 'krishi_harvest_basket'],
+  lost_found: ['lost_found_wallet_keys', 'lost_found_bag_phone'],
+  jobs: ['jobs_work_desk', 'jobs_briefcase_office'],
+  transport: ['transport_bus_highway', 'transport_toto_avenue'],
+  medical: ['medical_pharmacy_shelves', 'medical_consultation_desk'],
+  government: ['government_service_desk', 'government_civic_hall'],
+  scholarships: ['scholarships_study_desk'],
+  civic_report: ['civic_street_lights', 'civic_road_care'],
+  workers: ['workers_workbench', 'workers_toolbox'],
+  shops: ['shops_local_storefront', 'shops_market_shelves'],
+  vehicle_repair: ['vehicle_repair_garage'],
+  rentals: ['rentals_sunny_room'],
+  pets_aquarium: ['pets_planted_aquarium'],
+  banks_atms: ['banks_portico'],
+  education: [
+    'education_college_campus',
+    'education_college_science_block',
+    'education_school_campus',
+    'education_coaching_classroom'
+  ],
+  courier: ['courier_parcels'],
+  community: ['community_park_adda'],
+  events: ['events_marigold_lanterns']
+};
+
+/** Pure (JSX-free) deterministic selector matching local SVG IDs in FoodIllustrations, EducationIllustrations & CategoryIllustrations. */
+export function pickDiscoverIllustrationAssetId(
+  candidate: { id: string; category: DiscoverCategoryId; title?: string; subtitle?: string },
+  istHour: number
+): string {
+  const text = `${candidate.title || ''} ${candidate.subtitle || ''}`.toLowerCase();
+  const isMorning = istHour >= 6 && istHour < 11;
+  const isAfternoon = istHour >= 11 && istHour < 16;
+  const isEvening = istHour >= 16 && istHour < 21;
+
+  if (candidate.category === 'dining' || candidate.category === 'street_food') {
+    if (/sweet|mishti|mistanna|mithai|rosogolla|sandesh|bhandar/.test(text)) return 'food_bengali_sweets';
+    if (/momo|chinese|noodle|chowmein|dumpling/.test(text)) return 'food_momos_chutney';
+    if (/biryani|biriyani|pulao|mughlai|kebab/.test(text)) return 'food_biryani_handi';
+    if (/bakery|bake|cake|pastry|mio amore|monginis|bread|patisserie/.test(text)) return 'food_bakery_pastries';
+    if (/roll|fuchka|phuchka|chaat|street food|fast food|burger|pizza/.test(text)) return 'food_street_snacks_roll';
+    if (/dhaba|tandoor|punjabi|highway/.test(text)) return 'food_dhaba_tandoor';
+    if (/tea|chai|\bcha\b|singara|samosa|tiffin/.test(text)) return 'food_clay_chai_singara';
+    if (/cafe|café|coffee|brew|espresso|roast/.test(text)) {
+      return isEvening || (!isMorning && !isAfternoon) ? 'food_evening_cafe_adda' : 'food_morning_coffee_croissant';
+    }
+    const morningPool = ['food_morning_coffee_croissant', 'food_clay_chai_singara', 'food_bengali_breakfast_luchi', 'food_bakery_pastries'];
+    const afternoonPool = ['food_bengali_lunch_thali', 'food_biryani_handi', 'food_dhaba_tandoor'];
+    const eveningPool = ['food_evening_cafe_adda', 'food_clay_chai_singara', 'food_momos_chutney', 'food_street_snacks_roll', 'food_bengali_sweets'];
+    const nightPool = ['food_night_dinner_lantern', 'food_biryani_handi', 'food_dhaba_tandoor'];
+    const bucket = isMorning ? morningPool : isAfternoon ? afternoonPool : isEvening ? eveningPool : nightPool;
+    return bucket[stableIllustrationHash(candidate.id) % bucket.length];
+  }
+
+  if (candidate.category === 'education') {
+    if (/(coaching|tuition|tutorial|vocational|training|\biti\b|academy|institute|skill)/.test(text) && !/(engineering|college|university|polytechnic)/.test(text)) {
+      return 'education_coaching_classroom';
+    }
+    if (/(school|vidyalaya|primary|high school|girls' high|public school|institution|collegiate|academy)/.test(text) && !/(college|university|polytechnic|engineering)/.test(text)) {
+      return 'education_school_campus';
+    }
+    if (/(college|university|mahavidyalaya|polytechnic|engineering|law|science)/.test(text)) {
+      return /(engineering|polytechnic|jgec|science|technology)/.test(text) || (stableIllustrationHash(candidate.id) % 2 === 1)
+        ? 'education_college_science_block'
+        : 'education_college_campus';
+    }
+    return 'education_college_campus';
+  }
+
+  if (candidate.category === 'medical') {
+    if (/(pharmacy|store|chemist|medicine|drug|medical hall|medicos)/.test(text)) {
+      return 'medical_pharmacy_shelves';
+    }
+    if (/(clinic|hospital|doctor|health|diagnostic|nursing|dispensary)/.test(text)) {
+      return 'medical_consultation_desk';
+    }
+  }
+
+  if (candidate.category === 'transport') {
+    if (/(bus|siliguri|highway|corridor|express|route|nbstc|malbazar|dhupguri|alipurduar|cooch)/.test(text)) {
+      return 'transport_bus_highway';
+    }
+    if (/(toto|auto|rickshaw|local|e-rickshaw|stand)/.test(text)) {
+      return 'transport_toto_avenue';
+    }
+  }
+
+  if (candidate.category === 'shops') {
+    if (/(market|bazar|bazaar|vegetable|produce|haat|sabji|sabzi|fruit|grocery|fish)/.test(text)) {
+      return 'shops_market_shelves';
+    }
+    if (text.trim().length > 0 && candidate.id !== 'cat_shops') {
+      return 'shops_local_storefront';
+    }
+  }
+
+  if (candidate.category === 'krishi') {
+    if (/(tea|dooars|garden|estate|cha bagan)/.test(text)) {
+      return 'krishi_tea_garden';
+    }
+    if (/(harvest|mandi|price|market|haat|crop|vegetable|potato)/.test(text)) {
+      return 'krishi_harvest_basket';
+    }
+    if (/(paddy|rice|dhan|field|farm|seed|fertilizer)/.test(text)) {
+      return 'krishi_paddy_sunrise';
+    }
+  }
+
+  const pool = PURE_CATEGORY_ILLUSTRATION_POOLS[candidate.category] || PURE_CATEGORY_ILLUSTRATION_POOLS.shops;
+  if (pool.length === 1) return pool[0];
+  return pool[(stableIllustrationHash(candidate.id) + Math.floor(istHour / 6)) % pool.length];
 }
 
 function isListingActive(
@@ -463,6 +695,19 @@ export function headlineSimilarity(a: string, b: string): number {
     if (setB.has(w)) inter += 1;
   }
   return inter / (setA.size + setB.size - inter);
+}
+
+/**
+ * Mandatory presentation rule: recommendation headlines must combine Bengali script
+ * AND natural English words (never English-only, Bengali-only, or Romanized-only).
+ */
+export function isMixedBengaliEnglishHeadline(text?: string | null): boolean {
+  if (!text || typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (trimmed.length < 6) return false;
+  const hasBengaliScript = /[\u0980-\u09FF]/.test(trimmed);
+  const hasEnglishWord = /\b[A-Za-z]{2,}\b/.test(trimmed);
+  return hasBengaliScript && hasEnglishWord;
 }
 
 export function buildDeepLink(candidate: Pick<DiscoverCandidate, 'category' | 'route' | 'routeParams' | 'id'>): string {
@@ -591,6 +836,8 @@ export function resolveDiscoverDeepLink(rawDeepLink?: string | null): { view: st
 
 export interface DiscoverDataSources {
   restaurants?: Restaurant[];
+  /** Real Jalpaiguri cafés/restaurants from MYJPG's dining discovery pipeline (/api/dining/discover + cache). */
+  discoveredDining?: Restaurant[];
   shops?: Shop[];
   workers?: Worker[];
   jobs?: Job[];
@@ -602,6 +849,7 @@ export interface DiscoverDataSources {
     nameBn?: string;
     category?: string;
     locality?: string;
+    openingHours?: string;
     lat?: number;
     lng?: number;
     isVerified?: boolean;
@@ -648,41 +896,81 @@ export function buildDiscoverCandidates(
   const candidates: DiscoverCandidate[] = [];
   const populatedCategories = new Set<DiscoverCategoryId>();
 
-  // 1. Restaurants, Cafés & Bakeries
-  if (srcPolicy.listings !== false && Array.isArray(sources.restaurants)) {
-    for (const r of sources.restaurants) {
-      if (!r?.id || !r.name) continue;
-      if (!isListingActive(r as any, nowMs)) continue;
-      const catText = String(r.category || '').toLowerCase();
-      const isStreet = /street|bakery|snack|sweet|tea|cafe|café|fast food|cha/.test(catText);
-      const category: DiscoverCategoryId = isStreet ? 'street_food' : 'dining';
-      if (!allowed.has(category)) continue;
+  // 1. Restaurants, Cafés, Bakeries, Sweets & Street Food (Firestore + discovered dining merged & deduped)
+  if (srcPolicy.listings !== false) {
+    const ownerRestaurants = Array.isArray(sources.restaurants) ? sources.restaurants : [];
+    const discoveredRestaurants = Array.isArray(sources.discoveredDining) ? sources.discoveredDining : [];
+    const seenPlaceIds = new Set<string>();
+    const seenNameCoords = new Set<string>();
 
-      const dKm = computeDist(r.lat, r.lng);
+    const addFoodCandidate = (r: Restaurant, isOwnerEntry: boolean) => {
+      if (!r?.id || !isValidSpecificListingName(r.name)) return;
+      if (!isListingActive(r as any, nowMs)) return;
+      if ((r as any).isClosed === true) return;
+
+      const cleanPlaceId = (r as any).placeId ? String((r as any).placeId).replace(/^gp_/, '') : '';
+      const normName = r.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const validCoord = hasValidCoords(r.lat, r.lng);
+      const coordKey = validCoord
+        ? `${normName}_${Number(r.lat).toFixed(3)}_${Number(r.lng).toFixed(3)}`
+        : `${normName}_${(r.locality || '').toLowerCase().trim()}`;
+
+      if (cleanPlaceId && seenPlaceIds.has(cleanPlaceId)) return;
+      if (normName && seenNameCoords.has(coordKey)) return;
+      if (cleanPlaceId) seenPlaceIds.add(cleanPlaceId);
+      if (normName) seenNameCoords.add(coordKey);
+
+      const multiCats = Array.isArray((r as any).categories) ? (r as any).categories.join(' ') : '';
+      const catText = `${r.category || ''} ${multiCats} ${r.name}`.toLowerCase();
+      const isStreet = /(street|bakery|bake|cake|pastry|snack|sweet|mishti|mithai|tea|chai|\bcha\b|cafe|café|coffee|momo|roll|fast food|ice cream|dessert|fuchka|phuchka|tiffin|breakfast)/.test(catText);
+      const category: DiscoverCategoryId = isStreet ? 'street_food' : 'dining';
+      if (!allowed.has(category)) return;
+
+      const dKm = validCoord ? computeDist(r.lat, r.lng) : undefined;
+      const realPhoto = pickRealPhotoUrl(r as any);
+      const hoursText = extractVerifiedHours(r as any);
+      const displaySub =
+        (Array.isArray((r as any).categories) && (r as any).categories[0]) ||
+        r.category ||
+        (category === 'street_food' ? 'Cafés & Snacks' : 'Restaurant');
+      const cleanLocality = pickCleanLocality(r as any);
+      const isOpenVal =
+        typeof (r as any).isOpenNow === 'boolean'
+          ? (r as any).isOpenNow
+          : typeof (r as any).isOpen === 'boolean'
+            ? (r as any).isOpen
+            : undefined;
+
       candidates.push({
         id: `rest_${r.id}`,
         category,
         kind: 'listing',
-        title: r.name,
+        title: r.name.trim(),
         titleBn: (r as any).nameBn || (r as any).titleBn || undefined,
-        subtitle: r.category || undefined,
-        locality: r.locality || undefined,
-        lat: Number.isFinite(r.lat) ? r.lat : undefined,
-        lng: Number.isFinite(r.lng) ? r.lng : undefined,
+        subtitle: displaySub,
+        locality: cleanLocality,
+        lat: validCoord ? r.lat : undefined,
+        lng: validCoord ? r.lng : undefined,
         distanceKm: dKm,
         rating: typeof r.rating === 'number' && r.rating > 0 ? r.rating : undefined,
         updatedAt: (r as any).updatedAt || (r as any).createdAt || undefined,
         status: (r as any).status,
-        sourceLabel: 'MYJPG Dining',
-        verifiedFresh: Boolean((r as any).isVerified || (r as any).status === 'approved'),
-        isOpenNow: typeof (r as any).isOpenNow === 'boolean' ? (r as any).isOpenNow : undefined,
-        openingHoursKnown: typeof (r as any).isOpenNow === 'boolean',
+        sourceLabel: isOwnerEntry ? 'MYJPG Dining' : 'Nearby Dining',
+        verifiedFresh: Boolean((r as any).isVerified || (r as any).status === 'approved' || (r as any).status === 'verified'),
+        isOpenNow: isOpenVal,
+        openingHoursKnown: Boolean(hoursText || typeof isOpenVal === 'boolean'),
+        hoursText,
         route: 'restaurant-detail',
-        routeParams: { restaurantId: r.id, id: r.id },
-        illustrationUrl: config.approvedIllustrations[category]
+        routeParams: { restaurantId: r.id, id: r.id, restaurantData: r },
+        illustrationUrl: realPhoto || config.approvedIllustrations[category],
+        isRealListingPhoto: Boolean(realPhoto)
       });
       populatedCategories.add(category);
-    }
+    };
+
+    // Prefer owner-registered Firestore listings over discovered duplicates
+    for (const r of ownerRestaurants) addFoodCandidate(r, true);
+    for (const r of discoveredRestaurants) addFoodCandidate(r, false);
   }
 
   // 2. Local Shops, Pet Shops & Auto Spares/Repair
@@ -697,6 +985,8 @@ export function buildDiscoverCandidates(
       if (!allowed.has(category)) continue;
 
       const dKm = computeDist(s.lat, s.lng);
+      const realPhoto = pickRealPhotoUrl(s as any);
+      const hoursText = extractVerifiedHours(s as any);
       candidates.push({
         id: `shop_${s.id}`,
         category,
@@ -712,10 +1002,14 @@ export function buildDiscoverCandidates(
         updatedAt: (s as any).updatedAt || (s as any).createdAt || undefined,
         status: (s as any).status,
         sourceLabel: 'MYJPG Shops',
-        verifiedFresh: Boolean((s as any).isVerified || (s as any).status === 'approved'),
+        verifiedFresh: Boolean((s as any).isVerified || (s as any).status === 'approved' || (s as any).status === 'verified'),
+        isOpenNow: typeof (s as any).isOpen === 'boolean' ? (s as any).isOpen : undefined,
+        openingHoursKnown: Boolean(hoursText || typeof (s as any).isOpen === 'boolean'),
+        hoursText,
         route: 'shop-detail',
         routeParams: { shopId: s.id, id: s.id },
-        illustrationUrl: config.approvedIllustrations[category]
+        illustrationUrl: realPhoto || config.approvedIllustrations[category],
+        isRealListingPhoto: Boolean(realPhoto)
       });
       populatedCategories.add(category);
     }
@@ -733,6 +1027,7 @@ export function buildDiscoverCandidates(
       if (!allowed.has(category)) continue;
 
       const dKm = computeDist((w as any).lat, (w as any).lng);
+      const realPhoto = pickRealPhotoUrl(w as any);
       candidates.push({
         id: `worker_${w.id}`,
         category,
@@ -750,7 +1045,8 @@ export function buildDiscoverCandidates(
         verifiedFresh: status === 'approved' || status === 'verified',
         route: 'worker-detail',
         routeParams: { workerId: w.id, id: w.id },
-        illustrationUrl: config.approvedIllustrations[category]
+        illustrationUrl: realPhoto || config.approvedIllustrations[category],
+        isRealListingPhoto: Boolean(realPhoto)
       });
       populatedCategories.add(category);
     }
@@ -797,6 +1093,7 @@ export function buildDiscoverCandidates(
       if (!allowed.has('rentals')) continue;
 
       const dKm = computeDist((rt as any).lat, (rt as any).lng);
+      const realPhoto = pickRealPhotoUrl(rt as any);
       candidates.push({
         id: `rental_${rt.id}`,
         category: 'rentals',
@@ -814,7 +1111,8 @@ export function buildDiscoverCandidates(
         verifiedFresh: String((rt as any).status || '').toLowerCase() === 'approved',
         route: 'rental-detail',
         routeParams: { rentalId: rt.id, id: rt.id },
-        illustrationUrl: config.approvedIllustrations.rentals
+        illustrationUrl: realPhoto || config.approvedIllustrations.rentals,
+        isRealListingPhoto: Boolean(realPhoto)
       });
       populatedCategories.add('rentals');
     }
@@ -853,6 +1151,7 @@ export function buildDiscoverCandidates(
       if (!edu?.id || !edu.name) continue;
       if (isSensitiveDiscoverToken(`${edu.name} ${edu.category || ''}`)) continue;
       const dKm = computeDist(edu.lat, edu.lng);
+      const eduHours = extractVerifiedHours(edu as Record<string, any>);
       candidates.push({
         id: `edu_${edu.id}`,
         category: 'education',
@@ -864,6 +1163,8 @@ export function buildDiscoverCandidates(
         lat: Number.isFinite(edu.lat) ? edu.lat : undefined,
         lng: Number.isFinite(edu.lng) ? edu.lng : undefined,
         distanceKm: dKm,
+        openingHoursKnown: Boolean(eduHours),
+        hoursText: eduHours,
         sourceLabel: 'Verified Education Directory',
         verifiedFresh: edu.isVerified !== false,
         route: 'education',
@@ -956,7 +1257,8 @@ function getDecayedInterestScore(
   matchedRelatedFrom?: DiscoverCategoryId;
   directAffinity: number;
 } {
-  if (!canPersonalizeProfile(profile)) {
+  // Never profile non-profiled contextual categories such as medical.
+  if (!canPersonalizeProfile(profile) || NON_PROFILED_DISCOVER_CATEGORIES.has(category)) {
     return { score: 0, collaborativeBoost: 0, directAffinity: 0 };
   }
 
@@ -1090,124 +1392,166 @@ function buildCatchyHeadlines(
   const isAfternoon = istHour >= 11 && istHour < 16;
   const isEvening = istHour >= 16 && istHour < 21;
 
-  const pools: Record<DiscoverCategoryId, { en: string[]; bn: string[]; banglish: string[] }> = {
-    dining: {
-      en: isMorning
-        ? [`Fresh breakfast & dining around ${loc}`, 'Craving something warm this morning?', `Good food near ${loc}`]
-        : isAfternoon
-          ? [`Hungry around ${loc}?`, 'Looking for a great lunch spot nearby?', `Popular dining in ${loc}`]
-          : isEvening
-            ? [`Evening dining around ${loc}`, 'Dinner or snacks nearby?', 'Ready for good food nearby?']
-            : [`Late dining spots near ${loc}`, 'Hungry tonight nearby?', `Explore food around ${loc}`],
-      bn: [
-        'আজ একটু ভালো কিছু খাবে?',
-        `কাছাকাছি ভালো খাবারের ঠিকানা দেখবে?`,
-        `${loc}-এ দারুণ খাবারের দোকান`
-      ],
-      banglish: [
-        'Khawar khujcho? Kachakachi dekho!',
-        'Aj ektu bhalo kichu khabe?',
-        `${loc}-er bhalo khabar dekhe nao!`
+  // Ground dish mentions strictly in actual listing metadata so we never claim "Biriyani" for a bakery or generic restaurant.
+  const hasBiryani = /biryani|biriyani|pulao|mughlai|kebab/.test(subText);
+  const hasMomo = /momo|chinese|noodle|chowmein|dumpling/.test(subText);
+  const hasBakery = /bakery|bake|cake|pastry|bread|patisserie/.test(subText);
+  const hasSweets = /sweet|mishti|mistanna|mithai|rosogolla|sandesh|bhandar/.test(subText);
+  const hasTeaOrCoffee = /cafe|café|coffee|tea|chai|\bcha\b|brew/.test(subText);
+
+  const diningHeadlines = isMorning
+    ? [
+        'ঘুম থেকে উঠতে Late হয়ে গেছে? আজ Breakfast বাইরে করা যাক!',
+        `${loc}-এ সকালের Fresh Breakfast আর Tea খুঁজছেন?`,
+        'সকালটা শুরু হোক tasty Breakfast দিয়ে!'
       ]
-    },
-    street_food: {
-      en: isMorning
-        ? [`Tea or fresh coffee break in ${loc}?`, 'Start your morning with warm cha or bakes']
-        : isEvening
-          ? ['Cha, coffee or evening snacks nearby?', `Local cafés & street food in ${loc}`]
-          : ['Coffee or sweet treats nearby?', `Cafés & snack spots near ${loc}`],
-      bn: [
-        'চা না কফি? কাছাকাছি ক্যাফে দেখবে?',
-        'গরম চা, মোমো বা মিষ্টি খুঁজছো?',
-        `${loc}-এর জনপ্রিয় ক্যাফে ও স্ন্যাকস`
-      ],
-      banglish: [
-        'Cha na coffee?',
-        'Kachakachi cafe ar snacks dekhe nao!',
-        `${loc}-e bhalo cha ba momo khabe?`
+    : isAfternoon
+      ? [
+          ...(hasBiryani ? ['আজ দুপুরে একটু Biriyani হয়ে যাক?', 'গরম Biriyani-র প্ল্যান আছে নাকি আজ?'] : []),
+          'দুপুরে Lunch-এর জন্য ভালো কোনো Restaurant খুঁজছেন?',
+          `${loc}-এ Quick Lunch-এর দারুণ অপশন দেখে নিন!`,
+          'আজ Lunch-এ একটু অন্যরকম কিছু Try করবেন?'
+        ]
+      : isEvening
+        ? [
+            'আজ Dinner-এ কোথায় যাওয়া যায়?',
+            'সন্ধ্যার পর Warm Dinner হলে কেমন হয়?',
+            `${loc}-এ দারুণ Dinner Spot দেখে নিন!`
+          ]
+        : [
+            ...(hasBiryani ? ['রাতে একটু Biriyani হয়ে যাক?'] : []),
+            'রাতে Late Dinner দরকার? কাছাকাছি Restaurant দেখুন!',
+            'আজকের Dinner বাইরে করার মুড আছে?'
+          ];
+
+  const streetFoodHeadlines = hasSweets
+    ? [
+        'মিষ্টি মুখ করার মুড? কাছাকাছি Fresh Sweets দেখুন!',
+        `${loc}-এ দারুণ Mishti আর Dessert-এর ঠিকানা`
       ]
-    },
-    vehicle_repair: {
-      en: [
-        'Need a trusted bike or car mechanic?',
-        `Quick vehicle check near ${loc}`,
-        `Mechanics & garages around ${loc}`
-      ],
-      bn: [
-        'বাইক বা গাড়ির মেকানিক লাগবে?',
-        `${loc}-এ বিশ্বস্ত গ্যারেজ খুঁজছো?`
-      ],
-      banglish: [
-        'Bike niye problem?',
-        'Kachakachi bhalo mechanic lagbe?',
-        `${loc}-er garage ar mechanic dekho`
-      ]
-    },
+    : hasBakery
+      ? [
+          'টাটকা Cake বা Bakery Snacks নিয়ে বাড়ি ফিরবেন?',
+          `${loc}-এ দারুণ Bakery আর Pastry খুঁজে নিন!`
+        ]
+      : hasMomo
+        ? [
+            'বিকেলে গরম Momo আর আড্ডা হলে কেমন হয়?',
+            `${loc}-এ tasty Momo ও Snacks spot দেখে নিন!`
+          ]
+        : isMorning
+          ? [
+              ...(hasTeaOrCoffee ? ['সকালে গরম Tea বা Morning Coffee হলে কেমন হয়?'] : []),
+              'সকালের Fresh Snacks আর নাস্তার ঠিকানা দেখুন!',
+              `${loc}-এ সকালের Coffee ও তাজা নাস্তা`
+            ]
+          : isAfternoon
+            ? [
+                'কাজের ফাঁকে একটু Coffee Break নেবেন?',
+                'দুপুরে হালকা Snacks আর Refreshment খুঁজছেন?'
+              ]
+            : isEvening
+              ? [
+                  'বিকেলে একটু Coffee আর আড্ডা হলে কেমন হয়?',
+                  'বিকেলে গরম চা আর Snacks হলে কেমন হয়?',
+                  'আজ নতুন কোনো Café ঘুরে আসা যাক!'
+                ]
+              : [
+                  'রাতে হালকা Snacks বা Tea খুঁজছেন?',
+                  'আজ Café-তে একটু আড্ডা হয়ে যাক!'
+                ];
+
+  const pools: Record<DiscoverCategoryId, string[]> = {
+    dining: diningHeadlines,
+    street_food: streetFoodHeadlines,
+    vehicle_repair: [
+      'Bike বা Car-এর Service বাকি আছে?',
+      `${loc}-এ বিশ্বস্ত Mechanic খুঁজছেন?`
+    ],
     rentals: /\broom\b|\bflat\b|\bpg\b|house|apartment|hostel/.test(subText)
-      ? {
-          en: [`Rooms or flats on rent in ${loc}`, 'Looking for a nearby stay or flat?'],
-          bn: [`${loc}-এ রুম বা ফ্ল্যাট ভাড়া খুঁজছো?`, 'কাছাকাছি থাকার জায়গা দেখুন'],
-          banglish: [`${loc}-e room ba flat bhara khujcho?`, 'Kachakachi bhara dekhe nao']
-        }
-      : {
-          en: ['Need a scooty or car on rent?', `Easy local rides around ${loc}`],
-          bn: ['স্কুটি বা গাড়ি ভাড়া লাগবে?', `${loc}-এ সহজ রাইড ভাড়া দেখুন`],
-          banglish: ['Scooty lagbe?', `Gari ba bike bhara khujcho ${loc}-e?`]
-        },
-    workers: {
-      en: ['Need a local technician at home?', `Verified workers around ${loc}`],
-      bn: ['ইলেকট্রিশিয়ান বা মিস্ত্রি লাগবে?', `${loc}-এর বিশ্বস্ত কর্মী খুঁজুন`],
-      banglish: ['Electrician ba plumber lagbe?', `${loc}-er worker ekhane pabe`]
-    },
-    pets_aquarium: {
-      en: ['Caring for pets or an aquarium?', `Pet shops & supplies near ${loc}`],
-      bn: ['পোষ্য বা অ্যাকোয়ারিয়ামের জন্য কিছু লাগবে?', 'কাছাকাছি পেট শপ ও সেবা দেখুন'],
-      banglish: ['Pet ba aquarium-er jonno kichu lagbe?', 'Kachakachi pet shop dekho']
-    },
-    shops: {
-      en: [`Local neighbourhood shops in ${loc}`, 'Daily essentials from stores nearby'],
-      bn: [`${loc}-এর স্থানীয় দোকান ঘুরে দেখুন`, 'কাছাকাছি বাজার ও প্রয়োজনীয় দোকান'],
-      banglish: [`${loc}-er local dokan gulo dekhe nao`, 'Kachakachi bazar o shop khojo']
-    },
-    banks_atms: {
-      en: [`Banks & 24×7 ATMs near ${loc}`, 'Need an ATM or bank branch nearby?'],
-      bn: [`${loc}-এর ব্যাংক ও এটিএম খুঁজুন`, 'কাছাকাছি এটিএম তালিকা দেখুন'],
-      banglish: [`${loc}-er bank o ATM khujcho?`, 'Kachakachi ATM ekhane dekho']
-    },
-    education: {
-      en: [`Schools, colleges & coaching in ${loc}`, 'Explore verified study options nearby'],
-      bn: ['কাছাকাছি স্কুল, কলেজ বা কোচিং দেখুন', `${loc}-এর শিক্ষাপ্রতিষ্ঠান`],
-      banglish: ['Porashonar jonno coaching ba college khujcho?', `${loc}-er education guide dekho`]
-    },
-    jobs: {
-      en: [`Looking for work around ${loc}?`, 'Fresh local job opportunities nearby'],
-      bn: ['নতুন চাকরির সুযোগ খুঁজছো?', 'জলপাইগুড়ির স্থানীয় চাকরি দেখুন'],
-      banglish: ['Notun job khujcho?', `${loc}-er local chakri dekhe nao`]
-    },
-    government: {
-      en: ['Verified Jalpaiguri civic & govt guides', 'Official certificates & citizen portals'],
-      bn: ['সরকারি পরিষেবা ও ডকুমেন্ট গাইড', 'প্রয়োজনীয় সরকারি তথ্য দেখুন'],
-      banglish: ['Sorkari kaj ba certificate dorkar?', 'Official service guide dekho']
-    },
-    scholarships: {
-      en: ['Explore student scholarships & loans', 'Verified educational support schemes'],
-      bn: ['পড়াশোনার জন্য বৃত্তি বা স্কলারশিপ খুঁজছো?', 'সরকারি ছাত্রবৃত্তির তথ্য দেখুন'],
-      banglish: ['Porashonar jonno scholarship khujcho?', 'Student scheme gulo dekhe nao']
-    },
-    transport: {
-      en: [`City routes & timings around ${loc}`, 'Plan your daily commute across Jalpaiguri'],
-      bn: ['শহরের বাস ও ট্রেন রুট দেখুন', 'যাতায়াতের সহজ সময়সূচি'],
-      banglish: ['Kothao jabe? Local route dekhe nao', `${loc}-er transport timing`]
-    },
-    courier: {
-      en: ['Sending a parcel from Jalpaiguri?', `Courier hubs near ${loc}`],
-      bn: ['পার্সেল পাঠাবে? কাছাকাছি কুরিয়ার দেখুন', `${loc}-এর কুরিয়ার পরিষেবা`],
-      banglish: ['Parcel pathabe? Kachakachi courier dekho', `${loc}-er courier hub`]
-    }
+      ? [
+          `${loc}-এ Room বা Flat ভাড়া খুঁজছেন?`,
+          'নতুন PG বা Rental Stay দেখে নিন!'
+        ]
+      : [
+          'আজ Scooty বা Car ভাড়া লাগবে?',
+          `${loc}-এ সহজ Ride Rental দেখে নিন!`
+        ],
+    workers: [
+      'বাড়ির কোনো Repair-এর কাজ বাকি আছে?',
+      'দক্ষ Electrician বা Plumber দরকার? এখনই দেখুন!'
+    ],
+    pets_aquarium: [
+      'Pet বা Aquarium-এর জন্য কিছু লাগবে?',
+      `${loc}-এ কাছাকাছি Pet Shop দেখে নিন!`
+    ],
+    shops: [
+      `${loc}-এর Local Shop ঘুরে দেখবেন?`,
+      'দরকারি জিনিস Nearby Store-এই পেয়ে যান!'
+    ],
+    banks_atms: [
+      `${loc}-এ Bank Branch বা ATM খুঁজছেন?`,
+      'কাছাকাছি 24×7 ATM তালিকা Check করুন!'
+    ],
+    education: [
+      `পড়াশোনার জন্য ${loc}-এ Coaching বা College খুঁজছেন?`,
+      'ভালো School ও Course অপশন দেখে নিন!'
+    ],
+    jobs: [
+      'নতুন Job খুঁজছেন? একবার দেখেই নিন!',
+      `${loc}-এ নতুন Career Opportunity হাতের কাছেই!`
+    ],
+    government: [
+      'আপনার জন্য কোনো সরকারি Scheme আছে কি?',
+      'সরকারি Certificate বা Service Guide Check করুন!'
+    ],
+    scholarships: [
+      'পড়াশোনার জন্য সরকারি Scholarship আছে কিনা দেখুন!',
+      'Student Support আর Loan Guide জেনে নিন!'
+    ],
+    transport: [
+      'আজ বেরোবেন? Travel Route ও সময় Check করুন!',
+      `${loc}-এ Bus আর Local Transport দেখে নিন!`
+    ],
+    courier: [
+      'Parcel পাঠাবেন? কাছাকাছি Courier Hub দেখুন!',
+      `${loc}-থেকে Fast Delivery অপশন Check করুন!`
+    ],
+    krishi: [
+      'আজকের বাজারদর Check করেছেন?',
+      'নতুন Crop Rate ও Weather Update জেনে নিন!'
+    ],
+    lost_found: [
+      'কোনো জিনিস হারিয়ে ফেলেছেন? Community-কে জানান!',
+      'Lost & Found বোর্ডে একবার Check করে নিন!'
+    ],
+    civic_report: [
+      'এলাকার Road বা Drain সমস্যা চোখে পড়েছে?',
+      'ছোট একটা Report করে পাড়াকে সাহায্য করুন!'
+    ],
+    community: [
+      'আজ Jalpaiguri-তে সবাই কী নিয়ে আড্ডা দিচ্ছে?',
+      'পাড়ার Local Update ও আলোচনা দেখে নিন!'
+    ],
+    events: [
+      'শহরের নতুন Event ও Notice Check করেছেন?',
+      'Jalpaiguri-র আজকের Highlight দেখে নিন!'
+    ],
+    medical: [
+      'কাছাকাছি Hospital, Doctor বা Pharmacy খুঁজে নিন।',
+      `${loc}-এর Verified Health Directory দেখে নিন।`
+    ]
   };
 
-  const pool = pools[candidate.category];
-  return { ...pool, ctaEn, ctaBn, ctaBanglish };
+  const mixedPool = pools[candidate.category];
+  return {
+    en: mixedPool,
+    bn: mixedPool,
+    banglish: mixedPool,
+    ctaEn,
+    ctaBn,
+    ctaBanglish
+  };
 }
 
 /** Generate friendly, non-advertising EN, BN, and Banglish copy strictly grounded in real candidate data. */
@@ -1445,7 +1789,13 @@ export function rankDiscoverRecommendations(opts: RankDiscoverOptions): Discover
 
   for (const candidate of opts.candidates) {
     if (dismissedIds.has(candidate.id)) continue;
-    if (isSensitiveDiscoverToken(candidate.category)) continue;
+    // Allow non-profiled contextual 'medical' section entry, while keeping all other sensitive tokens excluded.
+    if (
+      isSensitiveDiscoverToken(candidate.category) &&
+      !NON_PROFILED_DISCOVER_CATEGORIES.has(candidate.category)
+    ) {
+      continue;
+    }
 
     // 1. Behavioural / Content-based + Cohort-gated Collaborative Affinity (30%)
     const interestInfo = getDecayedInterestScore(
@@ -1604,32 +1954,72 @@ export function rankDiscoverRecommendations(opts: RankDiscoverOptions): Discover
     catCounts.set(entry.candidate.category, (catCounts.get(entry.candidate.category) || 0) + 1);
   };
 
-  // Homepage Slide 1 Priority:
-  // 1) Never show banks_atms on Slide 1 when non-financial candidates exist.
-  // 2) When prioritizeFoodFirst is enabled (homepage carousel), prioritize Cafés & Dining / Street Food on Slide 1
-  //    (preferring real open/nearby/rated food listings over category cards, while respecting negative feedback).
-  const hasFoodDismissPenalty = (cat: DiscoverCategoryId) => {
-    const dismissAt = opts.profile.dismissedCategories[cat];
-    const catStats = personalizedAllowed ? opts.profile.categoryScores[cat] : undefined;
-    const recentDismiss = Boolean(dismissAt && nowMs - dismissAt < 12 * 3_600_000);
-    const netNegative = Boolean(catStats && (catStats.negativeEvents || 0) > (catStats.positiveEvents || 0));
-    return recentDismiss || netNegative;
+  // MANDATORY FOOD-FIRST RULE (Position 0):
+  // The first slide of Especially for You MUST ALWAYS belong to Food & Cafés (street_food or dining)
+  // whenever any food candidate exists — regardless of personalization state, time of day, or updates.
+  // Match time-of-day suitability:
+  //   Morning (6-11 IST): breakfast, tea, bakery, café
+  //   Afternoon (11-16 IST): lunch, restaurant, quick meals, dhaba
+  //   Evening (16-21 IST): tea, coffee, snacks, street food, momo, café
+  //   Night (21-6 IST): dinner, restaurant, biriyani
+  const foodTimeAffinity = (entry: ScoredEntry): number => {
+    const text = `${entry.candidate.title} ${entry.candidate.subtitle || ''}`.toLowerCase();
+    const isMorning = istHour >= 6 && istHour < 11;
+    const isAfternoon = istHour >= 11 && istHour < 16;
+    const isEvening = istHour >= 16 && istHour < 21;
+    if (isMorning && /(breakfast|tea|cha|bakery|bake|cafe|café|coffee|sweet|misti|snack)/.test(text)) return 2;
+    if (isAfternoon && /(lunch|restaurant|thali|dhaba|biryani|biriyani|meal|rice|dining)/.test(text)) return 2;
+    if (isEvening && /(tea|cha|coffee|cafe|café|snack|momo|roll|street|fast food|bakery|sweet)/.test(text)) return 2;
+    if (!isMorning && !isAfternoon && !isEvening && /(dinner|restaurant|biryani|biriyani|dhaba|tandoor|dining)/.test(text)) return 2;
+    if (isEvening && entry.candidate.category === 'street_food') return 1;
+    if (isMorning && entry.candidate.category === 'street_food') return 1;
+    if ((isAfternoon || (!isMorning && !isAfternoon && !isEvening)) && entry.candidate.category === 'dining') return 1;
+    return 0;
   };
 
-  if (opts.prioritizeFoodFirst) {
-    const foodCandidates = scored.filter(
-      (e) =>
-        (e.candidate.category === 'dining' || e.candidate.category === 'street_food') &&
-        !hasFoodDismissPenalty(e.candidate.category)
-    );
-    if (foodCandidates.length > 0) {
-      const foodListings = foodCandidates.filter((e) => e.candidate.kind === 'listing');
-      const topFood = (foodListings[0] || foodCandidates[0]);
-      pick(topFood, hasPersonalization && topFood.slotBucket === 'established' ? 'established' : 'exploration');
+  const foodPool = scored.filter((e) => FOOD_DISCOVER_CATEGORIES.has(e.candidate.category));
+  if (foodPool.length > 0) {
+    const sortFood = (a: ScoredEntry, b: ScoredEntry) => {
+      const aListing = a.candidate.kind === 'listing' ? 1 : 0;
+      const bListing = b.candidate.kind === 'listing' ? 1 : 0;
+      if (aListing !== bListing) return bListing - aListing;
+      const aTime = foodTimeAffinity(a);
+      const bTime = foodTimeAffinity(b);
+      if (aTime !== bTime) return bTime - aTime;
+      return b.breakdown.total - a.breakdown.total;
+    };
+    const sortedFood = [...foodPool].sort(sortFood);
+    const topFood = sortedFood[0];
+    pick(topFood, hasPersonalization ? topFood.slotBucket : 'exploration');
+  } else {
+    // Even if all food listings were dismissed or absent from scored, inject a genuine Food & Cafés exploration card at Position 0.
+    const foodFallback = opts.candidates.find((c) => FOOD_DISCOVER_CATEGORIES.has(c.category));
+    if (foodFallback) {
+      pick(
+        {
+          candidate: foodFallback,
+          breakdown: {
+            interest: 0,
+            geo: 0.5,
+            context: 0.9,
+            quality: 0.6,
+            discovery: 0.5,
+            popularity: 0.5,
+            collaborative: 0,
+            penalties: 0,
+            total: 0.95
+          },
+          confidence: 0.62,
+          directAffinity: 0,
+          freshness: formatFreshness(foodFallback, nowMs),
+          slotBucket: 'exploration'
+        },
+        'exploration'
+      );
     }
   }
 
-  // Ensure Slide 1 is NEVER banks_atms if any non-financial candidate exists.
+  // Fallback guard if pool has zero food candidates at all: never put banks_atms on Slide 1.
   if (selected.length === 0) {
     const nonFinancialFirst = scored.find((e) => e.candidate.category !== 'banks_atms' && canPick(e));
     if (nonFinancialFirst) {
@@ -1693,6 +2083,16 @@ export function rankDiscoverRecommendations(opts: RankDiscoverOptions): Discover
     });
     usedHeadlines.unshift(language === 'bn' ? copy.headlineBn : language === 'banglish' ? copy.headlineBanglish : copy.headlineEn);
 
+    const isSpecificListing =
+      entry.candidate.kind === 'listing' && isValidSpecificListingName(entry.candidate.title);
+    const rawListingId = isSpecificListing
+      ? String(entry.candidate.routeParams?.id || entry.candidate.id)
+      : undefined;
+    const validDirectionCoords = hasValidCoords(entry.candidate.lat, entry.candidate.lng)
+      ? { lat: Number(entry.candidate.lat), lng: Number(entry.candidate.lng) }
+      : undefined;
+    const illustrationAssetId = pickDiscoverIllustrationAssetId(entry.candidate, istHour);
+
     return {
       id: entry.candidate.id,
       candidate: entry.candidate,
@@ -1704,6 +2104,7 @@ export function rankDiscoverRecommendations(opts: RankDiscoverOptions): Discover
       confidence: entry.confidence,
       qualifiesForPush:
         !config.killSwitch &&
+        !NON_PROFILED_DISCOVER_CATEGORIES.has(entry.candidate.category) &&
         entry.confidence >= minPushConfidence &&
         entry.breakdown.penalties < 0.25,
       scoreBreakdown: entry.breakdown,
@@ -1711,7 +2112,13 @@ export function rankDiscoverRecommendations(opts: RankDiscoverOptions): Discover
       freshnessLabelEn: entry.freshness.en,
       freshnessLabelBn: entry.freshness.bn,
       freshnessLabelBanglish: entry.freshness.banglish,
-      deepLink: buildDeepLink(entry.candidate)
+      deepLink: buildDeepLink(entry.candidate),
+      listingId: rawListingId,
+      actualCategory: entry.candidate.subtitle || CATEGORY_LABELS[entry.candidate.category].en,
+      hasSpecificListing: isSpecificListing,
+      isCategoryFallback: entry.candidate.kind === 'category',
+      illustrationAssetId,
+      directionCoords: validDirectionCoords
     };
   });
 }
@@ -1741,7 +2148,10 @@ export function evaluateNotificationEligibility(input: NotificationEligibilityIn
     return { eligible: false, reason: 'user_opted_out' };
   }
   if (!input.recommendation) return { eligible: false, reason: 'no_recommendation' };
-  if (isSensitiveDiscoverToken(input.recommendation.candidate.category)) {
+  if (
+    isSensitiveDiscoverToken(input.recommendation.candidate.category) ||
+    NON_PROFILED_DISCOVER_CATEGORIES.has(input.recommendation.candidate.category)
+  ) {
     return { eligible: false, reason: 'sensitive_category_blocked' };
   }
 

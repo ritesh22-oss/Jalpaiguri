@@ -1449,6 +1449,48 @@ service cloud.firestore {
     match /userPrivateCommunity/{uid} {
       allow read, write: if productionWritesAllowed() && (isOwner(uid) || isAdmin());
     }
+
+    match /communityBookmarks/{bookmarkId} {
+      allow get, list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    // --- MYJPG Verified Emergency Directory ---
+    match /emergency_contacts/{contactId} {
+      allow get: if isValidId(contactId);
+      allow list: if true;
+      allow create, update: if productionWritesAllowed() && isAdmin() && isValidId(contactId) &&
+        incoming().id == contactId &&
+        incoming().name is string && incoming().name.size() >= 3 && incoming().name.size() <= 180 &&
+        incoming().phone is string && incoming().phone.size() >= 3 && incoming().phone.size() <= 24 &&
+        incoming().category in ['ambulance', 'police', 'fire', 'hospital', 'women_safety', 'child_help', 'cybercrime', 'disaster', 'more_services'] &&
+        incoming().verificationStatus in ['officially_published', 'operationally_confirmed', 'needs_reverification', 'reported_unavailable', 'archived'] &&
+        incoming().sourceUrl is string && incoming().sourceUrl.matches('^https://.*') && incoming().sourceUrl.size() <= 400;
+      allow delete: if false; // Archive instead of deleting for audit integrity
+    }
+
+    match /emergency_contact_reports/{reportId} {
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
+      allow create: if productionWritesAllowed() && isSignedIn() && isValidId(reportId) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'pending_review' &&
+        incoming().contactId is string && incoming().contactId.size() >= 2 && incoming().contactId.size() <= 80 &&
+        incoming().issueType in ['unanswered', 'wrong_number', 'wrong_email', 'wrong_address', 'closed_or_moved', 'other'] &&
+        incoming().createdAt is string;
+      allow update, delete: if productionWritesAllowed() && isAdmin() && isValidId(reportId);
+    }
+
+    match /emergency_audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if productionWritesAllowed() && isAdmin() && isValidId(logId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().action in ['create', 'update', 'archive', 'status_change', 'report_reviewed'] &&
+        incoming().contactId is string && incoming().contactId.size() <= 80 &&
+        incoming().createdAt is string;
+      allow update, delete: if false; // Strictly immutable audit log
+    }
   }
 }
 

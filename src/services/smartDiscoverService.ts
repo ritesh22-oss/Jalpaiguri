@@ -4,9 +4,11 @@ import { apiUrl } from '../lib/apiUrl';
 import {
   DEFAULT_DISCOVER_CONFIG,
   DEFAULT_USER_NOTIFICATION_PREFS,
+  DiscoverBannerBatch,
   DiscoverCategoryId,
   DiscoverConfig,
   DiscoverCoOccurrenceMap,
+  DiscoverImageGenStatus,
   DiscoverLanguage,
   DiscoverLanguagePreference,
   DiscoverMetricsMap,
@@ -133,6 +135,8 @@ class SmartDiscoverService {
     coOccurrence: DiscoverCoOccurrenceMap;
   }> | null = null;
   private copyCache = new Map<string, { copy: DiscoverRecommendationCopy; at: number }>();
+  private batchCache: { batch: DiscoverBannerBatch; imageGeneration: DiscoverImageGenStatus; fetchedAt: number } | null = null;
+  private batchInFlight: Promise<{ batch: DiscoverBannerBatch; imageGeneration: DiscoverImageGenStatus } | null> | null = null;
 
   private cacheKey(uid: string | null): string {
     return `${PROFILE_CACHE_KEY_PREFIX}${uid || 'guest'}`;
@@ -306,6 +310,36 @@ class SmartDiscoverService {
     })();
 
     return this.configInFlight;
+  }
+
+  /** Fetch shared active banner batch metadata (never triggers per-user image generation). */
+  async fetchActiveBannerBatch(): Promise<{ batch: DiscoverBannerBatch; imageGeneration: DiscoverImageGenStatus } | null> {
+    const now = Date.now();
+    if (this.batchCache && now - this.batchCache.fetchedAt < 10 * 60 * 1000) {
+      return { batch: this.batchCache.batch, imageGeneration: this.batchCache.imageGeneration };
+    }
+    if (this.batchInFlight) return this.batchInFlight;
+    this.batchInFlight = (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/discover/batch'), { method: 'GET' });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data?.batch || !data?.imageGeneration) return null;
+        this.batchCache = {
+          batch: data.batch as DiscoverBannerBatch,
+          imageGeneration: data.imageGeneration as DiscoverImageGenStatus,
+          fetchedAt: Date.now()
+        };
+        return { batch: this.batchCache.batch, imageGeneration: this.batchCache.imageGeneration };
+      } catch {
+        return this.batchCache
+          ? { batch: this.batchCache.batch, imageGeneration: this.batchCache.imageGeneration }
+          : null;
+      } finally {
+        this.batchInFlight = null;
+      }
+    })();
+    return this.batchInFlight;
   }
 
   private scheduleFlush() {

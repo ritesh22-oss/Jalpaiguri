@@ -79,6 +79,10 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 const STORAGE_KEY = 'jpg_language';
 
+export function getNextLanguage(current: Language): Language {
+  return current === 'en' ? 'bn' : 'en';
+}
+
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
     try {
@@ -105,8 +109,16 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const toggleLanguage = useCallback(() => {
-    setLanguage(language === 'en' ? 'bn' : 'en');
-  }, [language, setLanguage]);
+    setLanguageState((prev) => {
+      const next = getNextLanguage(prev);
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+      } catch (e) {
+        console.warn('Unable to persist language preference', e);
+      }
+      return next;
+    });
+  }, []);
 
   // Synchronize document attribute and font rendering
   useEffect(() => {

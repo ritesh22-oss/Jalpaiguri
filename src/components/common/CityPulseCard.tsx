@@ -13,6 +13,7 @@ import {
 } from '../../services/cityPulseService';
 import { useLanguage } from '../../context/LanguageContext';
 import {
+  formatKolkataDateTime,
   formatRelativeTime,
   getCategoryLabel,
   getFreshnessTierLabel,
@@ -24,7 +25,7 @@ interface CityPulseCardProps {
   onNavigate: (view: any, params?: Record<string, any>) => void;
 }
 
-const AUTO_SLIDE_MS = 5500;
+const AUTO_SLIDE_MS = 7000;
 const RESUME_AFTER_INTERACTION_MS = 4500;
 const SLIDE_TRANSITION_MS = 600;
 const DRAG_THRESHOLD_PX = 42;
@@ -263,8 +264,8 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
 
   return (
     <section
-      className="bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5 transition-colors"
-      aria-label={isBengali ? 'জলপাইগুড়ি সিটি পালস' : 'Jalpaiguri City Pulse'}
+      className="bg-white dark:bg-[#102337] border border-slate-200/80 dark:border-white/10 rounded-3xl p-4 sm:p-5 shadow-xs space-y-3.5 transition-colors"
+      aria-label={isBengali ? 'শহরের খবর, শহরের কথা' : "What's happening in JPG?"}
       onMouseEnter={() => count > 1 && setIsPaused(true)}
       onMouseLeave={() => count > 1 && scheduleResume()}
       onFocus={() => count > 1 && setIsPaused(true)}
@@ -273,22 +274,22 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-[#0052CC]/10 dark:bg-blue-500/15 text-[#0052CC] dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-2xl bg-[#009DDB]/10 dark:bg-[#009DDB]/15 text-[#0077B6] dark:text-[#22D3EE] flex items-center justify-center shrink-0">
             <Newspaper className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-extrabold text-[#11241C] dark:text-white tracking-tight truncate">
-                {isBengali ? 'জলপাইগুড়ি সিটি পালস' : 'Jalpaiguri City Pulse'}
+              <h2 className="text-[15px] font-extrabold text-slate-900 dark:text-[#F8FAFC] tracking-tight truncate">
+                {isBengali ? 'শহরের খবর, শহরের কথা' : "What's happening in JPG?"}
               </h2>
               {count > 0 && (
-                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
-                  · {count} {isBengali ? 'টি আপডেট' : 'updates'}
+                <span className="text-[11px] font-bold text-[#0077B6] dark:text-[#22D3EE] shrink-0 tabular-nums">
+                  · {count}
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-[#55685F] dark:text-[#A2B3AA] truncate">
-              {isBengali ? 'আপনার শহর। প্রতিটি যাচাইকৃত আপডেট। এক স্থানে।' : 'Your City. Verified Local News & Notices.'}
+            <p className="text-[11px] text-slate-500 dark:text-[#A8BDD0] truncate">
+              {isBengali ? 'যাচাইকৃত স্থানীয় সংবাদ ও জরুরি বিজ্ঞপ্তি' : 'শহরের খবর, শহরের কথা · Verified local updates'}
             </p>
           </div>
         </div>
@@ -347,11 +348,26 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
               role="region"
               aria-roledescription="carousel"
               aria-label={isBengali ? 'যাচাইকৃত সংবাদের ব্যানার' : 'Verified news banners'}
+              tabIndex={count > 1 ? 0 : undefined}
+              onKeyDown={(e) => {
+                if (count <= 1) return;
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setIsPaused(true);
+                  goToIndex(activeIndex + 1);
+                  scheduleResume();
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setIsPaused(true);
+                  goToIndex(activeIndex - 1);
+                  scheduleResume();
+                }
+              }}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
-              className="flex will-change-transform touch-pan-y cursor-grab active:cursor-grabbing"
+              className="flex will-change-transform touch-pan-y cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] rounded-2xl"
               style={{
                 gap: `${slideGapPx}px`,
                 transform: `translate3d(${trackOffsetPx}px, 0, 0)`,
@@ -373,6 +389,11 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                   item.publishedTimePrecision || 'datetime',
                   nowMs
                 );
+                const actualTime = formatKolkataDateTime(
+                  item.publishedAt,
+                  isBengali,
+                  item.publishedTimePrecision || 'datetime'
+                );
                 const categoryLabel = getCategoryLabel(item.category, isBengali);
                 const tierLabel = getFreshnessTierLabel(item.freshnessTier, isBengali);
                 const scopeLabel = getScopeLabel(item.scope, isBengali);
@@ -382,14 +403,14 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     key={item.id}
                     type="button"
                     onClick={() => handleOpenArticle(item)}
-                    className="relative shrink-0 rounded-2xl overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer group"
+                    className="relative shrink-0 rounded-2xl overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] cursor-pointer group"
                     style={{ width: `${slideWidthPx}px` }}
                     aria-label={`${categoryLabel}: ${headline}`}
                   >
                     <CityPulseBannerMedia item={item} isBengali={isBengali} priority={isActive || isNext}>
                       <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1.5">
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/90 truncate tabular-nums">
-                          <span className="text-sky-300 font-bold">{tierLabel}</span>
+                          <span className="text-[#22D3EE] font-bold">{tierLabel}</span>
                           <span aria-hidden="true">·</span>
                           <span className="text-white/80">{scopeLabel}</span>
                           <span aria-hidden="true">·</span>
@@ -397,8 +418,11 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                           {relativeTime && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="shrink-0 text-white">{relativeTime}</span>
+                              <span className="shrink-0 text-white" title={actualTime || undefined}>{relativeTime}</span>
                             </>
+                          )}
+                          {actualTime && actualTime !== relativeTime && (
+                            <span className="hidden sm:inline shrink-0 text-white/75">({actualTime})</span>
                           )}
                         </div>
                         <h3 className="text-white font-extrabold text-sm sm:text-[15px] leading-snug line-clamp-2 drop-shadow-sm">
@@ -491,9 +515,9 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
           saveHomeScrollPosition();
           onNavigate('city-pulse');
         }}
-        className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#F0F6FF] dark:bg-blue-950/40 border border-[#CCE4FF] dark:border-blue-900/40 text-[#0052CC] dark:text-blue-300 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
+        className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#009DDB]/8 dark:bg-[#009DDB]/12 border border-[#009DDB]/20 dark:border-[#22D3EE]/25 text-[#0077B6] dark:text-[#22D3EE] font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-[#009DDB]/15 transition-colors cursor-pointer"
       >
-        <span>{isBengali ? 'সব সিটি পালস আপডেট দেখুন' : 'View All City Pulse Updates'}</span>
+        <span>{isBengali ? 'সব খবর দেখুন' : 'View All News'}</span>
         <ChevronRight className="w-4 h-4" />
       </button>
     </section>

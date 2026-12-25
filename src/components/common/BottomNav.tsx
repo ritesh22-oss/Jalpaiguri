@@ -42,100 +42,142 @@ export const BottomNav: React.FC = () => {
     currentView === 'settings' ||
     currentView === 'saved';
 
+  const items = [
+    {
+      id: 'nav-home',
+      label: t('common.home'),
+      title: 'Home',
+      active: isHomeActive,
+      isBlood: false,
+      onClick: () => navigate('home'),
+      renderIcon: (active: boolean) => (
+        <Home
+          className={`w-[21px] h-[21px] transition-colors duration-150 ${
+            active ? 'stroke-[2.2]' : 'stroke-[1.75]'
+          }`}
+        />
+      )
+    },
+    {
+      id: 'nav-connect',
+      label: isBengali ? 'কানেক্ট' : 'Connect',
+      title: 'Connect',
+      active: isConnectActive,
+      isBlood: false,
+      onClick: () => navigate('connect'),
+      renderIcon: (active: boolean) => (
+        <MessagesSquare
+          className={`w-[21px] h-[21px] transition-colors duration-150 ${
+            active ? 'stroke-[2.2]' : 'stroke-[1.75]'
+          }`}
+        />
+      )
+    },
+    {
+      id: 'nav-blood',
+      label: isBengali ? 'রক্ত' : 'Blood',
+      title: 'Blood Donation & Donors',
+      active: isBloodActive,
+      isBlood: true,
+      onClick: () => navigate('blood'),
+      renderIcon: (active: boolean) => (
+        <Droplet
+          className={`w-[21px] h-[21px] transition-colors duration-150 ${
+            active
+              ? 'fill-rose-600 text-rose-600 dark:fill-rose-400 dark:text-rose-400 stroke-[1.9]'
+              : 'fill-rose-500/15 text-rose-600 dark:fill-rose-400/20 dark:text-rose-400 stroke-[1.8]'
+          }`}
+        />
+      )
+    },
+    {
+      id: 'nav-discover',
+      label: t('common.discover'),
+      title: 'Discover',
+      active: isDiscoverActive,
+      isBlood: false,
+      onClick: () => navigate('discover'),
+      renderIcon: (active: boolean) => (
+        <Compass
+          className={`w-[21px] h-[21px] transition-colors duration-150 ${
+            active ? 'stroke-[2.2]' : 'stroke-[1.75]'
+          }`}
+        />
+      )
+    },
+    {
+      id: 'nav-profile',
+      label: t('common.profile'),
+      title: 'Profile',
+      active: isProfileActive,
+      isBlood: false,
+      onClick: () => navigate('profile'),
+      renderIcon: (active: boolean) => (
+        <User
+          className={`w-[21px] h-[21px] transition-colors duration-150 ${
+            active ? 'stroke-[2.2]' : 'stroke-[1.75]'
+          }`}
+        />
+      )
+    }
+  ];
+
   return (
-    <nav className="relative z-40 shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-t border-[#E8E4DA] dark:border-white/10 px-2 py-1 transition-colors w-full app-bottom-nav">
-      <div className="w-full max-w-2xl lg:max-w-3xl mx-auto flex items-center justify-around">
-        {/* 1. Home */}
-        <button
-          id="nav-home"
-          onClick={() => navigate('home')}
-          className="flex flex-col items-center justify-center py-1 px-2 min-w-[56px] transition-all duration-300 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Home"
-        >
-          <div className={`p-1 rounded-xl transition-colors ${isHomeActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
-            <Home className={`w-5 h-5 ${isHomeActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-          </div>
-          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isHomeActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
-            {t('common.home')}
-          </span>
-        </button>
+    <nav
+      aria-label={isBengali ? 'প্রধান নেভিগেশন' : 'Primary navigation'}
+      className="relative z-40 shrink-0 w-full bg-white/95 dark:bg-[#091524]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-white/[0.07] px-1 pt-1 pb-[max(0.35rem,var(--app-safe-bottom))] transition-colors app-bottom-nav"
+    >
+      <div className="w-full max-w-2xl lg:max-w-3xl mx-auto grid grid-cols-5 items-stretch">
+        {items.map((item) => {
+          const iconColorClass = item.isBlood
+            ? 'text-rose-600 dark:text-rose-400'
+            : item.active
+              ? 'text-[#0284C7] dark:text-[#38BDF8]'
+              : 'text-slate-500 dark:text-[#91A5B9] group-hover:text-slate-800 dark:group-hover:text-[#F8FAFC]';
 
-        {/* 2. Connect / Community */}
-        <button
-          id="nav-connect"
-          onClick={() => navigate('connect')}
-          className="flex flex-col items-center justify-center py-1 px-2 min-w-[56px] transition-all duration-300 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Connect"
-        >
-          <div className={`p-1 rounded-xl transition-colors ${isConnectActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
-            <MessagesSquare className={`w-5 h-5 ${isConnectActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-          </div>
-          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isConnectActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
-            {isBengali ? 'কানেক্ট' : 'Connect'}
-          </span>
-        </button>
+          const labelColorClass = item.isBlood
+            ? item.active
+              ? 'text-rose-600 dark:text-rose-400 font-semibold'
+              : 'text-rose-600/85 dark:text-rose-400/85 font-medium'
+            : item.active
+              ? 'text-[#0284C7] dark:text-[#F8FAFC] font-semibold'
+              : 'text-slate-500 dark:text-[#91A5B9] font-medium';
 
-        {/* 3. Center Blood Button (🩸 Cool Light Red Circular Action) */}
-        <button
-          id="nav-blood"
-          onClick={() => navigate('blood')}
-          className="flex flex-col items-center justify-center py-0.5 px-1 min-w-[56px] transition-all duration-300 -mt-4 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Blood Donation & Donors"
-        >
-          <div className="relative">
-            <div
-              className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 border-2 ${
-                isBloodActive
-                  ? 'bg-rose-200 dark:bg-rose-900/90 text-red-600 dark:text-red-400 ring-4 ring-rose-300/70 dark:ring-rose-800/60 border-red-500 dark:border-red-400 shadow-lg shadow-rose-500/30'
-                  : 'bg-rose-100/90 dark:bg-rose-950/80 text-red-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/80 hover:bg-rose-200/90 dark:hover:bg-rose-900/80 shadow-md shadow-rose-500/15'
-              }`}
+          const pillClass = item.isBlood
+            ? item.active
+              ? 'bg-rose-50 dark:bg-rose-500/15 opacity-100 scale-100'
+              : 'bg-transparent opacity-0 scale-90'
+            : item.active
+              ? 'bg-sky-100/90 dark:bg-[#11283D] opacity-100 scale-100'
+              : 'bg-transparent opacity-0 scale-90';
+
+          return (
+            <button
+              key={item.id}
+              id={item.id}
+              type="button"
+              onClick={item.onClick}
+              aria-current={item.active ? 'page' : undefined}
+              title={item.title}
+              className="group relative flex flex-col items-center justify-center min-h-[52px] py-1 px-0.5 rounded-xl transition-transform duration-150 active:scale-[0.94] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-inset"
             >
-              <Droplet className="w-6 h-6 fill-red-600 text-red-600 dark:fill-red-500 dark:text-red-400 drop-shadow-xs animate-pulse" />
-            </div>
-            {/* Cool emergency live indicator badge */}
-            <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-red-600 border-2 border-white dark:border-[#0F172A]"></span>
-            </span>
-          </div>
-          <span
-            className={`text-[11px] font-black tracking-tight mt-1 whitespace-nowrap ${
-              isBloodActive ? 'text-red-600 dark:text-red-400' : 'text-red-700/90 dark:text-rose-300'
-            }`}
-          >
-            {isBengali ? 'রক্ত' : 'Blood'}
-          </span>
-        </button>
-
-        {/* 4. Discover */}
-        <button
-          id="nav-discover"
-          onClick={() => navigate('discover')}
-          className="flex flex-col items-center justify-center py-1 px-2 min-w-[56px] transition-all duration-300 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Discover"
-        >
-          <div className={`p-1 rounded-xl transition-colors ${isDiscoverActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
-            <Compass className={`w-5 h-5 ${isDiscoverActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-          </div>
-          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isDiscoverActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
-            {t('common.discover')}
-          </span>
-        </button>
-
-        {/* 5. Profile */}
-        <button
-          id="nav-profile"
-          onClick={() => navigate('profile')}
-          className="flex flex-col items-center justify-center py-1 px-2 min-w-[56px] transition-all duration-300 cursor-pointer group hover:scale-110 active:scale-90"
-          title="Profile"
-        >
-          <div className={`p-1 rounded-xl transition-colors ${isProfileActive ? 'text-[#007AFF] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-gray-400 group-hover:text-gray-900'}`}>
-            <User className={`w-5 h-5 ${isProfileActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-          </div>
-          <span className={`text-[11px] font-medium tracking-tight whitespace-nowrap ${isProfileActive ? 'text-[#007AFF] dark:text-[#38BDF8] font-bold' : 'text-[#64748B] dark:text-gray-400'}`}>
-            {t('common.profile')}
-          </span>
-        </button>
+              <span className={`relative flex items-center justify-center w-12 h-7 rounded-full ${iconColorClass}`}>
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-0 rounded-full transition-[transform,opacity,background-color] duration-150 ease-out ${pillClass}`}
+                />
+                <span className="relative z-10 flex items-center justify-center">
+                  {item.renderIcon(item.active)}
+                </span>
+              </span>
+              <span
+                className={`text-[10.5px] leading-tight mt-0.5 tracking-tight whitespace-nowrap max-w-full truncate transition-colors duration-150 ${labelColorClass}`}
+              >
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </nav>
   );

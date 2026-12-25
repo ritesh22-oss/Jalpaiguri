@@ -473,12 +473,21 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
       const dedupByPlaceId = new Map<string, DiscoveredFoodBusiness>();
       const sourcesUsed = new Set<string>(['Google Places API (New)']);
       let failedRequests = 0;
+      let quotaExhausted = false;
+
+      const handleDiscoveryError = (err: unknown) => {
+        failedRequests += 1;
+        const msg = String((err as any)?.message || '');
+        if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+          quotaExhausted = true;
+        }
+      };
 
       // 1. Multi-center nearby discovery across Jalpaiguri municipal localities
-      const tasks: Array<Promise<void>> = [];
+      const tasks: Array<() => Promise<void>> = [];
       for (const center of JALPAIGURI_DISCOVERY_CENTERS) {
         for (const types of NEARBY_TYPE_BATCHES) {
-          tasks.push(
+          tasks.push(() =>
             this.queryGoogleNearby(apiKey, center.lat, center.lng, center.radiusMeters, types)
               .then((places) => {
                 for (const p of places) {
@@ -488,20 +497,20 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
                   }
                 }
               })
-              .catch(() => {
-                failedRequests += 1;
-              })
+              .catch(handleDiscoveryError)
           );
         }
       }
 
-      // Run nearby queries in small batches to avoid bursting rate limits
-      for (let i = 0; i < tasks.length; i += 6) {
-        await Promise.allSettled(tasks.slice(i, i + 6));
+      // Run nearby queries in small batches and bail immediately on 429 quota exhaustion
+      for (let i = 0; i < tasks.length; i += 4) {
+        if (quotaExhausted) break;
+        await Promise.allSettled(tasks.slice(i, i + 4).map((fn) => fn()));
       }
 
-      // 2. Targeted category & named establishment text searches (golden tulip, golden valley, ranjit hotel, mio amore, etc.)
+      // 2. Targeted category & named establishment text searches (skip if already quota-limited)
       for (let i = 0; i < TARGET_TEXT_QUERIES.length; i += 4) {
+        if (quotaExhausted) break;
         const batch = TARGET_TEXT_QUERIES.slice(i, i + 4);
         await Promise.allSettled(
           batch.map((q) =>
@@ -514,9 +523,7 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
                   }
                 }
               })
-              .catch(() => {
-                failedRequests += 1;
-              })
+              .catch(handleDiscoveryError)
           )
         );
       }
@@ -528,25 +535,33 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
         this.syncState = {
           ...this.syncState,
           failedRequests,
-          lastError: 'Temporary discovery API failure; retaining previous verified cache.',
+          lastError: quotaExhausted
+            ? 'Google Places quota exceeded (429); retaining previous cached listings.'
+            : 'Temporary discovery API failure; retaining previous verified cache.',
           isRefreshing: false
         };
         return { businesses: this.memoryCache, syncState: this.getSyncState() };
       }
 
       // 3. Optional Gemini classification pass (runs only on backend refresh, never per user tap)
-      const usedGemini = await this.enrichCategoriesWithGemini(discovered);
+      const usedGemini = !quotaExhausted ? await this.enrichCategoriesWithGemini(discovered) : false;
       if (usedGemini) sourcesUsed.add('Gemini Classification');
 
       discovered.sort((a, b) => (b.rating * Math.log10((b.reviewCount || 0) + 10)) - (a.rating * Math.log10((a.reviewCount || 0) + 10)));
 
-      this.memoryCache = discovered;
+      if (discovered.length > 0) {
+        this.memoryCache = discovered;
+      }
       this.syncState = {
         lastRefreshedAt: nowIso,
-        totalBusinesses: discovered.length,
+        totalBusinesses: this.memoryCache.length,
         sourcesUsed: Array.from(sourcesUsed),
         failedRequests,
-        lastError: failedRequests > 0 ? `${failedRequests} partial discovery requests failed.` : null,
+        lastError: quotaExhausted
+          ? 'Google Places API quota exceeded (429). Retry later or use cached/database listings.'
+          : failedRequests > 0
+            ? `${failedRequests} partial discovery requests failed.`
+            : null,
         isRefreshing: false,
         note: 'Covers online-discoverable businesses within Jalpaiguri municipal service area; add missing local stalls anytime.'
       };

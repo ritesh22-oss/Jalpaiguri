@@ -14,6 +14,8 @@ import android.util.Log
 import android.view.ViewGroup
 import android.webkit.*
 import android.widget.FrameLayout
+import android.widget.Toast
+import android.content.ActivityNotFoundException
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -284,9 +286,22 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return true
-                    if (uri.scheme == "https" && uri.host == "appassets.androidplatform.net") return false
-                    if (request.isForMainFrame && (uri.scheme == "https" || uri.scheme == "http")) {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+                    if (scheme == "https" && uri.host == "appassets.androidplatform.net") return false
+                    if (scheme == "tel") {
+                        launchSafeDialer(uri)
+                        return true
+                    }
+                    if (scheme == "mailto") {
+                        launchSafeEmail(uri)
+                        return true
+                    }
+                    if (scheme == "sms") {
+                        runCatching { startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
+                        return true
+                    }
+                    if (request.isForMainFrame && (scheme == "https" || scheme == "http")) {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     }
                     return true
                 }
@@ -385,6 +400,46 @@ class MainActivity : ComponentActivity() {
                 if (mainFrame) lifecycleScope.launch {
                     val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@launch
                     reply.postMessage(mapBridge.lookup(data).toString())
+                }
+            }
+            WebViewCompat.addWebMessageListener(webView, "MYJPGEmergency", setOf("https://appassets.androidplatform.net")) { _, message, _, mainFrame, _ ->
+                if (!mainFrame) return@addWebMessageListener
+                val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+                runOnUiThread {
+                    when (data.optString("action")) {
+                        "dial" -> {
+                            val raw = data.optString("uri")
+                            if (raw.startsWith("tel:", ignoreCase = true)) {
+                                launchSafeDialer(Uri.parse(raw))
+                            }
+                        }
+                        "email" -> {
+                            val raw = data.optString("uri")
+                            if (raw.startsWith("mailto:", ignoreCase = true)) {
+                                launchSafeEmail(Uri.parse(raw))
+                            }
+                        }
+                        "share" -> {
+                            val title = data.optString("title", "Share Location")
+                            val text = data.optString("text", "")
+                            if (text.isNotBlank()) {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, title)
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                runCatching { startActivity(Intent.createChooser(sendIntent, title)) }
+                            }
+                        }
+                    }
+                }
+            }
+            WebViewCompat.addWebMessageListener(webView, "MYJPGTheme", setOf("https://appassets.androidplatform.net")) { _, message, _, mainFrame, _ ->
+                if (!mainFrame) return@addWebMessageListener
+                val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+                val dark = data.optBoolean("dark", false)
+                runOnUiThread {
+                    applySystemBarAppearance(dark)
                 }
             }
             WebViewCompat.addWebMessageListener(
@@ -570,12 +625,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applySystemBarAppearance(isDark: Boolean) {
+        val barColor = if (isDark) Color.parseColor("#091524") else Color.parseColor("#FFFFFF")
+        window.decorView.setBackgroundColor(barColor)
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
+        if (::webView.isInitialized) {
+            webView.setBackgroundColor(barColor)
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
     private fun applySystemBarInsets(root: FrameLayout) {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val safeInsets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.statusBars() or
                     WindowInsetsCompat.Type.navigationBars() or
-                    WindowInsetsCompat.Type.displayCutout()
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
             )
             val layoutParams = webView.layoutParams as FrameLayout.LayoutParams
             if (
@@ -794,6 +864,34 @@ class MainActivity : ComponentActivity() {
             .put("country", address.countryName.orEmpty())
             .put("postalCode", address.postalCode.orEmpty())
             .put("road", address.thoroughfare.orEmpty())
+    }
+
+    private fun launchSafeDialer(uri: Uri) {
+        val number = uri.schemeSpecificPart.orEmpty().trim()
+        val valid = number.matches(Regex("^\\+?[0-9]{3,15}$"))
+        if (!valid) {
+            Toast.makeText(this, "Invalid phone number.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+        try {
+            startActivity(dialIntent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No phone dialer available. Copy: $number", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to open dialer. Copy: $number", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchSafeEmail(uri: Uri) {
+        val emailIntent = Intent(Intent.ACTION_SENDTO, uri)
+        try {
+            startActivity(Intent.createChooser(emailIntent, "Choose email app"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No email app found on this device.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to open email app.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onDestroy() {

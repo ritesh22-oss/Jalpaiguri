@@ -30,15 +30,20 @@
   }
   
   html.dark body {
-    background-color: #020617;
+    background-color: #091524;
     color: #F8FAFC;
   }
 
   /* Bengali typography enhancements: clean Unicode rendering, proper matra and conjunct height */
   .font-bengali,
   [data-lang="bn"],
-  [data-lang="bn"] * {
+  [data-lang="bn"] *:not(.font-brand):not(.font-brand *) {
     font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  .font-brand,
+  .font-brand * {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   }
 }
 
@@ -100,7 +105,7 @@ html[data-native-app="true"] {
   min-height: 100%;
 }
 
-html:not(.dark) .app-route :is(header.sticky, .sticky.top-0) {
+html:not(.dark) .app-route :is(header.sticky, .sticky.top-0):not([data-header-surface="cool"]) {
   background-color: var(--app-header-surface) !important;
   border-color: #E8E4DA !important;
 }
@@ -116,11 +121,8 @@ html:not(.dark) .app-route :is(header.sticky, .sticky.top-0) {
   padding-left: var(--app-safe-left);
 }
 
-/* Native Android applies physical system insets to its WebView layout. The bottom navigation
-   is in normal flex flow, while fixed elements here are limited to route-local action bars. */
-.app-bottom-nav {
-  padding-bottom: 0.35rem;
-}
+/* Native Android applies physical system insets to its WebView layout. BottomNav reads
+   var(--app-safe-bottom), which is 0px on native Android and env(safe-area-inset-bottom) on web/PWA. */
 
 /* Smooth hidden scrollbars for horizontal carousels across all MYJPG pages */
 .no-scrollbar::-webkit-scrollbar {
@@ -228,6 +230,172 @@ html:not(.dark) .app-route :is(header.sticky, .sticky.top-0) {
 .animate-ecg-line {
   stroke-dasharray: 260;
   animation: ecg-dash 2.8s linear infinite;
+}
+
+/* Health Connect animated hero vector illustration (light & dark themes) */
+.health-hero-svg {
+  --hh-sky-top: #D6EEFF;
+  --hh-sky-mid: #EFF8FF;
+  --hh-sky-bot: #FFFFFF;
+  --hh-halo: #7DD3FC;
+  --hh-cloud: #FFFFFF;
+  --hh-ring: #0EA5E9;
+  --hh-hill-top: #B8E3DC;
+  --hh-hill-bot: #7EC8BF;
+  --hh-river-a: #7DD3FC;
+  --hh-river-b: #38BDF8;
+  --hh-bridge: #0369A1;
+  --hh-ground: #E0F2FE;
+  --hh-clinic-top: #FFFFFF;
+  --hh-clinic-bot: #F0F9FF;
+  --hh-clinic-stroke: #BAE6FD;
+  --hh-win-bg: #BAE6FD;
+  --hh-win-hill: #38BDF8;
+  --hh-win-sill: #0EA5E9;
+  --hh-door: #0284C7;
+  --hh-coat-top: #FFFFFF;
+  --hh-coat-bot: #E2E8F0;
+  --hh-lapel: #CBD5E1;
+  --hh-card-top: #FFFFFF;
+  --hh-card-bot: #F0F9FF;
+  --hh-card-stroke: #BAE6FD;
+  --hh-heart-bg: #E0F2FE;
+  --hh-ecg-track: #BAE6FD;
+  --hh-shadow: #0C4A6E;
+}
+
+html.dark .health-hero-svg {
+  --hh-sky-top: #071426;
+  --hh-sky-mid: #0C213D;
+  --hh-sky-bot: #102A4A;
+  --hh-halo: #0EA5E9;
+  --hh-cloud: #334F73;
+  --hh-ring: #38BDF8;
+  --hh-hill-top: #103347;
+  --hh-hill-bot: #0D293B;
+  --hh-river-a: #0E3E66;
+  --hh-river-b: #0A2E4D;
+  --hh-bridge: #7DD3FC;
+  --hh-ground: #0B1B33;
+  --hh-clinic-top: #152D4F;
+  --hh-clinic-bot: #0E203A;
+  --hh-clinic-stroke: #2B4C78;
+  --hh-win-bg: #1E4976;
+  --hh-win-hill: #0EA5E9;
+  --hh-win-sill: #38BDF8;
+  --hh-door: #0EA5E9;
+  --hh-coat-top: #F1F5F9;
+  --hh-coat-bot: #CBD5E1;
+  --hh-lapel: #94A3B8;
+  --hh-card-top: #122847;
+  --hh-card-bot: #0D1E36;
+  --hh-card-stroke: #264B7A;
+  --hh-heart-bg: #0C3658;
+  --hh-ecg-track: #1E4268;
+  --hh-shadow: #020617;
+}
+
+@keyframes hh-float-y {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes hh-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes hh-ecg-travel {
+  0% { stroke-dashoffset: 68; opacity: 0.9; }
+  85% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes hh-pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.45; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes hh-cloud-drift {
+  0%, 100% { transform: translateX(-4px); }
+  50% { transform: translateX(6px); }
+}
+
+@keyframes hh-rise-fade {
+  0% { transform: translateY(6px) scale(0.85); opacity: 0; }
+  35% { opacity: 0.85; }
+  100% { transform: translateY(-10px) scale(1.05); opacity: 0; }
+}
+
+@keyframes hh-heart-beat {
+  0%, 100% { transform: scale(1); }
+  18% { transform: scale(1.16); }
+  34% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  72% { transform: scale(1); }
+}
+
+.health-hero-svg .hh-float-card {
+  animation: hh-float-y 4.8s ease-in-out infinite;
+}
+
+.health-hero-svg .hh-float-badge {
+  animation: hh-float-y 4.2s ease-in-out 0.7s infinite;
+}
+
+.health-hero-svg .hh-sway-left {
+  animation: hh-sway 5.6s ease-in-out infinite;
+}
+
+.health-hero-svg .hh-sway-right {
+  animation: hh-sway 6.2s ease-in-out 0.9s infinite;
+}
+
+.health-hero-svg .hh-ecg-line {
+  stroke-dasharray: 68;
+  animation: hh-ecg-travel 2.6s linear infinite;
+}
+
+.health-hero-svg .hh-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-pulse-ring 3.4s ease-out infinite;
+}
+
+.health-hero-svg .hh-delay-ring {
+  animation-delay: 1.7s;
+}
+
+.health-hero-svg .hh-drift {
+  animation: hh-cloud-drift 10s ease-in-out infinite;
+}
+
+.health-hero-svg .hh-drift-slow {
+  animation: hh-cloud-drift 13s ease-in-out 1.4s infinite;
+}
+
+.health-hero-svg .hh-rise-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-rise-fade 3.8s ease-in-out infinite;
+}
+
+.health-hero-svg .hh-rise-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-rise-fade 4.4s ease-in-out 1.2s infinite;
+}
+
+.health-hero-svg .hh-rise-c {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-rise-fade 4.9s ease-in-out 2.1s infinite;
+}
+
+.health-hero-svg .hh-heart-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hh-heart-beat 2.2s ease-in-out infinite;
 }
 
 /* Lazy-decode off-screen images cleanly */

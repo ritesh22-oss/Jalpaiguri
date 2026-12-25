@@ -19,7 +19,9 @@ test('every onboarding tour targetId exists in current HomeView or BottomNav sou
   for (const step of TOUR_STEPS) {
     const hasId =
       combined.includes(`id="${step.targetId}"`) ||
-      combined.includes(`id='${step.targetId}'`);
+      combined.includes(`id='${step.targetId}'`) ||
+      combined.includes(`id: '${step.targetId}'`) ||
+      combined.includes(`id: "${step.targetId}"`);
     assert.ok(hasId, `Missing DOM target "${step.targetId}" for tour step "${step.id}"`);
   }
 });

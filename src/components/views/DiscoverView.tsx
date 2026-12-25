@@ -269,12 +269,14 @@ export const DiscoverView: React.FC = () => {
 
               {/* Language Switcher */}
               <button
+                type="button"
                 onClick={toggleLanguage}
-                className="h-8 px-2 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-[#007AFF] dark:text-[#60A5FA] flex items-center gap-1 shadow-2xs cursor-pointer hover:scale-105 active:scale-95 transition-all duration-300"
-                title={isBengali ? 'Switch to English' : 'বাংলায় দেখুন'}
+                className="min-w-[60px] h-9 px-2.5 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-[#007AFF] dark:text-[#60A5FA] flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-[0.94] transition-transform duration-150 shrink-0 whitespace-nowrap"
+                title={isBengali ? 'Switch to English' : 'Switch to Bengali'}
+                aria-label={isBengali ? 'Switch to English' : 'Switch to Bengali'}
               >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{isBengali ? 'বাংলা' : 'EN'}</span>
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                <span>{isBengali ? 'EN' : 'বাংলা'}</span>
               </button>
 
               {/* Theme Toggle Button */}

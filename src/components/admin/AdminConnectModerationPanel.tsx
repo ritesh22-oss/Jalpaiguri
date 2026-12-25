@@ -125,10 +125,15 @@ export const AdminConnectModerationPanel: React.FC = () => {
                 key={report.id}
                 className="p-4 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {report.requestType === 'author_removal_request' && (
+                      <span className="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 text-[11px] font-bold uppercase tracking-wider">
+                        Removal Request
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider">
-                      {report.reason.replace('_', ' ')}
+                      {report.reason.replace(/_/g, ' ')}
                     </span>
                     <span className="text-xs text-slate-400">
                       Target: {report.targetType} ({report.targetId})
@@ -138,6 +143,13 @@ export const AdminConnectModerationPanel: React.FC = () => {
                     {new Date(report.createdAt).toLocaleString()}
                   </span>
                 </div>
+
+                {report.postTitle && (
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    Post: {report.postTitle}
+                    {report.targetAuthorUsername ? ` · @${report.targetAuthorUsername}` : ''}
+                  </div>
+                )}
 
                 {report.details && (
                   <div className="text-xs text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 p-3 rounded-lg border border-slate-200/60 dark:border-slate-700/60">

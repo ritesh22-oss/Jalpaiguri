@@ -1,15 +1,12 @@
-import { DeveloperModePanel } from './DeveloperAccess';
 import React from 'react';
-import { ArrowLeft, Search, Shield, Sun, Moon, Globe, Home } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
-import { useTheme } from '../../context/ThemeContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
+import { DeveloperModePanel } from './DeveloperAccess';
 import { JPGLogo } from './JPGLogo';
 import { NotificationBell } from './NotificationBell';
-import { NovuNotificationInbox } from './NovuNotificationInbox';
-import { PWAInstallButton } from './PWAInstallButton';
-
+import { LanguageToggleButton } from './LanguageToggleButton';
+import { ProfileAvatarButton } from './ProfileAvatarButton';
 
 interface HeaderProps {
   title?: string;
@@ -29,96 +26,65 @@ export const Header: React.FC<HeaderProps> = ({
   rightAction
 }) => {
   const { goBack, navigate } = useNav();
-  const { isDarkMode, toggleTheme } = useTheme();
-  const { language, toggleLanguage, isBengali } = useLanguage();
   const { user } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF8F5]/90 dark:bg-[#020617]/90 backdrop-blur-md border-b border-[#E8E4DA]/60 dark:border-white/10 px-4 py-3 flex items-center justify-between transition-colors">
-      <div className="flex items-center gap-2">
-        {showBack && (
-          <button
-            id="header-back-btn"
-            onClick={goBack}
-            className="w-10 h-10 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#11241C] dark:text-[#F8FAFC] shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
-            aria-label="Go back"
-          >
-            <ArrowLeft className="w-5 h-5 stroke-[2]" />
-          </button>
-        )}
+    <header
+      data-header-surface="cool"
+      className="sticky top-0 z-30 w-full shrink-0 bg-white/95 dark:bg-[#091524]/95 backdrop-blur-md border-b border-slate-200/75 dark:border-white/[0.06] transition-colors"
+    >
+      <div className="w-full max-w-5xl mx-auto px-2 sm:px-4 h-14 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
+          {showBack && (
+            <button
+              id="header-back-btn"
+              type="button"
+              onClick={goBack}
+              className="min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-slate-800 dark:text-[#F8FAFC] hover:bg-slate-900/5 dark:hover:bg-white/[0.06] active:scale-[0.92] transition-[transform,colors] duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              aria-label="Go back"
+            >
+              <ArrowLeft className="w-[22px] h-[22px] stroke-[1.85]" />
+            </button>
+          )}
 
-        <button
-          onClick={() => navigate('home')}
-          className="w-10 h-10 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 flex items-center justify-center text-[#007AFF] dark:text-blue-400 shadow-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:scale-95 transition-all cursor-pointer"
-          aria-label="Home"
-          title="Return to Dashboard"
-        >
-          <Home className="w-5 h-5 stroke-[2.5]" />
-        </button>
+          {showLogo && !showBack && (
+            <button
+              type="button"
+              onClick={() => navigate('home')}
+              className="flex items-center text-left pl-2 cursor-pointer shrink-0 min-h-[44px]"
+              aria-label="MYJPG home"
+            >
+              <JPGLogo size="sm" hideSubtitleOnXs />
+            </button>
+          )}
 
-        {showLogo && !showBack && (
-          <div onClick={() => navigate('home')} className="cursor-pointer ml-1">
-            <JPGLogo size="sm" />
-          </div>
-        )}
+          {title && (
+            <h1 className={`text-[15px] sm:text-base font-bold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight truncate ${showBack ? '' : 'pl-2'}`}>
+              {title}
+            </h1>
+          )}
+        </div>
 
-        {title && (
-          <h1 className="text-sm font-extrabold text-[#11241C] dark:text-[#F8FAFC] tracking-tight ml-1 truncate max-w-[120px] sm:max-w-none">
-            {title}
-          </h1>
-        )}
-      </div>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <DeveloperModePanel />
 
-      <div className="flex items-center gap-2">
-        <DeveloperModePanel />
-        {/* PWA Install Button */}
-        <PWAInstallButton />
+          {showSearch && (
+            <button
+              type="button"
+              onClick={onSearchClick}
+              className="min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-slate-700 dark:text-[#91A5B9] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] hover:bg-slate-900/5 dark:hover:bg-white/[0.06] active:scale-[0.92] transition-[transform,colors] duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              aria-label="Search"
+            >
+              <Search className="w-[21px] h-[21px] stroke-[1.75]" />
+            </button>
+          )}
 
-        {/* Quick Language Switch Button */}
-        <button
-          id="header-lang-btn"
-          onClick={toggleLanguage}
-          className="h-9 px-2.5 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-xs font-bold text-[#007AFF] dark:text-[#38BDF8] flex items-center gap-1.5 shadow-sm hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 transition-all cursor-pointer"
-          title={isBengali ? 'Switch to English' : 'বাংলায় দেখুন'}
-          aria-label="Toggle language"
-        >
-          <Globe className="w-3.5 h-3.5" />
-          <span className="font-semibold">{isBengali ? 'বাংলা' : 'EN'}</span>
-        </button>
+          <NotificationBell userId={user?.id} />
+          <LanguageToggleButton id="header-lang-btn" />
+          <ProfileAvatarButton />
 
-        {/* Quick Theme Toggle Icon */}
-        <button
-          onClick={toggleTheme}
-          className="w-9 h-9 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[#55685F] dark:text-amber-400 flex items-center justify-center shadow-sm hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 transition-all cursor-pointer"
-          title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          aria-label="Toggle theme"
-        >
-          {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#55685F]" />}
-        </button>
-
-        {showSearch && (
-          <button
-            onClick={onSearchClick}
-            className="w-9 h-9 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[#11241C] dark:text-[#F8FAFC] flex items-center justify-center shadow-sm hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 transition-all cursor-pointer"
-            aria-label="Search"
-          >
-            <Search className="w-4 h-4 stroke-[2]" />
-          </button>
-        )}
-
-        {/* Novu Real Notification Inbox */}
-        <NovuNotificationInbox subscriberId={user?.id || user?.phone} />
-
-        {/* Switch to Admin Dashboard view toggle */}
-        <button
-          onClick={() => navigate('admin-dashboard')}
-          className="w-9 h-9 rounded-full bg-white dark:bg-[#0F172A] border border-[#E8E4DA] dark:border-white/10 text-[#007AFF] dark:text-[#38BDF8] flex items-center justify-center shadow-sm hover:bg-[#F3F0E6] dark:hover:bg-[#1F312A] active:scale-95 transition-all cursor-pointer"
-          title="Admin Verification Portal"
-        >
-          <Shield className="w-4 h-4 stroke-[2]" />
-        </button>
-
-        {rightAction}
+          {rightAction}
+        </div>
       </div>
     </header>
   );

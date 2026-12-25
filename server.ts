@@ -26,6 +26,7 @@ import { safetyRouter, currentReports } from './server/safetyReports';
 import { cityUpgradeRouter } from './server/cityUpgrade';
 import { bloodConnectRouter } from './server/bloodConnect';
 import { healthConnectRouter } from './server/healthConnect';
+import { emergencyDirectoryRouter } from './server/emergencyDirectory';
 import { connectRouter } from './server/connect';
 import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
@@ -1614,6 +1615,7 @@ app.use('/api/krishi', krishiRouter);
 app.use('/api/city', cityUpgradeRouter);
 app.use('/api/blood-connect', bloodConnectRouter);
 app.use('/api/health-connect', healthConnectRouter);
+app.use('/api/emergency-directory', emergencyDirectoryRouter);
 app.use('/api/connect', connectRouter);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));

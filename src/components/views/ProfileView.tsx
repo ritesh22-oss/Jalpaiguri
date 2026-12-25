@@ -304,13 +304,15 @@ export const ProfileView: React.FC = () => {
   };
 
   const handleLanguageChange = async (lang: 'en' | 'bn') => {
-    const previousLang = language;
     setLanguage(lang);
     if (user && firebaseUser) {
       const ok = await updateProfile({ language: lang === 'en' ? 'English' : 'বাংলা' });
       if (!ok) {
-        setLanguage(previousLang);
-        flashPrefNote(isBengali ? 'ভাষা সংরক্ষণ করা যায়নি।' : 'Could not save language preference.');
+        flashPrefNote(
+          isBengali
+            ? 'এই ডিভাইসে ভাষা সংরক্ষিত হয়েছে; প্রোফাইল সিঙ্ক পরে চেষ্টা করা হবে।'
+            : 'Language saved on this device; profile sync will retry when online.'
+        );
       }
     }
   };

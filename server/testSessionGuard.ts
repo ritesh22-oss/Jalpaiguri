@@ -13,6 +13,9 @@ function isAllowedVerifiedCommunityMutation(method: string, pathname: string): b
   if ((m === 'PATCH' || m === 'DELETE') && /^\/api\/connect\/posts\/[^/]+$/.test(pathname)) {
     return true;
   }
+  if (m === 'POST' && /^\/api\/connect\/posts\/[^/]+\/(removal-request|bookmark)$/.test(pathname)) {
+    return true;
+  }
   return false;
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -18,8 +18,11 @@ import {
   Landmark,
   Clock,
   CheckSquare,
-  Square
+  Square,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
+import { speakGuidance, stopSpeaking } from '../../utils/voiceUtils';
 import {
   DocRequirementClass,
   EnhancedGovScheme,
@@ -82,8 +85,57 @@ export const SchemeDetailModal: React.FC<SchemeDetailModalProps> = ({
   onReportIssue
 }) => {
   const [copiedMsg, setCopiedMsg] = useState('');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsMessage, setTtsMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    stopSpeaking();
+    setIsSpeaking(false);
+    setTtsMessage(null);
+    return () => {
+      stopSpeaking();
+    };
+  }, [scheme?.id]);
 
   if (!scheme) return null;
+
+  const handleToggleBengaliAudio = () => {
+    if (isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    setTtsMessage(null);
+    const docsText = scheme.requiredDocuments
+      .slice(0, 5)
+      .map((d) => d.label)
+      .join(', ');
+    const stepsText = scheme.applicationSteps.slice(0, 4).join('. ');
+    const summaryText = [
+      `${scheme.bengaliName || scheme.name}.`,
+      `সুবিধা: ${scheme.financialBenefitSummary}.`,
+      scheme.eligibilitySummary.length > 0
+        ? `যোগ্যতা: ${scheme.eligibilitySummary.slice(0, 3).join('. ')}.`
+        : '',
+      docsText ? `প্রয়োজনীয় নথি: ${docsText}.` : '',
+      stepsText ? `আবেদনের ধাপ: ${stepsText}.` : '',
+      'বিস্তারিত তথ্য ও আবেদনের জন্য সর্বদা সরকারি ওয়েবসাইট যাচাই করুন।'
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const started = speakGuidance({
+      text: summaryText,
+      lang: 'bn-IN',
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+      onUnavailable: (msg) => {
+        setIsSpeaking(false);
+        setTtsMessage(msg);
+      }
+    });
+    if (started) setIsSpeaking(true);
+  };
 
   const progress = countReadyDocs(scheme, checkedDocs);
   const pct = progress.totalMandatory > 0
@@ -232,6 +284,21 @@ export const SchemeDetailModal: React.FC<SchemeDetailModalProps> = ({
               <Share2 className="w-3.5 h-3.5" /> {copiedMsg || 'Share'}
             </button>
             <button
+              type="button"
+              onClick={handleToggleBengaliAudio}
+              aria-pressed={isSpeaking}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                isSpeaking
+                  ? 'bg-[#0077B6] text-white border-[#0077B6]'
+                  : isDarkMode
+                  ? 'bg-[#009DDB]/15 text-[#22D3EE] border-[#22D3EE]/30 hover:bg-[#009DDB]/25'
+                  : 'bg-sky-100/80 text-[#0077B6] border-sky-200 hover:bg-sky-200/80'
+              }`}
+            >
+              {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              {isSpeaking ? 'বন্ধ করুন' : 'বাংলায় শুনুন'}
+            </button>
+            <button
               onClick={() => onReportIssue(scheme)}
               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                 isDarkMode
@@ -242,6 +309,19 @@ export const SchemeDetailModal: React.FC<SchemeDetailModalProps> = ({
               <Flag className="w-3.5 h-3.5" /> Report Issue
             </button>
           </div>
+
+          {ttsMessage && (
+            <div
+              role="status"
+              className={`px-5 py-2 text-[11px] font-semibold border-b ${
+                isDarkMode
+                  ? 'bg-amber-500/10 border-amber-400/20 text-amber-200'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+            >
+              {ttsMessage}
+            </div>
+          )}
 
           {/* Scrollable Content */}
           <div className="overflow-y-auto px-5 py-4 space-y-4 text-sm">

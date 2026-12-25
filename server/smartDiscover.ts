@@ -24,6 +24,11 @@ import {
   registerUserFcmDevice, rotateDeviceToken,
   unregisterUserFcmDevice
 } from './smartDiscoverPush';
+import {
+  getActiveBannerBatch,
+  getDiscoverImageLifecycleStatus,
+  refreshBannerBatchInBackground
+} from './smartDiscoverImages';
 
 export const smartDiscoverRouter = Router();
 
@@ -331,6 +336,23 @@ smartDiscoverRouter.get('/config', async (_req: Request, res: Response) => {
   return res.json({ success: true, config, metrics, coOccurrence: safeCo });
 });
 
+// 1b. Public active recommendation banner batch metadata (zero PII, honest billing/availability state)
+smartDiscoverRouter.get('/batch', (_req: Request, res: Response) => {
+  return res.json({
+    success: true,
+    batch: getActiveBannerBatch(),
+    imageGeneration: getDiscoverImageLifecycleStatus()
+  });
+});
+
+// 1c. Public sanitized image-generation status (never exposes keys or secrets)
+smartDiscoverRouter.get('/images/status', (_req: Request, res: Response) => {
+  return res.json({
+    success: true,
+    imageGeneration: getDiscoverImageLifecycleStatus()
+  });
+});
+
 // 2. Anonymized aggregate metrics & privacy-preserving co-occurrence increments
 smartDiscoverRouter.post('/metrics', metricsRateLimiter, async (req: Request, res: Response) => {
   const events = req.body?.events;
@@ -552,7 +574,21 @@ smartDiscoverRouter.get('/admin/overview', requireFirebaseUser, async (_req: Req
     config,
     metrics,
     health: buildHealth(),
+    imageGeneration: getDiscoverImageLifecycleStatus(),
     storageMode: firestoreAvailable ? 'firestore' : 'memory'
+  });
+});
+
+// 7b. Admin banner status (AI image generation disabled; uses locally bundled SVG scenes)
+smartDiscoverRouter.post('/admin/batch/refresh', requireFirebaseUser, async (_req: Request, res: Response) => {
+  const decoded = res.locals.firebaseUser as DecodedIdToken | undefined;
+  if (!isVerifiedAdmin(decoded)) {
+    return res.status(403).json({ error: 'Administrator access required.' });
+  }
+  const result = await refreshBannerBatchInBackground();
+  return res.json({
+    success: true,
+    ...result
   });
 });
 

@@ -78,10 +78,14 @@ async function loadCap(link: string) {
   return parseSachetCapXml(xml);
 }
 
-export async function parseSachetFeedXml(xml: string): Promise<DisasterAlertRecord[]> {
+export async function parseSachetFeedXml(
+  xml: string,
+  options?: { nowMs?: number }
+): Promise<DisasterAlertRecord[]> {
   const links = capLinks(xml);
   const retracted = new Set<string>(), records = new Map<string,DisasterAlertRecord>();
   let failures = 0, cursor = 0;
+  const now = typeof options?.nowMs === 'number' && Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
   const deadline = Date.now() + 20_000;
   async function worker() {
     while (cursor < links.length && Date.now() < deadline) {
@@ -94,8 +98,8 @@ export async function parseSachetFeedXml(xml: string): Promise<DisasterAlertReco
         if (['Cancel','Update'].includes(cap.msgType)) {
           for (const ref of cap.references.split(/\s+/)) if (ref.startsWith(cap.sender+',')) retracted.add(ref);
         }
-        const issued = Date.parse(cap.sent), expires = Date.parse(cap.expires), now = Date.now();
-        if (!['Alert','Update'].includes(cap.msgType) || !cap.local || !(issued <= now && expires > now) || (cap.effective && !(Date.parse(cap.effective) <= now))) continue;
+        const issued = Date.parse(cap.sent), expires = Date.parse(cap.expires);
+        if (!['Alert','Update'].includes(cap.msgType) || !cap.local || !Number.isFinite(issued) || !Number.isFinite(expires) || !(issued <= now && expires > now) || (cap.effective && (!Number.isFinite(Date.parse(cap.effective)) || !(Date.parse(cap.effective) <= now)))) continue;
         const alertType = /flood|বন্যা/i.test(cap.event) ? 'Flood Warning' : /thunder|lightning|বজ্র/i.test(cap.event) ? 'Lightning Warning'
           : /heavy rain|ভারী বৃষ্টি/i.test(cap.event) ? 'Heavy Rainfall' : 'District Emergency Notice';
         records.set(key,{

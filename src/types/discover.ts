@@ -14,7 +14,13 @@ export type DiscoverCategoryId =
   | 'government'
   | 'scholarships'
   | 'transport'
-  | 'courier';
+  | 'courier'
+  | 'krishi'
+  | 'lost_found'
+  | 'civic_report'
+  | 'community'
+  | 'events'
+  | 'medical';
 
 export const ALL_DISCOVER_CATEGORIES: DiscoverCategoryId[] = [
   'dining',
@@ -30,8 +36,23 @@ export const ALL_DISCOVER_CATEGORIES: DiscoverCategoryId[] = [
   'government',
   'scholarships',
   'transport',
-  'courier'
+  'courier',
+  'krishi',
+  'lost_found',
+  'civic_report',
+  'community',
+  'events',
+  'medical'
 ];
+
+/** Categories that are always shown strictly contextually (never profiled, never pushed). */
+export const NON_PROFILED_DISCOVER_CATEGORIES = new Set<DiscoverCategoryId>(['medical']);
+
+export const FOOD_DISCOVER_CATEGORIES = new Set<DiscoverCategoryId>(['street_food', 'dining']);
+
+export function isFoodDiscoverCategory(category?: string | null): boolean {
+  return Boolean(category && FOOD_DISCOVER_CATEGORIES.has(category as DiscoverCategoryId));
+}
 
 export type DiscoverLanguage = 'en' | 'bn' | 'banglish';
 export type DiscoverLanguagePreference = 'app' | DiscoverLanguage;
@@ -242,6 +263,10 @@ export interface DiscoverCandidate {
   popularityCount?: number;
   tags?: string[];
   illustrationUrl?: string;
+  /** True only when illustrationUrl is an authentic photo from a real business/listing record. */
+  isRealListingPhoto?: boolean;
+  /** Verified opening hours summary from the actual listing record, if available. */
+  hoursText?: string;
 }
 
 export interface DiscoverScoreBreakdown {
@@ -266,6 +291,45 @@ export interface DiscoverRecommendationCopy {
   actionLabel: string;
   reason: string;
   source: 'local_template' | 'gemini';
+}
+
+export type DiscoverTimeBucket = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export interface DiscoverBannerImageAsset {
+  imageId: string;
+  contentHash: string;
+  category: DiscoverCategoryId;
+  timeBucket: DiscoverTimeBucket;
+  prompt: string;
+  createdAt: string;
+  batchId: string;
+  storageUrl: string;
+  mimeType: string;
+  isAiGenerated: boolean;
+  usageCount: number;
+  lastUsedAt?: string;
+}
+
+export interface DiscoverBannerBatch {
+  batchId: string;
+  timeBucket: DiscoverTimeBucket;
+  createdAt: string;
+  expiresAt: string;
+  status: 'active' | 'empty' | 'billing_required' | 'disabled';
+  images: Partial<Record<DiscoverCategoryId, DiscoverBannerImageAsset>>;
+}
+
+export interface DiscoverImageGenStatus {
+  status: 'ready' | 'billing_required' | 'disabled' | 'quota_limited' | 'error';
+  model: string;
+  enabledByConfig: boolean;
+  hasApiKey: boolean;
+  storageBucketConfigured: boolean;
+  dailyGenerated: number;
+  dailyLimit: number;
+  lastBatchId?: string;
+  lastError?: string;
+  message: string;
 }
 
 export interface DiscoverRecommendation {
@@ -303,6 +367,13 @@ export interface DiscoverRecommendation {
   freshnessLabelBn?: string;
   freshnessLabelBanglish?: string;
   deepLink: string;
+  /** Explicit recommendation data contract metadata */
+  listingId?: string;
+  actualCategory: string;
+  hasSpecificListing: boolean;
+  isCategoryFallback: boolean;
+  illustrationAssetId: string;
+  directionCoords?: { lat: number; lng: number };
 }
 
 export interface DiscoverCategoryAggregateMetrics {
@@ -365,13 +436,19 @@ export const DEFAULT_CATEGORY_RELATIONSHIPS: Record<DiscoverCategoryId, Discover
   banks_atms: ['government', 'shops', 'dining'],
   shops: ['dining', 'street_food', 'courier'],
   transport: ['rentals', 'courier', 'vehicle_repair'],
-  courier: ['transport', 'shops', 'banks_atms']
+  courier: ['transport', 'shops', 'banks_atms'],
+  krishi: ['shops', 'transport', 'government'],
+  lost_found: ['community', 'civic_report', 'transport'],
+  civic_report: ['community', 'lost_found', 'government'],
+  community: ['events', 'lost_found', 'civic_report'],
+  events: ['community', 'dining', 'street_food'],
+  medical: []
 };
 
 export const DEFAULT_DISCOVER_CONFIG: DiscoverConfig = {
   enabled: true,
   killSwitch: false,
-  geminiCopyEnabled: true,
+  geminiCopyEnabled: false,
   weights: { ...DEFAULT_DISCOVER_WEIGHTS },
   establishedRatio: 0.65,
   relatedRatio: 0.25,
@@ -380,7 +457,7 @@ export const DEFAULT_DISCOVER_CONFIG: DiscoverConfig = {
   minCollaborativeCohortSize: 5,
   enabledCategories: [...ALL_DISCOVER_CATEGORIES],
   categoryRelationships: { ...DEFAULT_CATEGORY_RELATIONSHIPS },
-  rotationIntervalSec: 8,
+  rotationIntervalSec: 9,
   maxCards: 6,
   maxPerCategory: 2,
   refreshDebounceMs: 1200,
@@ -556,6 +633,66 @@ export const CATEGORY_LABELS: Record<
     ctaBanglish: 'Courier dekho',
     route: 'courier',
     deepLinkPath: '/courier'
+  },
+  krishi: {
+    en: 'Krishi & Market Rates',
+    bn: 'কৃষি ও বাজারদর',
+    banglish: 'Krishi o Bajar Dor',
+    ctaEn: 'Check Rates',
+    ctaBn: 'বাজারদর দেখুন',
+    ctaBanglish: 'Bajar dor dekho',
+    route: 'krishi-connect',
+    deepLinkPath: '/krishi-connect'
+  },
+  lost_found: {
+    en: 'Lost & Found',
+    bn: 'হারানো ও প্রাপ্তি',
+    banglish: 'Lost & Found',
+    ctaEn: 'Open Board',
+    ctaBn: 'বোর্ড দেখুন',
+    ctaBanglish: 'Board dekho',
+    route: 'lost-found',
+    deepLinkPath: '/lost-found'
+  },
+  civic_report: {
+    en: 'Civic Reporting',
+    bn: 'নাগরিক সমস্যা জানান',
+    banglish: 'Civic Report',
+    ctaEn: 'Report Issue',
+    ctaBn: 'সমস্যা জানান',
+    ctaBanglish: 'Report koro',
+    route: 'report-problem',
+    deepLinkPath: '/report-problem'
+  },
+  community: {
+    en: 'JPG Connect',
+    bn: 'জলপাইগুড়ি কমিউনিটি',
+    banglish: 'JPG Community',
+    ctaEn: 'Join Discussion',
+    ctaBn: 'আলোচনা দেখুন',
+    ctaBanglish: 'Adda dekho',
+    route: 'connect',
+    deepLinkPath: '/connect'
+  },
+  events: {
+    en: 'City Events & Updates',
+    bn: 'শহরের অনুষ্ঠান ও খবর',
+    banglish: 'Local Events',
+    ctaEn: 'View Updates',
+    ctaBn: 'আপডেট দেখুন',
+    ctaBanglish: 'Event dekho',
+    route: 'city-pulse',
+    deepLinkPath: '/city-pulse'
+  },
+  medical: {
+    en: 'Healthcare & Pharmacy',
+    bn: 'স্বাস্থ্য ও ফার্মেসি',
+    banglish: 'Health & Pharmacy',
+    ctaEn: 'Open Health',
+    ctaBn: 'স্বাস্থ্য দেখুন',
+    ctaBanglish: 'Health dekho',
+    route: 'medical',
+    deepLinkPath: '/medical'
   }
 };
 

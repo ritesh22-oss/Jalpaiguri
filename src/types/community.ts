@@ -53,13 +53,17 @@ export interface CommunityPost {
   score: number;
   commentsCount: number;
   reactionsCount?: Partial<Record<CommunityReactionType, number>>;
-  status: 'published' | 'pending_review' | 'rejected' | 'quarantined' | 'removed';
+  status: 'published' | 'pending_review' | 'rejected' | 'quarantined' | 'removed' | 'deleted';
   isEdited?: boolean;
   userVote?: 1 | -1 | 0;
   userReaction?: CommunityReactionType;
   isSaved?: boolean;
   createdAt: string;
+  createdAtMs?: number;
   updatedAt: string;
+  deletedAt?: string;
+  deletedBy?: 'author' | 'admin';
+  deleteDeadlineAt?: string;
 }
 
 export interface CommunityComment {
@@ -78,7 +82,7 @@ export interface CommunityComment {
   userReaction?: CommunityReactionType;
   replies?: CommunityComment[];
   repliesCount?: number;
-  status: 'published' | 'rejected' | 'removed';
+  status: 'published' | 'rejected' | 'removed' | 'deleted';
   isEdited?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -88,6 +92,7 @@ export interface CommunityReport {
   id: string;
   targetType: 'post' | 'comment';
   targetId: string;
+  requestType?: 'report' | 'author_removal_request';
   postTitle?: string;
   targetContent?: string;
   targetAuthorUsername?: string;
@@ -100,6 +105,8 @@ export interface CommunityReport {
     | 'personal_info'
     | 'scam'
     | 'threat'
+    | 'author_removal'
+    | 'privacy_removal'
     | 'other';
   details?: string;
   status: 'open' | 'reviewed' | 'actioned' | 'dismissed';

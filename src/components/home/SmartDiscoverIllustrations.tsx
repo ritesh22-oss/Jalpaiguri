@@ -1,551 +1,535 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { DiscoverCategoryId } from '../../types/discover';
+import {
+  FOOD_ILLUSTRATION_IDS,
+  FoodIllustrationId,
+  FoodIllustrationSvg
+} from './illustrations/FoodIllustrations';
+import {
+  EDUCATION_ILLUSTRATION_IDS,
+  EducationIllustrationId,
+  EducationIllustrationSvg
+} from './illustrations/EducationIllustrations';
+import {
+  CategoryIllustrationId,
+  CategoryIllustrationSvg
+} from './illustrations/CategoryIllustrations';
 
-interface IllustrationProps {
-  category: DiscoverCategoryId;
-  prefersReducedMotion?: boolean;
-  className?: string;
+export type DiscoverIllustrationAssetId =
+  | FoodIllustrationId
+  | EducationIllustrationId
+  | CategoryIllustrationId;
+
+export interface CategoryVisualTheme {
+  bodyLight: string;
+  bodyDark: string;
+  borderLight: string;
+  borderDark: string;
+  accentLight: string;
+  accentDark: string;
+  ctaClass: string;
+  chipBg: string;
+  surfaceFallbackClass: string;
+  contextLabelEn: string;
+  contextLabelBn: string;
+  contextLabelBanglish: string;
 }
 
-export const CATEGORY_THEME_SURFACES: Record<
-  DiscoverCategoryId,
-  {
-    cardLight: string;
-    cardDark: string;
-    borderLight: string;
-    borderDark: string;
-    accentTextLight: string;
-    accentTextDark: string;
-    decorCircleLight: string;
-    decorCircleDark: string;
-    ctaGradient: string;
-  }
-> = {
-  dining: {
-    cardLight: 'from-[#EFF8FF] via-[#FFF9F2] to-[#E6F7FF]',
-    cardDark: 'dark:from-[#0C1D36] dark:via-[#122038] dark:to-[#0C263B]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0284C7]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-sky-200/35',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  street_food: {
-    cardLight: 'from-[#ECFEFF] via-[#FFFDF6] to-[#E0F2FE]',
-    cardDark: 'dark:from-[#0B1F35] dark:via-[#101C32] dark:to-[#0A293A]',
-    borderLight: 'border-cyan-200/85',
-    borderDark: 'dark:border-cyan-800/50',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-cyan-200/35',
-    decorCircleDark: 'dark:bg-cyan-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  vehicle_repair: {
-    cardLight: 'from-[#F0F7FF] via-[#FFFFFF] to-[#E6F2FF]',
-    cardDark: 'dark:from-[#0D1A30] dark:via-[#101A2C] dark:to-[#0B233C]',
-    borderLight: 'border-blue-200/85',
-    borderDark: 'dark:border-blue-800/50',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-blue-200/30',
-    decorCircleDark: 'dark:bg-blue-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  rentals: {
-    cardLight: 'from-[#F0F9FF] via-[#FFFFFF] to-[#ECFEFF]',
-    cardDark: 'dark:from-[#0B1B32] dark:via-[#101A2C] dark:to-[#0A2538]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0284C7]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-sky-200/30',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  pets_aquarium: {
-    cardLight: 'from-[#ECFEFF] via-[#FFFFFF] to-[#F0FDF9]',
-    cardDark: 'dark:from-[#0A1F33] dark:via-[#101A2C] dark:to-[#0A2934]',
-    borderLight: 'border-cyan-200/85',
-    borderDark: 'dark:border-cyan-800/50',
-    accentTextLight: 'text-[#0E7490]',
-    accentTextDark: 'dark:text-[#22D3EE]',
-    decorCircleLight: 'bg-teal-200/30',
-    decorCircleDark: 'dark:bg-teal-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  workers: {
-    cardLight: 'from-[#EFF6FF] via-[#FFFFFF] to-[#E0F2FE]',
-    cardDark: 'dark:from-[#0C192E] dark:via-[#101A2C] dark:to-[#0A2339]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-blue-200/30',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  jobs: {
-    cardLight: 'from-[#F0F7FF] via-[#FFFFFF] to-[#EEF2FF]',
-    cardDark: 'dark:from-[#0C1A33] dark:via-[#101A2C] dark:to-[#111E3A]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-indigo-800/45',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-indigo-200/25',
-    decorCircleDark: 'dark:bg-indigo-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  education: {
-    cardLight: 'from-[#EEF6FF] via-[#FFFFFF] to-[#E0F2FE]',
-    cardDark: 'dark:from-[#0C1B34] dark:via-[#101A2C] dark:to-[#0F223D]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-sky-200/35',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  scholarships: {
-    cardLight: 'from-[#ECFEFF] via-[#FFFFFF] to-[#EBF5FF]',
-    cardDark: 'dark:from-[#0A1D33] dark:via-[#101A2C] dark:to-[#0C253A]',
-    borderLight: 'border-cyan-200/85',
-    borderDark: 'dark:border-cyan-800/50',
-    accentTextLight: 'text-[#0284C7]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-cyan-200/30',
-    decorCircleDark: 'dark:bg-cyan-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  shops: {
-    cardLight: 'from-[#F0F9FF] via-[#FFFFFF] to-[#E6FAFE]',
-    cardDark: 'dark:from-[#0B1C34] dark:via-[#101A2C] dark:to-[#092438]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0284C7]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-sky-200/35',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  government: {
-    cardLight: 'from-[#EFF6FF] via-[#FFFFFF] to-[#ECFEFF]',
-    cardDark: 'dark:from-[#0C192F] dark:via-[#101A2C] dark:to-[#0A2237]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-blue-200/25',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  transport: {
-    cardLight: 'from-[#ECFEFF] via-[#FFFFFF] to-[#E0F2FE]',
-    cardDark: 'dark:from-[#0A1E33] dark:via-[#101A2C] dark:to-[#0A253A]',
-    borderLight: 'border-cyan-200/85',
-    borderDark: 'dark:border-cyan-800/50',
-    accentTextLight: 'text-[#0E7490]',
-    accentTextDark: 'dark:text-[#22D3EE]',
-    decorCircleLight: 'bg-cyan-200/30',
-    decorCircleDark: 'dark:bg-cyan-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  courier: {
-    cardLight: 'from-[#F0F9FF] via-[#FFFFFF] to-[#E0F7FF]',
-    cardDark: 'dark:from-[#0B1B32] dark:via-[#101A2C] dark:to-[#0A2338]',
-    borderLight: 'border-sky-200/85',
-    borderDark: 'dark:border-sky-800/50',
-    accentTextLight: 'text-[#0284C7]',
-    accentTextDark: 'dark:text-[#38BDF8]',
-    decorCircleLight: 'bg-sky-200/30',
-    decorCircleDark: 'dark:bg-sky-500/10',
-    ctaGradient: 'from-[#0284C7] to-[#06B6D4]'
-  },
-  banks_atms: {
-    cardLight: 'from-[#F4F8FD] via-[#FFFFFF] to-[#EDF5FC]',
-    cardDark: 'dark:from-[#0D1729] dark:via-[#101A2C] dark:to-[#0D1E31]',
-    borderLight: 'border-slate-200/90',
-    borderDark: 'dark:border-slate-700/60',
-    accentTextLight: 'text-[#0369A1]',
-    accentTextDark: 'dark:text-sky-300',
-    decorCircleLight: 'bg-slate-200/35',
-    decorCircleDark: 'dark:bg-slate-600/15',
-    ctaGradient: 'from-[#0284C7] to-[#0891B2]'
-  }
+const FOOD_ID_SET = new Set<string>(FOOD_ILLUSTRATION_IDS);
+const EDUCATION_ID_SET = new Set<string>(EDUCATION_ILLUSTRATION_IDS);
+
+export const CATEGORY_ILLUSTRATION_POOLS: Record<DiscoverCategoryId, DiscoverIllustrationAssetId[]> = {
+  street_food: [
+    'food_morning_coffee_croissant',
+    'food_clay_chai_singara',
+    'food_bakery_pastries',
+    'food_evening_cafe_adda',
+    'food_momos_chutney',
+    'food_bengali_sweets',
+    'food_street_snacks_roll'
+  ],
+  dining: [
+    'food_bengali_breakfast_luchi',
+    'food_biryani_handi',
+    'food_bengali_lunch_thali',
+    'food_dhaba_tandoor',
+    'food_night_dinner_lantern',
+    'food_morning_coffee_croissant',
+    'food_evening_cafe_adda'
+  ],
+  krishi: ['krishi_paddy_sunrise', 'krishi_tea_garden', 'krishi_harvest_basket'],
+  lost_found: ['lost_found_wallet_keys', 'lost_found_bag_phone'],
+  jobs: ['jobs_work_desk', 'jobs_briefcase_office'],
+  transport: ['transport_bus_highway', 'transport_toto_avenue'],
+  medical: ['medical_pharmacy_shelves', 'medical_consultation_desk'],
+  government: ['government_service_desk', 'government_civic_hall'],
+  scholarships: ['scholarships_study_desk'],
+  civic_report: ['civic_street_lights', 'civic_road_care'],
+  workers: ['workers_workbench', 'workers_toolbox'],
+  shops: ['shops_local_storefront', 'shops_market_shelves'],
+  vehicle_repair: ['vehicle_repair_garage'],
+  rentals: ['rentals_sunny_room'],
+  pets_aquarium: ['pets_planted_aquarium'],
+  banks_atms: ['banks_portico'],
+  education: [
+    'education_college_campus',
+    'education_college_science_block',
+    'education_school_campus',
+    'education_coaching_classroom'
+  ],
+  courier: ['courier_parcels'],
+  community: ['community_park_adda'],
+  events: ['events_marigold_lanterns']
 };
 
-export const SmartDiscoverIllustration: React.FC<IllustrationProps> = ({
-  category,
-  prefersReducedMotion = false,
-  className = ''
-}) => {
-  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+export function getAllLocalIllustrationIds(): DiscoverIllustrationAssetId[] {
+  const unique = new Set<DiscoverIllustrationAssetId>();
+  for (const list of Object.values(CATEGORY_ILLUSTRATION_POOLS)) {
+    for (const id of list) unique.add(id);
+  }
+  return Array.from(unique);
+}
 
-  const floatProps = prefersReducedMotion
-    ? {}
-    : {
-        animate: { y: [0, -2.5, 0] },
-        transition: { duration: 4.2, repeat: Infinity, ease: 'easeInOut' as const }
-      };
+function stableHash(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
 
-  const renderArtwork = () => {
-    switch (category) {
-      case 'dining':
-        return (
-          <g>
-            {/* Ambient backdrop */}
-            <circle cx="72" cy="58" r="44" fill={`url(#${uid}-soft)`} />
-            <circle cx="110" cy="26" r="10" fill="#BAE6FD" fillOpacity="0.45" />
-            {/* Steaming bowl / plate */}
-            <ellipse cx="70" cy="86" rx="38" ry="8" fill="#0284C7" fillOpacity="0.14" />
-            <path
-              d="M34 56 C34 78 50 86 70 86 C90 86 106 78 106 56 Z"
-              fill={`url(#${uid}-primary)`}
-            />
-            <ellipse cx="70" cy="56" rx="36" ry="9" fill="#FFF7ED" stroke="#0284C7" strokeWidth="2.2" />
-            {/* Rice / warm curry garnishes */}
-            <ellipse cx="64" cy="56" rx="19" ry="5" fill="#FDBA74" />
-            <circle cx="84" cy="55" r="5" fill="#34D399" fillOpacity="0.85" />
-            <circle cx="60" cy="54" r="3" fill="#FB923C" />
-            {/* Side spice cup */}
-            <rect x="96" y="64" width="18" height="14" rx="5" fill="#38BDF8" stroke="#0369A1" strokeWidth="1.6" />
-            {/* Fork & spoon silhouette */}
-            <path d="M26 36 L26 78" stroke="#0EA5E9" strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M22 36 L22 46 M26 36 L26 46 M30 36 L30 46" stroke="#0EA5E9" strokeWidth="1.8" strokeLinecap="round" />
-            {/* Rising steam */}
-            <motion.g {...floatProps}>
-              <path
-                d="M58 40 C55 34 61 29 58 22 M70 38 C67 31 74 26 70 19 M82 41 C79 35 85 30 82 24"
-                fill="none"
-                stroke="#06B6D4"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </motion.g>
-          </g>
-        );
+/**
+ * Deterministically select a rich local editorial SVG illustration matching
+ * category, listing subtype/context (e.g., coffee vs momo, college vs school vs coaching,
+ * pharmacy vs clinic, bus vs toto, tea garden vs paddy), and IST hour.
+ */
+export function selectDiscoverIllustrationId(
+  candidate: { id: string; category: DiscoverCategoryId; title?: string; subtitle?: string },
+  istHour: number
+): DiscoverIllustrationAssetId {
+  const text = `${candidate.title || ''} ${candidate.subtitle || ''}`.toLowerCase();
+  const isMorning = istHour >= 6 && istHour < 11;
+  const isAfternoon = istHour >= 11 && istHour < 16;
+  const isEvening = istHour >= 16 && istHour < 21;
 
-      case 'street_food':
-        return (
-          <g>
-            <circle cx="72" cy="58" r="44" fill={`url(#${uid}-soft)`} />
-            <circle cx="30" cy="30" r="9" fill="#67E8F9" fillOpacity="0.35" />
-            {/* Saucer */}
-            <ellipse cx="66" cy="86" rx="34" ry="7" fill="#0284C7" fillOpacity="0.16" />
-            {/* Cafe Cup */}
-            <path
-              d="M44 46 H86 L81 79 C80 83 75 85 65 85 C55 85 50 83 49 79 Z"
-              fill={`url(#${uid}-primary)`}
-            />
-            <path
-              d="M85 53 C95 53 96 68 83 70"
-              fill="none"
-              stroke="#0284C7"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <ellipse cx="65" cy="46" rx="21" ry="5.5" fill="#FDE68A" stroke="#0284C7" strokeWidth="2" />
-            {/* Latte leaf */}
-            <circle cx="65" cy="46" r="2.8" fill="#B45309" fillOpacity="0.65" />
-            {/* Plate of snack / momo */}
-            <ellipse cx="101" cy="79" rx="18" ry="6" fill="#E0F2FE" stroke="#06B6D4" strokeWidth="1.8" />
-            <path d="M92 77 C94 69 102 68 106 77 Z" fill="#FDBA74" stroke="#EA580C" strokeWidth="1.4" />
-            <path d="M100 77 C102 70 110 70 112 77 Z" fill="#FED7AA" stroke="#EA580C" strokeWidth="1.4" />
-            {/* Aroma swirls */}
-            <motion.g {...floatProps}>
-              <path
-                d="M55 34 C53 27 59 23 56 17 M67 32 C64 25 71 21 68 14 M78 35 C76 28 82 24 79 18"
-                fill="none"
-                stroke="#06B6D4"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </motion.g>
-          </g>
-        );
-
-      case 'vehicle_repair':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Gear background */}
-            <circle cx="96" cy="34" r="14" fill="#BAE6FD" fillOpacity="0.55" stroke="#0284C7" strokeWidth="2" strokeDasharray="4 3" />
-            <circle cx="96" cy="34" r="5" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2" />
-            {/* Motorbike wheels */}
-            <circle cx="38" cy="78" r="14" fill="#FFFFFF" stroke="#0284C7" strokeWidth="4.2" />
-            <circle cx="38" cy="78" r="5" fill="#38BDF8" />
-            <circle cx="100" cy="78" r="14" fill="#FFFFFF" stroke="#0284C7" strokeWidth="4.2" />
-            <circle cx="100" cy="78" r="5" fill="#38BDF8" />
-            {/* Bike chassis */}
-            <path
-              d="M38 78 L58 55 H81 L100 78 M58 55 L49 43 H41 M79 55 L86 43 L97 46"
-              fill="none"
-              stroke={`url(#${uid}-primary)`}
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path d="M56 51 H75 C78 51 80 55 76 58 H58 Z" fill="#06B6D4" />
-            {/* Precision wrench */}
-            <motion.g {...floatProps}>
-              <path
-                d="M34 33 L49 48"
-                stroke="#0369A1"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-              <circle cx="31" cy="30" r="6" fill="#E0F2FE" stroke="#0369A1" strokeWidth="2.2" />
-            </motion.g>
-          </g>
-        );
-
-      case 'rentals':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Location path arc */}
-            <path
-              d="M26 84 C44 62 94 74 114 44"
-              fill="none"
-              stroke="#38BDF8"
-              strokeWidth="2.2"
-              strokeDasharray="4 4"
-            />
-            {/* Compact Rental Vehicle + Key badge */}
-            <rect x="34" y="48" width="56" height="28" rx="11" fill={`url(#${uid}-primary)`} />
-            <path d="M44 48 L51 35 H76 L83 48 Z" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2" />
-            <circle cx="48" cy="76" r="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2.5" />
-            <circle cx="78" cy="76" r="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2.5" />
-            {/* Floating Key */}
-            <motion.g {...floatProps}>
-              <circle cx="106" cy="34" r="10" fill="#ECFEFF" stroke="#06B6D4" strokeWidth="2.5" />
-              <circle cx="106" cy="34" r="3" fill="#0284C7" />
-              <path d="M106 44 V61 H112 M106 55 H111" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
-            </motion.g>
-          </g>
-        );
-
-      case 'pets_aquarium':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Aquarium bowl */}
-            <circle cx="94" cy="64" r="24" fill="#E0F7FF" stroke="#06B6D4" strokeWidth="2.4" />
-            <path d="M72 64 C80 60 88 68 96 64 C104 60 110 66 116 64 C115 78 106 87 94 87 C82 87 73 78 72 64 Z" fill="#67E8F9" fillOpacity="0.55" />
-            <ellipse cx="94" cy="40" rx="13" ry="3.5" fill="#FFFFFF" stroke="#06B6D4" strokeWidth="2" />
-            {/* Goldfish inside bowl */}
-            <ellipse cx="95" cy="70" rx="6" ry="3.5" fill="#FB923C" />
-            <path d="M89 70 L84 66 V74 Z" fill="#F97316" />
-            {/* Curled Pet silhouette */}
-            <path
-              d="M32 82 C30 66 40 52 51 54 C59 56 64 68 62 82 Z"
-              fill={`url(#${uid}-primary)`}
-            />
-            <circle cx="48" cy="45" r="10" fill="#0284C7" />
-            <path d="M40 39 L42 30 L48 37 M50 37 L55 30 L57 39" fill="#0284C7" />
-            <circle cx="45" cy="44" r="1.4" fill="#FFFFFF" />
-            <circle cx="51" cy="44" r="1.4" fill="#FFFFFF" />
-            {/* Floating paw */}
-            <motion.g {...floatProps}>
-              <circle cx="30" cy="30" r="3" fill="#06B6D4" />
-              <circle cx="24" cy="25" r="1.6" fill="#06B6D4" />
-              <circle cx="30" cy="23" r="1.6" fill="#06B6D4" />
-              <circle cx="36" cy="25" r="1.6" fill="#06B6D4" />
-            </motion.g>
-          </g>
-        );
-
-      case 'education':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Stack of books */}
-            <rect x="34" y="72" width="68" height="14" rx="4" fill="#0369A1" />
-            <rect x="38" y="75" width="58" height="8" rx="2" fill="#E0F2FE" />
-            <rect x="40" y="56" width="62" height="14" rx="4" fill="#06B6D4" />
-            <rect x="44" y="59" width="52" height="8" rx="2" fill="#FFFFFF" />
-            {/* Graduation cap */}
-            <motion.g {...floatProps}>
-              <path d="M70 22 L106 36 L70 50 L34 36 Z" fill={`url(#${uid}-primary)`} />
-              <path d="M50 42 V54 C58 58 82 58 90 54 V42" fill="#0369A1" />
-              <path d="M98 39 V54" stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round" />
-              <circle cx="98" cy="55" r="2.8" fill="#F59E0B" />
-            </motion.g>
-          </g>
-        );
-
-      case 'scholarships':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Certificate scroll */}
-            <rect x="34" y="42" width="66" height="44" rx="8" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2.4" />
-            <path d="M46 55 H84 M46 65 H74 M46 75 H66" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
-            {/* Seal & Cap */}
-            <motion.g {...floatProps}>
-              <circle cx="98" cy="40" r="14" fill={`url(#${uid}-primary)`} />
-              <path d="M93 52 L90 66 L98 61 L106 66 L103 52" fill="#06B6D4" />
-              <path
-                d="M98 32 L100.5 37.5 L106 38 L101.8 42 L103 47.5 L98 44.5 L93 47.5 L94.2 42 L90 38 L95.5 37.5 Z"
-                fill="#FDE047"
-              />
-            </motion.g>
-          </g>
-        );
-
-      case 'jobs':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Sleek Laptop */}
-            <rect x="34" y="34" width="68" height="42" rx="6" fill="#0F172A" stroke="#38BDF8" strokeWidth="2" />
-            <rect x="39" y="39" width="58" height="32" rx="3" fill="#E0F2FE" />
-            {/* Mini dashboard bars inside screen */}
-            <rect x="46" y="54" width="8" height="12" rx="2" fill="#0284C7" />
-            <rect x="58" y="48" width="8" height="18" rx="2" fill="#06B6D4" />
-            <rect x="70" y="44" width="8" height="22" rx="2" fill="#38BDF8" />
-            <path d="M26 78 H110 C108 84 103 86 96 86 H40 C33 86 28 84 26 78 Z" fill={`url(#${uid}-primary)`} />
-            {/* Briefcase accent */}
-            <motion.g {...floatProps}>
-              <rect x="86" y="52" width="28" height="22" rx="5" fill="#0284C7" stroke="#FFFFFF" strokeWidth="2" />
-              <path d="M95 52 V48 C95 46.5 96.5 46 100 46 C103.5 46 105 46.5 105 48 V52" fill="none" stroke="#0369A1" strokeWidth="2.4" />
-            </motion.g>
-          </g>
-        );
-
-      case 'workers':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Toolbox */}
-            <rect x="34" y="48" width="68" height="38" rx="8" fill={`url(#${uid}-primary)`} />
-            <path d="M54 48 V40 C54 37 56 36 68 36 C80 36 82 37 82 40 V48" fill="none" stroke="#0369A1" strokeWidth="4" />
-            <rect x="34" y="61" width="68" height="5" fill="#BAE6FD" fillOpacity="0.6" />
-            <rect x="63" y="58" width="10" height="10" rx="2" fill="#FFFFFF" />
-            {/* Wrench + Spark badge */}
-            <motion.g {...floatProps}>
-              <circle cx="100" cy="36" r="13" fill="#ECFEFF" stroke="#06B6D4" strokeWidth="2.2" />
-              <path d="M101 27 L95 37 H100 L98 45 L106 34 H101 Z" fill="#0284C7" />
-            </motion.g>
-          </g>
-        );
-
-      case 'shops':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Neighbourhood storefront */}
-            <rect x="36" y="46" width="64" height="40" rx="6" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2.2" />
-            {/* Striped awning */}
-            <path d="M32 46 L38 30 H98 L104 46 Z" fill={`url(#${uid}-primary)`} />
-            <path d="M48 30 L45 46 M68 30 V46 M88 30 L91 46" stroke="#FFFFFF" strokeWidth="3" strokeOpacity="0.65" />
-            {/* Shop window & door */}
-            <rect x="44" y="54" width="24" height="20" rx="3" fill="#E0F2FE" stroke="#38BDF8" strokeWidth="1.5" />
-            <rect x="74" y="54" width="18" height="32" rx="3" fill="#0284C7" />
-            {/* Shopping bag */}
-            <motion.g {...floatProps}>
-              <rect x="92" y="54" width="24" height="28" rx="5" fill="#06B6D4" stroke="#FFFFFF" strokeWidth="2" />
-              <path d="M99 54 V49 C99 46 109 46 109 49 V54" fill="none" stroke="#0369A1" strokeWidth="2.2" />
-            </motion.g>
-          </g>
-        );
-
-      case 'government':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Civic Pavilion */}
-            <path d="M50 42 C50 28 90 28 90 42 Z" fill={`url(#${uid}-primary)`} />
-            <rect x="36" y="42" width="68" height="7" rx="2" fill="#0369A1" />
-            <rect x="42" y="49" width="7" height="28" rx="1.5" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
-            <rect x="57" y="49" width="7" height="28" rx="1.5" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
-            <rect x="72" y="49" width="7" height="28" rx="1.5" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
-            <rect x="87" y="49" width="7" height="28" rx="1.5" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
-            <rect x="32" y="77" width="76" height="8" rx="3" fill="#0284C7" />
-            {/* Document verified badge */}
-            <motion.g {...floatProps}>
-              <circle cx="105" cy="36" r="11" fill="#FFFFFF" stroke="#06B6D4" strokeWidth="2.2" />
-              <path d="M100 36 L103.5 39.5 L110.5 32.5" fill="none" stroke="#0284C7" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </motion.g>
-          </g>
-        );
-
-      case 'transport':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Clean road track */}
-            <path d="M24 85 H116" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
-            {/* City bus */}
-            <rect x="32" y="34" width="74" height="42" rx="10" fill={`url(#${uid}-primary)`} />
-            <rect x="39" y="41" width="22" height="15" rx="3" fill="#E0F2FE" />
-            <rect x="65" y="41" width="20" height="15" rx="3" fill="#E0F2FE" />
-            <rect x="89" y="41" width="12" height="23" rx="3" fill="#BAE6FD" />
-            <circle cx="48" cy="78" r="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2.2" />
-            <circle cx="88" cy="78" r="8" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2.2" />
-            {/* Route pin */}
-            <motion.g {...floatProps}>
-              <circle cx="108" cy="28" r="7" fill="#06B6D4" />
-              <circle cx="108" cy="28" r="2.5" fill="#FFFFFF" />
-            </motion.g>
-          </g>
-        );
-
-      case 'courier':
-        return (
-          <g>
-            <circle cx="72" cy="56" r="44" fill={`url(#${uid}-soft)`} />
-            {/* Delivery box */}
-            <rect x="44" y="42" width="52" height="42" rx="8" fill={`url(#${uid}-primary)`} />
-            <path d="M44 55 H96" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.5" />
-            <rect x="64" y="42" width="12" height="19" rx="2" fill="#BAE6FD" />
-            {/* Speed lines */}
-            <motion.g {...floatProps}>
-              <path d="M22 48 H36 M18 58 H34 M25 68 H37" stroke="#06B6D4" strokeWidth="2.8" strokeLinecap="round" />
-              <circle cx="105" cy="34" r="9" fill="#ECFEFF" stroke="#0284C7" strokeWidth="2" />
-              <path d="M101 34 L104 37 L110 31" fill="none" stroke="#0284C7" strokeWidth="2.2" strokeLinecap="round" />
-            </motion.g>
-          </g>
-        );
-
-      case 'banks_atms':
-      default:
-        return (
-          <g>
-            <circle cx="72" cy="56" r="42" fill={`url(#${uid}-soft)`} />
-            {/* Serene minimalist bank facade */}
-            <path d="M40 44 L72 28 L104 44 Z" fill={`url(#${uid}-primary)`} />
-            <rect x="44" y="46" width="8" height="28" rx="2" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.4" />
-            <rect x="68" y="46" width="8" height="28" rx="2" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.4" />
-            <rect x="92" y="46" width="8" height="28" rx="2" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.4" />
-            <rect x="36" y="75" width="72" height="7" rx="3" fill="#0369A1" />
-          </g>
-        );
+  if (candidate.category === 'dining' || candidate.category === 'street_food') {
+    if (/sweet|mishti|mistanna|mithai|rosogolla|sandesh|bhandar/.test(text)) {
+      return 'food_bengali_sweets';
     }
-  };
+    if (/momo|chinese|noodle|chowmein|dumpling/.test(text)) {
+      return 'food_momos_chutney';
+    }
+    if (/biryani|biriyani|pulao|mughlai|kebab/.test(text)) {
+      return 'food_biryani_handi';
+    }
+    if (/bakery|bake|cake|pastry|mio amore|monginis|bread|patisserie/.test(text)) {
+      return 'food_bakery_pastries';
+    }
+    if (/roll|fuchka|phuchka|chaat|street food|fast food|burger|pizza/.test(text)) {
+      return 'food_street_snacks_roll';
+    }
+    if (/dhaba|tandoor|punjabi|highway/.test(text)) {
+      return 'food_dhaba_tandoor';
+    }
+    if (/tea|chai|\bcha\b|singara|samosa|tiffin/.test(text)) {
+      return 'food_clay_chai_singara';
+    }
+    if (/cafe|café|coffee|brew|espresso|roast/.test(text)) {
+      return isEvening || (!isMorning && !isAfternoon)
+        ? 'food_evening_cafe_adda'
+        : 'food_morning_coffee_croissant';
+    }
+    const morningPool: FoodIllustrationId[] = [
+      'food_morning_coffee_croissant',
+      'food_clay_chai_singara',
+      'food_bengali_breakfast_luchi',
+      'food_bakery_pastries'
+    ];
+    const afternoonPool: FoodIllustrationId[] = [
+      'food_bengali_lunch_thali',
+      'food_biryani_handi',
+      'food_dhaba_tandoor'
+    ];
+    const eveningPool: FoodIllustrationId[] = [
+      'food_evening_cafe_adda',
+      'food_clay_chai_singara',
+      'food_momos_chutney',
+      'food_street_snacks_roll',
+      'food_bengali_sweets'
+    ];
+    const nightPool: FoodIllustrationId[] = [
+      'food_night_dinner_lantern',
+      'food_biryani_handi',
+      'food_dhaba_tandoor'
+    ];
+    const bucket = isMorning ? morningPool : isAfternoon ? afternoonPool : isEvening ? eveningPool : nightPool;
+    return bucket[stableHash(candidate.id) % bucket.length];
+  }
 
-  return (
-    <svg
-      viewBox="0 0 140 104"
-      role="img"
-      aria-hidden="true"
-      className={`select-none ${className}`}
-    >
-      <defs>
-        <linearGradient id={`${uid}-primary`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0284C7" />
-          <stop offset="100%" stopColor="#06B6D4" />
-        </linearGradient>
-        <linearGradient id={`${uid}-soft`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#A5F3FC" stopOpacity="0.28" />
-        </linearGradient>
-      </defs>
-      {renderArtwork()}
-    </svg>
-  );
+  if (candidate.category === 'education') {
+    if (/(coaching|tuition|tutorial|vocational|training|\biti\b|academy|institute|skill)/.test(text) && !/(engineering|college|university|polytechnic)/.test(text)) {
+      return 'education_coaching_classroom';
+    }
+    if (/(school|vidyalaya|primary|high school|girls' high|public school|institution|collegiate|academy)/.test(text) && !/(college|university|polytechnic|engineering)/.test(text)) {
+      return 'education_school_campus';
+    }
+    if (/(college|university|mahavidyalaya|polytechnic|engineering|law|science)/.test(text)) {
+      return /(engineering|polytechnic|jgec|science|technology)/.test(text) || (stableHash(candidate.id) % 2 === 1)
+        ? 'education_college_science_block'
+        : 'education_college_campus';
+    }
+    return 'education_college_campus';
+  }
+
+  if (candidate.category === 'medical') {
+    if (/(pharmacy|store|chemist|medicine|drug|medical hall|medicos)/.test(text)) {
+      return 'medical_pharmacy_shelves';
+    }
+    if (/(clinic|hospital|doctor|health|diagnostic|nursing|dispensary)/.test(text)) {
+      return 'medical_consultation_desk';
+    }
+  }
+
+  if (candidate.category === 'transport') {
+    if (/(bus|siliguri|highway|corridor|express|route|nbstc|malbazar|dhupguri|alipurduar|cooch)/.test(text)) {
+      return 'transport_bus_highway';
+    }
+    if (/(toto|auto|rickshaw|local|e-rickshaw|stand)/.test(text)) {
+      return 'transport_toto_avenue';
+    }
+  }
+
+  if (candidate.category === 'shops') {
+    if (/(market|bazar|bazaar|vegetable|produce|haat|sabji|sabzi|fruit|grocery|fish)/.test(text)) {
+      return 'shops_market_shelves';
+    }
+    if (text.trim().length > 0 && candidate.id !== 'cat_shops') {
+      return 'shops_local_storefront';
+    }
+  }
+
+  if (candidate.category === 'krishi') {
+    if (/(tea|dooars|garden|estate|cha bagan)/.test(text)) {
+      return 'krishi_tea_garden';
+    }
+    if (/(harvest|mandi|price|market|haat|crop|vegetable|potato)/.test(text)) {
+      return 'krishi_harvest_basket';
+    }
+    if (/(paddy|rice|dhan|field|farm|seed|fertilizer)/.test(text)) {
+      return 'krishi_paddy_sunrise';
+    }
+  }
+
+  const pool = CATEGORY_ILLUSTRATION_POOLS[candidate.category] || CATEGORY_ILLUSTRATION_POOLS.shops;
+  if (pool.length === 1) return pool[0];
+  return pool[(stableHash(candidate.id) + Math.floor(istHour / 6)) % pool.length];
+}
+
+export const SmartDiscoverIllustration: React.FC<{
+  assetId: string;
+  category: DiscoverCategoryId;
+  className?: string;
+}> = ({ assetId, category, className = 'w-full h-full' }) => {
+  if (FOOD_ID_SET.has(assetId)) {
+    return <FoodIllustrationSvg id={assetId as FoodIllustrationId} className={className} />;
+  }
+  if (EDUCATION_ID_SET.has(assetId)) {
+    return <EducationIllustrationSvg id={assetId as EducationIllustrationId} className={className} />;
+  }
+  const fallbackPool = CATEGORY_ILLUSTRATION_POOLS[category] || CATEGORY_ILLUSTRATION_POOLS.shops;
+  const resolved = assetId || fallbackPool[0];
+  if (FOOD_ID_SET.has(resolved)) {
+    return <FoodIllustrationSvg id={resolved as FoodIllustrationId} className={className} />;
+  }
+  if (EDUCATION_ID_SET.has(resolved)) {
+    return <EducationIllustrationSvg id={resolved as EducationIllustrationId} className={className} />;
+  }
+  return <CategoryIllustrationSvg id={resolved as CategoryIllustrationId} className={className} />;
+};
+
+/**
+ * Harmonious, category-specific card surfaces (no repetitive dark-blue across every category,
+ * no metallic white glare).
+ */
+export const CATEGORY_THEME_SURFACES: Record<DiscoverCategoryId, CategoryVisualTheme> = {
+  dining: {
+    bodyLight: 'bg-[#FFFBF6]',
+    bodyDark: 'dark:bg-[#1E1713]',
+    borderLight: 'border-amber-200/80',
+    borderDark: 'dark:border-amber-500/20',
+    accentLight: 'text-amber-700',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#C2622D] hover:bg-[#A65122] text-white',
+    chipBg: 'bg-[#2B180F]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#5C2E1B]',
+    contextLabelEn: 'Food & Dining',
+    contextLabelBn: 'খাবারের ঠিকানা',
+    contextLabelBanglish: 'Food & Dining'
+  },
+  street_food: {
+    bodyLight: 'bg-[#FFFAF3]',
+    bodyDark: 'dark:bg-[#1C1814]',
+    borderLight: 'border-orange-200/80',
+    borderDark: 'dark:border-orange-400/20',
+    accentLight: 'text-orange-700',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#C9592E] hover:bg-[#AB4822] text-white',
+    chipBg: 'bg-[#29170E]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#6D4127]',
+    contextLabelEn: 'Cafés & Snacks',
+    contextLabelBn: 'ক্যাফে ও স্ন্যাকস',
+    contextLabelBanglish: 'Cafés & Snacks'
+  },
+  krishi: {
+    bodyLight: 'bg-[#F8FCF6]',
+    bodyDark: 'dark:bg-[#111E17]',
+    borderLight: 'border-emerald-200/80',
+    borderDark: 'dark:border-emerald-500/20',
+    accentLight: 'text-emerald-700',
+    accentDark: 'dark:text-emerald-300',
+    ctaClass: 'bg-emerald-700 hover:bg-emerald-800 text-white',
+    chipBg: 'bg-[#10291B]/80 text-emerald-100 border border-emerald-300/25',
+    surfaceFallbackClass: 'bg-[#2F6A28]',
+    contextLabelEn: 'Krishi',
+    contextLabelBn: 'কৃষি',
+    contextLabelBanglish: 'Krishi'
+  },
+  lost_found: {
+    bodyLight: 'bg-[#FAF9FF]',
+    bodyDark: 'dark:bg-[#1A192B]',
+    borderLight: 'border-indigo-200/80',
+    borderDark: 'dark:border-indigo-400/20',
+    accentLight: 'text-indigo-700',
+    accentDark: 'dark:text-indigo-300',
+    ctaClass: 'bg-indigo-600 hover:bg-indigo-700 text-white',
+    chipBg: 'bg-[#1D1B38]/80 text-indigo-100 border border-indigo-300/25',
+    surfaceFallbackClass: 'bg-[#463E7A]',
+    contextLabelEn: 'Lost & Found',
+    contextLabelBn: 'হারানো ও প্রাপ্তি',
+    contextLabelBanglish: 'Lost & Found'
+  },
+  transport: {
+    bodyLight: 'bg-[#F7FBFE]',
+    bodyDark: 'dark:bg-[#11202B]',
+    borderLight: 'border-sky-200/80',
+    borderDark: 'dark:border-sky-400/20',
+    accentLight: 'text-sky-700',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#0369A1] hover:bg-[#075985] text-white',
+    chipBg: 'bg-[#0E2433]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#2E5D75]',
+    contextLabelEn: 'Transport',
+    contextLabelBn: 'যাতায়াত',
+    contextLabelBanglish: 'Transport'
+  },
+  workers: {
+    bodyLight: 'bg-[#FBF9F6]',
+    bodyDark: 'dark:bg-[#181B22]',
+    borderLight: 'border-stone-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-slate-700',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#36566E] hover:bg-[#294357] text-white',
+    chipBg: 'bg-[#1E2B36]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#466980]',
+    contextLabelEn: 'Home Services',
+    contextLabelBn: 'দক্ষ কর্মী',
+    contextLabelBanglish: 'Home Services'
+  },
+  jobs: {
+    bodyLight: 'bg-[#F6FBFB]',
+    bodyDark: 'dark:bg-[#0F2124]',
+    borderLight: 'border-teal-200/80',
+    borderDark: 'dark:border-teal-500/20',
+    accentLight: 'text-teal-700',
+    accentDark: 'dark:text-teal-300',
+    ctaClass: 'bg-teal-700 hover:bg-teal-800 text-white',
+    chipBg: 'bg-[#0F2D30]/80 text-teal-100 border border-teal-300/25',
+    surfaceFallbackClass: 'bg-[#2D5E63]',
+    contextLabelEn: 'Jobs',
+    contextLabelBn: 'চাকরি',
+    contextLabelBanglish: 'Jobs'
+  },
+  government: {
+    bodyLight: 'bg-[#F7FAFE]',
+    bodyDark: 'dark:bg-[#121D2D]',
+    borderLight: 'border-blue-200/80',
+    borderDark: 'dark:border-blue-400/20',
+    accentLight: 'text-[#285A8A]',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#285A8A] hover:bg-[#1F476E] text-white',
+    chipBg: 'bg-[#10243C]/80 text-sky-100 border border-sky-300/25',
+    surfaceFallbackClass: 'bg-[#3B6B9E]',
+    contextLabelEn: 'Citizen Services',
+    contextLabelBn: 'সরকারি পরিষেবা',
+    contextLabelBanglish: 'Citizen Services'
+  },
+  civic_report: {
+    bodyLight: 'bg-[#FCF9F4]',
+    bodyDark: 'dark:bg-[#1F1B16]',
+    borderLight: 'border-amber-200/80',
+    borderDark: 'dark:border-amber-500/20',
+    accentLight: 'text-amber-700',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-amber-700 hover:bg-amber-800 text-white',
+    chipBg: 'bg-[#241B10]/80 text-amber-100 border border-amber-300/25',
+    surfaceFallbackClass: 'bg-[#5C4630]',
+    contextLabelEn: 'Civic Report',
+    contextLabelBn: 'নাগরিক রিপোর্ট',
+    contextLabelBanglish: 'Civic Report'
+  },
+  medical: {
+    bodyLight: 'bg-[#F5FBFA]',
+    bodyDark: 'dark:bg-[#0E2024]',
+    borderLight: 'border-teal-200/80',
+    borderDark: 'dark:border-teal-400/20',
+    accentLight: 'text-teal-700',
+    accentDark: 'dark:text-teal-300',
+    ctaClass: 'bg-[#1E7C77] hover:bg-[#17635F] text-white',
+    chipBg: 'bg-[#0C2626]/80 text-teal-100 border border-teal-300/25',
+    surfaceFallbackClass: 'bg-[#2A918C]',
+    contextLabelEn: 'Health',
+    contextLabelBn: 'স্বাস্থ্য',
+    contextLabelBanglish: 'Health'
+  },
+  community: {
+    bodyLight: 'bg-[#FCF9F6]',
+    bodyDark: 'dark:bg-[#1A1D24]',
+    borderLight: 'border-stone-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-emerald-700',
+    accentDark: 'dark:text-emerald-300',
+    ctaClass: 'bg-[#3B7A43] hover:bg-[#2F6336] text-white',
+    chipBg: 'bg-[#192B1C]/80 text-emerald-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#3B7A43]',
+    contextLabelEn: 'Community',
+    contextLabelBn: 'কমিউনিটি',
+    contextLabelBanglish: 'Community'
+  },
+  events: {
+    bodyLight: 'bg-[#FCF8F7]',
+    bodyDark: 'dark:bg-[#1F1726]',
+    borderLight: 'border-rose-200/75',
+    borderDark: 'dark:border-rose-400/20',
+    accentLight: 'text-rose-700',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#A64854] hover:bg-[#8A3B45] text-white',
+    chipBg: 'bg-[#2A1624]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#7C4259]',
+    contextLabelEn: 'City Updates',
+    contextLabelBn: 'শহরের খবর',
+    contextLabelBanglish: 'City Updates'
+  },
+  vehicle_repair: {
+    bodyLight: 'bg-[#F8FAFC]',
+    bodyDark: 'dark:bg-[#161C24]',
+    borderLight: 'border-slate-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-slate-700',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#46525C] hover:bg-[#364048] text-white',
+    chipBg: 'bg-[#1A2128]/80 text-slate-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#46525C]',
+    contextLabelEn: 'Vehicle Care',
+    contextLabelBn: 'গাড়ি ও বাইক',
+    contextLabelBanglish: 'Vehicle Care'
+  },
+  rentals: {
+    bodyLight: 'bg-[#FBF8F4]',
+    bodyDark: 'dark:bg-[#1B1A22]',
+    borderLight: 'border-stone-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-[#3D748A]',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#3D748A] hover:bg-[#305D6E] text-white',
+    chipBg: 'bg-[#182B33]/80 text-sky-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#4D889E]',
+    contextLabelEn: 'Rentals',
+    contextLabelBn: 'ভাড়া',
+    contextLabelBanglish: 'Rentals'
+  },
+  pets_aquarium: {
+    bodyLight: 'bg-[#F4FBFC]',
+    bodyDark: 'dark:bg-[#102126]',
+    borderLight: 'border-cyan-200/80',
+    borderDark: 'dark:border-cyan-500/20',
+    accentLight: 'text-cyan-700',
+    accentDark: 'dark:text-cyan-300',
+    ctaClass: 'bg-[#1E7580] hover:bg-[#175C65] text-white',
+    chipBg: 'bg-[#0D282E]/80 text-cyan-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#2A8C99]',
+    contextLabelEn: 'Pets',
+    contextLabelBn: 'পোষ্য সেবা',
+    contextLabelBanglish: 'Pets'
+  },
+  shops: {
+    bodyLight: 'bg-[#FCF9F5]',
+    bodyDark: 'dark:bg-[#1C1816]',
+    borderLight: 'border-orange-200/75',
+    borderDark: 'dark:border-orange-400/20',
+    accentLight: 'text-[#A64F38]',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#B5543E] hover:bg-[#964331] text-white',
+    chipBg: 'bg-[#2B1914]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#8F4A38]',
+    contextLabelEn: 'Local Shops',
+    contextLabelBn: 'স্থানীয় দোকান',
+    contextLabelBanglish: 'Local Shops'
+  },
+  education: {
+    bodyLight: 'bg-[#FAF7F2]',
+    bodyDark: 'dark:bg-[#191A24]',
+    borderLight: 'border-stone-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-[#3B6B9E]',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#3B6B9E] hover:bg-[#2F5780] text-white',
+    chipBg: 'bg-[#182636]/80 text-sky-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#3B6B9E]',
+    contextLabelEn: 'Education',
+    contextLabelBn: 'শিক্ষা',
+    contextLabelBanglish: 'Education'
+  },
+  scholarships: {
+    bodyLight: 'bg-[#FDFBF4]',
+    bodyDark: 'dark:bg-[#1A1C24]',
+    borderLight: 'border-amber-200/80',
+    borderDark: 'dark:border-amber-400/20',
+    accentLight: 'text-[#2D6282]',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#2D6282] hover:bg-[#234E68] text-white',
+    chipBg: 'bg-[#182936]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#3B6B9E]',
+    contextLabelEn: 'Scholarships',
+    contextLabelBn: 'বৃত্তি',
+    contextLabelBanglish: 'Scholarships'
+  },
+  courier: {
+    bodyLight: 'bg-[#FAF8F4]',
+    bodyDark: 'dark:bg-[#1A1A1F]',
+    borderLight: 'border-stone-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-[#8C5B38]',
+    accentDark: 'dark:text-amber-300',
+    ctaClass: 'bg-[#8C5B38] hover:bg-[#70482C] text-white',
+    chipBg: 'bg-[#241A12]/80 text-amber-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#8C5B38]',
+    contextLabelEn: 'Courier',
+    contextLabelBn: 'কুরিয়ার',
+    contextLabelBanglish: 'Courier'
+  },
+  banks_atms: {
+    bodyLight: 'bg-[#F7F9FC]',
+    bodyDark: 'dark:bg-[#131B24]',
+    borderLight: 'border-slate-200',
+    borderDark: 'dark:border-white/10',
+    accentLight: 'text-[#3B5B7D]',
+    accentDark: 'dark:text-sky-300',
+    ctaClass: 'bg-[#3B5B7D] hover:bg-[#2E4864] text-white',
+    chipBg: 'bg-[#142230]/80 text-slate-100 border border-white/15',
+    surfaceFallbackClass: 'bg-[#3B5B7D]',
+    contextLabelEn: 'Banks & ATMs',
+    contextLabelBn: 'ব্যাংক ও এটিএম',
+    contextLabelBanglish: 'Banks & ATMs'
+  }
 };

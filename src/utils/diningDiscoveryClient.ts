@@ -19,6 +19,8 @@ export interface DiningDiscoveryResponse {
 }
 
 const SESSION_CACHE_KEY = 'myjpg_dining_discovery_cache_v1';
+const PERSIST_CACHE_KEY = 'myjpg_dining_discovery_persist_v1';
+const PERSIST_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SAVED_RESTAURANTS_KEY = 'myjpg_saved_restaurants_v1';
 const RECENT_RESTAURANTS_KEY = 'myjpg_recent_restaurants_v1';
 const SANDBOX_RESTAURANTS_KEY = 'myjpg_dining_sandbox_v1';
@@ -26,20 +28,54 @@ const SANDBOX_RESTAURANTS_KEY = 'myjpg_dining_sandbox_v1';
 let memCache: { businesses: Restaurant[]; syncState: DiningSyncState; fetchedAt: number } | null = null;
 const MEMORY_TTL_MS = 3 * 60 * 1000;
 
+export function readPersistedDiningCache(): Restaurant[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      window.localStorage.getItem(PERSIST_CACHE_KEY) ||
+      window.sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed?.businesses) || parsed.businesses.length === 0) return [];
+    if (Date.now() - Number(parsed.fetchedAt || 0) > PERSIST_CACHE_TTL_MS) return [];
+    return parsed.businesses as Restaurant[];
+  } catch {
+    return [];
+  }
+}
+
+async function readFirestoreDiningCacheDoc(): Promise<Restaurant[]> {
+  try {
+    const { db } = await import('../lib/firebase');
+    if (!db) return [];
+    const { doc, getDoc } = await import('../lib/firestore');
+    const snap = await getDoc(doc(db, 'dining_discovery_cache', 'jalpaiguri_food_v1'));
+    if (!snap.exists()) return [];
+    const data = snap.data() as any;
+    return Array.isArray(data?.businesses) ? (data.businesses as Restaurant[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchDiscoveredDining(options?: {
   force?: boolean;
   signal?: AbortSignal;
 }): Promise<DiningDiscoveryResponse> {
-  if (!options?.force && memCache && Date.now() - memCache.fetchedAt < MEMORY_TTL_MS) {
+  if (!options?.force && memCache && memCache.businesses.length > 0 && Date.now() - memCache.fetchedAt < MEMORY_TTL_MS) {
     return { businesses: memCache.businesses, syncState: memCache.syncState };
   }
 
-  if (!options?.force && !memCache) {
+  if (!options?.force && (!memCache || memCache.businesses.length === 0)) {
     try {
       const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed?.businesses) && Date.now() - (parsed.fetchedAt || 0) < 10 * 60 * 1000) {
+        if (
+          Array.isArray(parsed?.businesses) &&
+          parsed.businesses.length > 0 &&
+          Date.now() - (parsed.fetchedAt || 0) < 10 * 60 * 1000
+        ) {
           memCache = parsed;
           return { businesses: parsed.businesses, syncState: parsed.syncState };
         }
@@ -48,27 +84,74 @@ export async function fetchDiscoveredDining(options?: {
   }
 
   const endpoint = options?.force ? '/api/dining/discover?force=1' : '/api/dining/discover';
-  const resp = await fetch(apiUrl(endpoint), { signal: options?.signal });
-  if (!resp.ok) {
-    throw new Error(`Discovery HTTP ${resp.status}`);
-  }
-  const data = await resp.json();
-  const payload = {
-    businesses: Array.isArray(data?.businesses) ? (data.businesses as Restaurant[]) : [],
-    syncState: (data?.syncState || {
+  try {
+    const resp = await fetch(apiUrl(endpoint), { signal: options?.signal });
+    if (!resp.ok) {
+      throw new Error(`Discovery HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    let businesses = Array.isArray(data?.businesses) ? (data.businesses as Restaurant[]) : [];
+    const syncState = (data?.syncState || {
       lastRefreshedAt: null,
-      totalBusinesses: 0,
+      totalBusinesses: businesses.length,
       sourcesUsed: [],
       failedRequests: 0,
       isRefreshing: false
-    }) as DiningSyncState,
-    fetchedAt: Date.now()
-  };
-  memCache = payload;
-  try {
-    sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(payload));
-  } catch {}
-  return { businesses: payload.businesses, syncState: payload.syncState };
+    }) as DiningSyncState;
+
+    // If backend returned empty (e.g., cold start or Places 429), fall back to Firestore cache doc or persisted client cache
+    if (businesses.length === 0) {
+      const fsBusinesses = await readFirestoreDiningCacheDoc();
+      if (fsBusinesses.length > 0) {
+        businesses = fsBusinesses;
+      } else {
+        const persisted = readPersistedDiningCache();
+        if (persisted.length > 0) businesses = persisted;
+      }
+    }
+
+    const payload = { businesses, syncState, fetchedAt: Date.now() };
+    memCache = payload;
+    if (businesses.length > 0) {
+      try {
+        const serialized = JSON.stringify(payload);
+        sessionStorage.setItem(SESSION_CACHE_KEY, serialized);
+        localStorage.setItem(PERSIST_CACHE_KEY, serialized);
+      } catch {}
+    }
+    return { businesses: payload.businesses, syncState: payload.syncState };
+  } catch (err) {
+    // Graceful outage recovery: Firestore cache doc -> persistent local cache -> rethrow only if nothing exists
+    const fsBusinesses = await readFirestoreDiningCacheDoc();
+    if (fsBusinesses.length > 0) {
+      return {
+        businesses: fsBusinesses,
+        syncState: {
+          lastRefreshedAt: null,
+          totalBusinesses: fsBusinesses.length,
+          sourcesUsed: ['Firestore cache'],
+          failedRequests: 1,
+          lastError: 'Live discovery unavailable; using cached directory.',
+          isRefreshing: false
+        }
+      };
+    }
+    const persisted = readPersistedDiningCache();
+    if (persisted.length > 0) {
+      return {
+        businesses: persisted,
+        syncState: {
+          lastRefreshedAt: null,
+          totalBusinesses: persisted.length,
+          sourcesUsed: ['Cached listings'],
+          failedRequests: 1,
+          lastError: 'Live discovery unavailable; using saved local cache.',
+          isRefreshing: false
+        }
+      };
+    }
+    throw err;
+  }
 }
 
 export async function fetchDiscoveredPlaceById(id: string): Promise<Restaurant | null> {

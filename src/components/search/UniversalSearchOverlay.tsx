@@ -37,8 +37,14 @@ import {
   Loader2,
   WifiOff,
   History,
-  Sprout
+  Sprout,
+  Mic,
+  MicOff
 } from 'lucide-react';
+import {
+  startVoiceRecognition,
+  VoiceRecognitionController
+} from '../../utils/voiceUtils';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNav } from '../../context/NavigationContext';
@@ -187,6 +193,9 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
   const [isOffline, setIsOffline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine === false : false
   );
+  const [isVoiceListening, setIsVoiceListening] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState<string | null>(null);
+  const voiceRef = useRef<VoiceRecognitionController | null>(null);
 
   // Decouple GPS coordinate changes from causing continuous effects
   const userLat = typeof location?.lat === 'number' && Number.isFinite(location.lat) ? location.lat : 26.5228;
@@ -231,6 +240,10 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
     } else if (!isOpen) {
       wasOpenRef.current = false;
       placesAbortRef.current?.abort();
+      voiceRef.current?.stop();
+      voiceRef.current = null;
+      setIsVoiceListening(false);
+      setVoiceMessage(null);
     }
   }, [isOpen, initialQuery]);
 
@@ -564,9 +577,40 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
   const handleClearSearch = () => {
     setQuery('');
     setSubmitMessage(null);
+    setVoiceMessage(null);
     setAiSuggestions([]);
     setPlacesError(null);
     inputRef.current?.focus();
+  };
+
+  const handleToggleVoice = () => {
+    if (isVoiceListening) {
+      voiceRef.current?.stop();
+      voiceRef.current = null;
+      setIsVoiceListening(false);
+      return;
+    }
+    setVoiceMessage(null);
+    setSubmitMessage(null);
+    const controller = startVoiceRecognition({
+      lang: isBengali ? 'bn-IN' : 'en-IN',
+      onResult: (transcript) => {
+        setQuery(transcript);
+        setVoiceMessage(null);
+        inputRef.current?.focus();
+      },
+      onError: (msg) => {
+        setVoiceMessage(msg);
+      },
+      onEnd: () => {
+        setIsVoiceListening(false);
+        voiceRef.current = null;
+      }
+    });
+    if (controller) {
+      voiceRef.current = controller;
+      setIsVoiceListening(true);
+    }
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -710,18 +754,42 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
                     <button
                       type="button"
                       onClick={handleClearSearch}
-                      className="w-7 h-7 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer shrink-0 transition-colors"
+                      className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer shrink-0 transition-colors"
                       aria-label="Clear search"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={handleToggleVoice}
+                    aria-label={isVoiceListening ? (isBengali ? 'শোনা বন্ধ করুন' : 'Stop listening') : (isBengali ? 'ভয়েস সার্চ' : 'Voice search')}
+                    aria-pressed={isVoiceListening}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                      isVoiceListening
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 ring-2 ring-rose-400/50'
+                        : 'bg-sky-50 dark:bg-sky-500/15 text-[#0077B6] dark:text-[#22D3EE] hover:bg-sky-100 dark:hover:bg-sky-500/25'
+                    }`}
+                  >
+                    {isVoiceListening ? <MicOff className="w-4.5 h-4.5" /> : <Mic className="w-4.5 h-4.5" />}
+                  </button>
                 </div>
               </form>
 
-              {submitMessage && (
-                <p role="status" className="text-xs font-semibold text-amber-700 dark:text-amber-300 px-1">
-                  {submitMessage}
+              {(isVoiceListening || voiceMessage || submitMessage) && (
+                <p
+                  role="status"
+                  className={`text-xs font-semibold px-1 ${
+                    isVoiceListening
+                      ? 'text-[#0077B6] dark:text-[#22D3EE]'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {isVoiceListening
+                    ? isBengali
+                      ? 'শুনছি… বাংলা বা ইংরেজিতে বলুন।'
+                      : 'Listening… speak in Bengali or English.'
+                    : voiceMessage || submitMessage}
                 </p>
               )}
             </div>

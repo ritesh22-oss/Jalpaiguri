@@ -15,11 +15,12 @@ export interface AppLogoProps {
   subtitleText?: string;
   variant?: BrandLogoVariant;
   outline?: boolean;
+  hideSubtitleOnXs?: boolean;
 }
 
 const IMAGE_SIZES: Record<BrandLogoSize, string> = {
   xs: 'w-7 h-7',
-  sm: 'w-9 h-9',
+  sm: 'w-8 h-8',
   md: 'w-12 h-12',
   lg: 'w-16 h-16',
   xl: 'w-24 h-24',
@@ -57,13 +58,14 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   textColor,
   subtitleText = 'Jalpaiguri Connected',
   variant = 'inline',
+  hideSubtitleOnXs = false,
 }) => {
   const Emblem = (
     <img
       src={BRAND_LOGO_SRC}
       alt="MYJPG — Jalpaiguri Connected"
       draggable={false}
-      className={`shrink-0 object-contain bg-transparent select-none drop-shadow-[0_3px_8px_rgba(37,99,235,0.22)] dark:drop-shadow-[0_3px_12px_rgba(56,189,248,0.28)] ${IMAGE_SIZES[size]}`}
+      className={`shrink-0 object-contain bg-transparent select-none ${IMAGE_SIZES[size]}`}
       onError={(e) => {
         const img = e.currentTarget;
         if (!img.dataset.fallbackApplied) {
@@ -108,19 +110,23 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   }
 
   return (
-    <div className={`inline-flex items-center gap-2.5 bg-transparent ${className}`}>
+    <div className={`inline-flex items-center gap-2 bg-transparent min-w-0 font-brand ${className}`}>
       {Emblem}
-      <div className="flex flex-col leading-tight">
-        <div className="flex items-center tracking-tight">
-          <span className={`${TEXT_SIZES[size]} ${textColor || 'text-[#0F172A] dark:text-white'}`}>
+      <div className="flex flex-col leading-none min-w-0">
+        <div className="flex items-center tracking-tight leading-none">
+          <span className={`${TEXT_SIZES[size]} ${textColor || 'text-[#0F172A] dark:text-[#F8FAFC]'}`}>
             MY
           </span>
-          <span className={`${TEXT_SIZES[size]} text-[#2563EB] dark:text-[#38BDF8]`}>
+          <span className={`${TEXT_SIZES[size]} text-[#0284C7] dark:text-[#38BDF8]`}>
             JPG
           </span>
         </div>
         {showSubtitle && (
-          <span className={`font-extrabold text-[#1D4ED8] dark:text-[#60A5FA] uppercase mt-0.5 ${SUBTITLE_SIZES[size]}`}>
+          <span
+            className={`font-semibold text-slate-500 dark:text-[#91A5B9] mt-0.5 whitespace-nowrap tracking-[0.04em] ${
+              size === 'sm' ? 'text-[10px]' : SUBTITLE_SIZES[size]
+            } ${hideSubtitleOnXs ? 'hidden min-[350px]:block' : ''}`}
+          >
             {subtitleText}
           </span>
         )}

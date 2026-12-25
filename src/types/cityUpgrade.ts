@@ -356,6 +356,7 @@ export interface PoliceStationRecord {
   lat: number;
   lng: number;
   phone: string;
+  email?: string;
   emergencyDial: string;
   jurisdiction: string;
   sourceUrl: string;

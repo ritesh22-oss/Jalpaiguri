@@ -4,11 +4,13 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Clock,
   EyeOff,
   Globe,
   HelpCircle,
   MapPin,
   MoreVertical,
+  Navigation,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -16,7 +18,6 @@ import {
   Sparkles,
   X
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -26,6 +27,7 @@ import { VERIFIED_JALPAIGURI_BANKS_AND_ATMS } from '../../data/banksData';
 import { EDUCATIONAL_INSTITUTIONS } from '../../data/educationData';
 import { VERIFIED_ENHANCED_SCHEMES } from '../../data/governmentSchemesData';
 import { CORRIDORS } from '../../data/transportData';
+import { Restaurant } from '../../types';
 import {
   CATEGORY_LABELS,
   DEFAULT_DISCOVER_CONFIG,
@@ -35,8 +37,9 @@ import {
   DiscoverLanguagePreference,
   DiscoverMetricsMap,
   DiscoverRecommendation,
-  DiscoverRecommendationCopy,
-  DiscoverUserProfile
+  DiscoverUserProfile,
+  isFoodDiscoverCategory,
+  NON_PROFILED_DISCOVER_CATEGORIES
 } from '../../types/discover';
 import {
   DISCOVER_UPDATED_EVENT,
@@ -46,6 +49,10 @@ import {
   isNativePushAvailable,
   requestPermissionAndRegister
 } from '../../services/pushNotificationService';
+import {
+  fetchDiscoveredDining,
+  readPersistedDiningCache
+} from '../../utils/diningDiscoveryClient';
 import {
   buildDiscoverCandidates,
   createEmptyDiscoverProfile,
@@ -57,7 +64,7 @@ import {
   SmartDiscoverIllustration
 } from './SmartDiscoverIllustrations';
 
-const CARDS_CACHE_PREFIX = 'myjpg_discover_cards_v2_';
+const CARDS_CACHE_PREFIX = 'myjpg_discover_cards_v5_';
 
 function readCachedRecommendations(uid?: string | null): DiscoverRecommendation[] {
   if (typeof window === 'undefined') return [];
@@ -67,8 +74,8 @@ function readCachedRecommendations(uid?: string | null): DiscoverRecommendation[
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.items)) return [];
     if (Date.now() - Number(parsed.cachedAt || 0) > 6 * 3_600_000) return [];
-    // Never restore a bank/ATM first slide from stale cache
-    if (parsed.items[0]?.candidate?.category === 'banks_atms') return [];
+    // Mandatory Food-First rule: discard stale caches whose first slide is not Food & Cafés.
+    if (!isFoodDiscoverCategory(parsed.items[0]?.candidate?.category)) return [];
     return parsed.items as DiscoverRecommendation[];
   } catch {
     return [];
@@ -117,10 +124,8 @@ function getLocalizedFields(rec: DiscoverRecommendation, lang: DiscoverLanguage)
       categoryLabel: meta.bn,
       placeName: rawPlace,
       headline: rec.headlineBn,
-      description: rec.descriptionBn,
       reason: rec.reasonBn,
-      cta: rec.ctaBn,
-      freshness: rec.freshnessLabelBn
+      cta: rec.ctaBn
     };
   }
   if (lang === 'banglish') {
@@ -128,24 +133,20 @@ function getLocalizedFields(rec: DiscoverRecommendation, lang: DiscoverLanguage)
       categoryLabel: meta.banglish,
       placeName: rawPlace,
       headline: rec.headlineBanglish,
-      description: rec.descriptionBanglish,
       reason: rec.reasonBanglish,
-      cta: rec.ctaBanglish,
-      freshness: rec.freshnessLabelBanglish
+      cta: rec.ctaBanglish
     };
   }
   return {
     categoryLabel: meta.en,
     placeName: rawPlace,
     headline: rec.headlineEn,
-    description: rec.descriptionEn,
     reason: rec.reasonEn,
-    cta: rec.ctaEn,
-    freshness: rec.freshnessLabelEn
+    cta: rec.ctaEn
   };
 }
 
-export const SmartDiscoverCarousel: React.FC = () => {
+export const SmartDiscoverCarousel: React.FC = React.memo(() => {
   const { restaurants, shops, workers, jobs, rentals } = useApp();
   const { user, firebaseUser } = useAuth();
   const { isBengali } = useLanguage();
@@ -160,7 +161,6 @@ export const SmartDiscoverCarousel: React.FC = () => {
     createEmptyDiscoverProfile(true)
   );
   const [activeIndex, setActiveIndex] = useState(0);
-  const [direction, setDirection] = useState<1 | -1>(1);
   const [isPaused, setIsPaused] = useState(false);
   const [isInViewport, setIsInViewport] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -171,22 +171,23 @@ export const SmartDiscoverCarousel: React.FC = () => {
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushHint, setPushHint] = useState<string | null>(null);
-  const [aiCopyMap, setAiCopyMap] = useState<Record<string, DiscoverRecommendationCopy>>({});
+  const [discoveredDining, setDiscoveredDining] = useState<Restaurant[]>(() =>
+    readPersistedDiningCache()
+  );
   const [refreshTick, setRefreshTick] = useState(0);
-  const [swipeDragX, setSwipeDragX] = useState(0);
 
   const [cachedFallback] = useState<DiscoverRecommendation[]>(() =>
     readCachedRecommendations(firebaseUser?.uid)
   );
 
   const sectionRef = useRef<HTMLElement | null>(null);
-  const touchStartXRef = useRef<number | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
-  const isHorizontalSwipeRef = useRef(false);
-  const activeSlideIdRef = useRef<string | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const statusTimerRef = useRef<number | null>(null);
-  const requestedCopyKeysRef = useRef<Set<string>>(new Set());
+  const resumeTimerRef = useRef<number | null>(null);
+  const activeSlideIdRef = useRef<string | null>(null);
+  const scrollDebounceRef = useRef<number | null>(null);
 
   const effectiveLang: DiscoverLanguage = useMemo(
     () =>
@@ -207,13 +208,23 @@ export const SmartDiscoverCarousel: React.FC = () => {
     }, 2800);
   }, []);
 
+  const pauseTemporarily = useCallback(() => {
+    setIsPaused(true);
+    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      setIsPaused(false);
+      resumeTimerRef.current = null;
+    }, 5500);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+      if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+      if (scrollDebounceRef.current !== null) window.clearTimeout(scrollDebounceRef.current);
     };
   }, []);
 
-  // Load cached/remote config and user profile immediately without blocking first paint.
   useEffect(() => {
     let active = true;
     const isMinorProfile = typeof user?.age === 'number' && user.age < 18;
@@ -234,12 +245,23 @@ export const SmartDiscoverCarousel: React.FC = () => {
       })
       .catch(() => {});
 
+    const controller = new AbortController();
+    fetchDiscoveredDining({ signal: controller.signal })
+      .then((res) => {
+        if (active && Array.isArray(res?.businesses) && res.businesses.length > 0) {
+          setDiscoveredDining(res.businesses);
+        }
+      })
+      .catch(() => {
+        // Keep persisted cache or owner Firestore listings if discovery API is unavailable/quota-limited.
+      });
+
     return () => {
       active = false;
+      controller.abort();
     };
   }, [firebaseUser?.uid, user?.age]);
 
-  // Event-driven refresh (zero 1s polling).
   useEffect(() => {
     const onUpdated = () => {
       setProfile(smartDiscoverService.getProfile());
@@ -249,7 +271,6 @@ export const SmartDiscoverCarousel: React.FC = () => {
     return () => window.removeEventListener(DISCOVER_UPDATED_EVENT, onUpdated);
   }, []);
 
-  // Close feedback menu on outside pointer click.
   useEffect(() => {
     if (!isMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -262,7 +283,6 @@ export const SmartDiscoverCarousel: React.FC = () => {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [isMenuOpen]);
 
-  // Pause auto-rotation whenever scrolled outside viewport or page tab is hidden.
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -271,18 +291,18 @@ export const SmartDiscoverCarousel: React.FC = () => {
         const entry = entries[0];
         if (entry) setIsInViewport(entry.isIntersecting);
       },
-      { threshold: 0.2 }
+      { threshold: 0.25 }
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // Compute live candidates exclusively from actual MYJPG data sources.
   const computedRecommendations = useMemo(() => {
     if (!config.enabled || config.killSwitch) return [];
     const candidates = buildDiscoverCandidates(
       {
         restaurants,
+        discoveredDining,
         shops,
         workers,
         jobs,
@@ -318,6 +338,7 @@ export const SmartDiscoverCarousel: React.FC = () => {
     coOccurrence,
     profile,
     restaurants,
+    discoveredDining,
     shops,
     workers,
     jobs,
@@ -332,18 +353,32 @@ export const SmartDiscoverCarousel: React.FC = () => {
 
   const recommendations = useMemo(() => {
     if (!config.enabled || config.killSwitch) return [];
-    if (computedRecommendations.length > 0) return computedRecommendations;
+    if (computedRecommendations.length > 0) {
+      // Never let a stale category-only cached slide override live named listings
+      if (computedRecommendations[0]?.hasSpecificListing || cachedFallback.length === 0) {
+        return computedRecommendations;
+      }
+      if (cachedFallback[0]?.hasSpecificListing && isFoodDiscoverCategory(cachedFallback[0]?.candidate?.category)) {
+        return cachedFallback;
+      }
+      return computedRecommendations;
+    }
     return cachedFallback;
   }, [config.enabled, config.killSwitch, computedRecommendations, cachedFallback]);
 
-  // Persist fresh recommendation snapshot for cache-first next render.
   useEffect(() => {
     if (computedRecommendations.length > 0) {
-      writeCachedRecommendations(firebaseUser?.uid, computedRecommendations);
+      // Only overwrite cache if it has real listings OR cache didn't already hold real food listings
+      const shouldPersist =
+        computedRecommendations[0]?.hasSpecificListing ||
+        !cachedFallback[0]?.hasSpecificListing;
+      if (shouldPersist) {
+        writeCachedRecommendations(firebaseUser?.uid, computedRecommendations);
+      }
     }
-  }, [computedRecommendations, firebaseUser?.uid]);
+  }, [computedRecommendations, cachedFallback, firebaseUser?.uid]);
 
-  // Preserve the user's current slide ID across background data updates unless it was dismissed/removed.
+  // Preserve current slide ID across background data updates
   useEffect(() => {
     if (recommendations.length === 0) {
       activeSlideIdRef.current = null;
@@ -368,39 +403,61 @@ export const SmartDiscoverCarousel: React.FC = () => {
     activeSlideIdRef.current = activeRec?.id || null;
   }, [activeRec?.id]);
 
-  // Record impression & headline anti-repetition.
+  // Track impression only for non-sensitive categories
   useEffect(() => {
     if (!activeRec) return;
-    smartDiscoverService.trackSignal(activeRec.candidate.category, 'impression', {
-      entityId: activeRec.id
-    });
+    if (!NON_PROFILED_DISCOVER_CATEGORIES.has(activeRec.candidate.category)) {
+      smartDiscoverService.trackSignal(activeRec.candidate.category, 'impression', {
+        entityId: activeRec.id
+      });
+    }
     const baseText = getLocalizedFields(activeRec, effectiveLang);
     smartDiscoverService.recordHeadlineShown(baseText.headline);
   }, [activeRec?.id, activeRec?.candidate.category, effectiveLang]);
 
-  // Optional non-blocking background Gemini copy enhancement (never delays initial render).
-  useEffect(() => {
-    if (!activeRec || !config.geminiCopyEnabled || config.killSwitch) return;
-    const key = `${activeRec.id}:${effectiveLang}`;
-    if (aiCopyMap[key] || requestedCopyKeysRef.current.has(key)) return;
-    requestedCopyKeysRef.current.add(key);
+  // Smooth horizontal container scroll ONLY (never forces vertical page scroll!)
+  const scrollToSlide = useCallback(
+    (index: number) => {
+      const len = recommendations.length;
+      if (len <= 0) return;
+      const wrapped = ((index % len) + len) % len;
+      setActiveIndex(wrapped);
+      const track = trackRef.current;
+      const card = cardRefs.current[wrapped];
+      if (!track || !card) return;
+      track.scrollTo({
+        left: Math.max(0, card.offsetLeft - track.offsetLeft),
+        behavior: prefersReducedMotion ? 'auto' : 'smooth'
+      });
+    },
+    [recommendations.length, prefersReducedMotion]
+  );
 
-    let cancelled = false;
-    smartDiscoverService
-      .enhanceCopyInBackground(activeRec, effectiveLang)
-      .then((enhanced) => {
-        if (!cancelled && enhanced && enhanced.source === 'gemini') {
-          setAiCopyMap((prev) => ({ ...prev, [key]: enhanced }));
+  // Sync activeIndex when user manually swipes horizontally
+  const handleTrackScroll = useCallback(() => {
+    if (scrollDebounceRef.current !== null) window.clearTimeout(scrollDebounceRef.current);
+    scrollDebounceRef.current = window.setTimeout(() => {
+      const track = trackRef.current;
+      if (!track) return;
+      const center = track.scrollLeft;
+      let nearest = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < cardRefs.current.length; i++) {
+        const card = cardRefs.current[i];
+        if (!card) continue;
+        const dist = Math.abs(card.offsetLeft - track.offsetLeft - center);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = i;
         }
-      })
-      .catch(() => {});
+      }
+      if (nearest !== activeIndex) {
+        setActiveIndex(nearest);
+      }
+    }, 90);
+  }, [activeIndex]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [activeRec, effectiveLang, config.geminiCopyEnabled, config.killSwitch, aiCopyMap]);
-
-  // Gentle auto-rotation every 7–10s (pauses on interaction, viewport exit, or reduced-motion).
+  // Auto-advance every 8–12s (paused on interaction, hidden tab, viewport exit, modal, reduced-motion)
   useEffect(() => {
     if (
       recommendations.length <= 1 ||
@@ -413,11 +470,10 @@ export const SmartDiscoverCarousel: React.FC = () => {
     ) {
       return;
     }
-    const intervalMs = Math.min(10, Math.max(7, config.rotationIntervalSec || 8)) * 1000;
+    const intervalMs = Math.min(12, Math.max(8, config.rotationIntervalSec || 10)) * 1000;
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      setDirection(1);
-      setActiveIndex((prev) => (prev + 1) % recommendations.length);
+      scrollToSlide(activeIndex + 1);
     }, intervalMs);
     return () => window.clearInterval(timer);
   }, [
@@ -428,26 +484,18 @@ export const SmartDiscoverCarousel: React.FC = () => {
     whyItem,
     prefsOpen,
     prefersReducedMotion,
-    config.rotationIntervalSec
+    config.rotationIntervalSec,
+    activeIndex,
+    scrollToSlide
   ]);
-
-  const goNext = useCallback(() => {
-    if (recommendations.length <= 1) return;
-    setDirection(1);
-    setActiveIndex((prev) => (prev + 1) % recommendations.length);
-  }, [recommendations.length]);
-
-  const goPrev = useCallback(() => {
-    if (recommendations.length <= 1) return;
-    setDirection(-1);
-    setActiveIndex((prev) => (prev - 1 + recommendations.length) % recommendations.length);
-  }, [recommendations.length]);
 
   const handleOpenCard = useCallback(
     (rec: DiscoverRecommendation) => {
-      smartDiscoverService.trackSignal(rec.candidate.category, 'click', {
-        entityId: rec.id
-      });
+      if (!NON_PROFILED_DISCOVER_CATEGORIES.has(rec.candidate.category)) {
+        smartDiscoverService.trackSignal(rec.candidate.category, 'click', {
+          entityId: rec.id
+        });
+      }
       navigate(rec.candidate.route, rec.candidate.routeParams);
     },
     [navigate]
@@ -472,48 +520,47 @@ export const SmartDiscoverCarousel: React.FC = () => {
         },
         updatedAt: Date.now()
       }));
-      setActiveIndex(0);
-      if (effectiveLang === 'bn') {
-        showStatusNote(
-          signal === 'not_interested' ? 'এই ধরনের সুপারিশ বন্ধ থাকবে।' : 'এটি কম দেখানো হবে।'
-        );
-      } else if (effectiveLang === 'banglish') {
-        showStatusNote(
-          signal === 'not_interested' ? 'Thik ache, ei type ar dekhano hobe na.' : 'Ei type kom dekhano hobe.'
-        );
-      } else {
-        showStatusNote(
-          signal === 'not_interested'
-            ? 'Hidden — we will avoid this category.'
-            : 'Got it — we will show fewer like this.'
-        );
-      }
+      scrollToSlide(0);
+      showStatusNote(
+        effectiveLang === 'bn'
+          ? signal === 'not_interested'
+            ? 'এই ধরনের সুপারিশ বন্ধ থাকবে।'
+            : 'এটি কম দেখানো হবে।'
+          : effectiveLang === 'banglish'
+            ? signal === 'not_interested'
+              ? 'Thik ache, ei type ar dekhano hobe na.'
+              : 'Ei type kom dekhano hobe.'
+            : signal === 'not_interested'
+              ? 'Hidden — we will avoid this category.'
+              : 'Got it — we will show fewer like this.'
+      );
     },
-    [effectiveLang, showStatusNote]
+    [effectiveLang, scrollToSlide, showStatusNote]
   );
 
-  const handleLanguageChange = useCallback(async (pref: DiscoverLanguagePreference) => {
-    const updated = await smartDiscoverService.setLanguagePreference(pref);
-    setProfile(updated);
-    showStatusNote(
-      pref === 'bn'
-        ? 'ভাষা: বাংলা'
-        : pref === 'banglish'
-          ? 'Bhasha: Banglish'
-          : pref === 'en'
-            ? 'Language: English'
-            : 'Following app language'
-    );
-  }, [showStatusNote]);
+  const handleLanguageChange = useCallback(
+    async (pref: DiscoverLanguagePreference) => {
+      const updated = await smartDiscoverService.setLanguagePreference(pref);
+      setProfile(updated);
+      showStatusNote(
+        pref === 'bn'
+          ? 'ভাষা: বাংলা'
+          : pref === 'banglish'
+            ? 'Bhasha: Banglish'
+            : pref === 'en'
+              ? 'Language: English'
+              : 'Following app language'
+      );
+    },
+    [showStatusNote]
+  );
 
   const handleTogglePersonalization = useCallback(async () => {
     if (profile.isMinorProfile) return;
     const nextEnabled = !profile.personalizationEnabled;
     const updated = await smartDiscoverService.setPersonalizationEnabled(nextEnabled);
     setProfile(updated);
-    showStatusNote(
-      nextEnabled ? 'Personalization enabled.' : 'Personalization paused.'
-    );
+    showStatusNote(nextEnabled ? 'Personalization enabled.' : 'Personalization paused.');
   }, [profile.isMinorProfile, profile.personalizationEnabled, showStatusNote]);
 
   const handleTogglePushRecommendations = useCallback(async () => {
@@ -559,9 +606,7 @@ export const SmartDiscoverCarousel: React.FC = () => {
     setConfirmReset(false);
     const fresh = await smartDiscoverService.resetHistory();
     setProfile(fresh);
-    setAiCopyMap({});
-    requestedCopyKeysRef.current.clear();
-    setActiveIndex(0);
+    scrollToSlide(0);
     showStatusNote(
       effectiveLang === 'bn'
         ? 'সুপারিশের ইতিহাস রিসেট হয়েছে।'
@@ -569,431 +614,466 @@ export const SmartDiscoverCarousel: React.FC = () => {
           ? 'History clear kora hoyeche.'
           : 'Recommendation history cleared.'
     );
-  }, [effectiveLang, showStatusNote]);
+  }, [effectiveLang, scrollToSlide, showStatusNote]);
 
-  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    setIsPaused(true);
-    touchStartXRef.current = event.touches[0]?.clientX ?? null;
-    touchStartYRef.current = event.touches[0]?.clientY ?? null;
-    isHorizontalSwipeRef.current = false;
-  };
-
-  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-    const startX = touchStartXRef.current;
-    const startY = touchStartYRef.current;
-    if (startX === null || startY === null) return;
-    const curX = event.touches[0]?.clientX ?? startX;
-    const curY = event.touches[0]?.clientY ?? startY;
-    const dx = curX - startX;
-    const dy = curY - startY;
-
-    if (!isHorizontalSwipeRef.current && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      isHorizontalSwipeRef.current = true;
-    }
-    if (isHorizontalSwipeRef.current && !prefersReducedMotion) {
-      const damped = Math.max(-44, Math.min(44, dx * 0.35));
-      setSwipeDragX(damped);
-    }
-  };
-
-  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
-    const startX = touchStartXRef.current;
-    touchStartXRef.current = null;
-    touchStartYRef.current = null;
-    const wasHorizontal = isHorizontalSwipeRef.current;
-    isHorizontalSwipeRef.current = false;
-    setSwipeDragX(0);
-    if (startX !== null && wasHorizontal) {
-      const deltaX = (event.changedTouches[0]?.clientX ?? startX) - startX;
-      if (deltaX < -38) goNext();
-      else if (deltaX > 38) goPrev();
-    }
-    setIsPaused(false);
-  };
-
-  // Gracefully hide when disabled, kill switch active, or no eligible real recommendations exist.
   if (!config.enabled || config.killSwitch || !activeRec) {
     return null;
   }
 
-  const theme = CATEGORY_THEME_SURFACES[activeRec.candidate.category];
-  const baseCopy = getLocalizedFields(activeRec, effectiveLang);
-  const aiOverride = aiCopyMap[`${activeRec.id}:${effectiveLang}`];
-  const headline = aiOverride?.headline || baseCopy.headline;
-  const description = aiOverride?.shortDescription || baseCopy.description;
-  const reason = aiOverride?.reason || baseCopy.reason;
-  const cta = aiOverride?.actionLabel || baseCopy.cta;
-  const placeName = baseCopy.placeName;
-
-  const rawIllustration = activeRec.candidate.illustrationUrl;
-  const showCustomPhoto = Boolean(rawIllustration && !brokenImages[rawIllustration]);
-
   const headingLabel =
-    effectiveLang === 'bn'
-      ? 'আপনার জন্য বাছাই'
-      : effectiveLang === 'banglish'
-        ? 'Tomar jonno Discover'
-        : 'Discover for you';
+    effectiveLang === 'bn' ? 'আপনার জন্য বিশেষ' : 'Especially for You';
 
   return (
     <section
       ref={sectionRef}
       id="home-smart-discover"
       aria-label={headingLabel}
-      className="space-y-2.5"
+      className="space-y-3"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onFocusCapture={() => setIsPaused(true)}
       onBlurCapture={() => setIsPaused(false)}
     >
-      {/* Compact section header */}
-      <div className="flex items-center justify-between px-0.5 gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8] shrink-0" />
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 whitespace-normal">
+      {/* Clean section header */}
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles className="w-4.5 h-4.5 text-[#0077B6] dark:text-[#22D3EE] shrink-0" />
+          <h2 className="text-[17px] font-extrabold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight truncate">
             {headingLabel}
-          </h3>
+          </h2>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {statusNote && (
-            <span
-              role="status"
-              className="text-[10px] font-semibold text-[#0284C7] dark:text-[#38BDF8]"
-            >
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {statusNote ? (
+            <span role="status" className="text-[11px] font-semibold text-[#0077B6] dark:text-[#22D3EE]">
               {statusNote}
             </span>
+          ) : (
+            <span className="text-xs font-medium text-slate-500 dark:text-[#A8BDD0] hidden min-[360px]:inline">
+              {effectiveLang === 'bn' ? 'আপনার জন্য' : 'Just for you'}
+            </span>
           )}
-          {recommendations.length > 1 && (
-            <div className="flex items-center gap-1.5" role="tablist" aria-label="Recommendation slides">
-              <button
-                type="button"
-                aria-label="Previous recommendation"
-                onClick={goPrev}
-                className="hidden sm:flex w-5 h-5 rounded-full items-center justify-center text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 dark:hover:bg-sky-900/40 transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              {recommendations.map((rec, idx) => {
-                const isActive = idx === activeIndex;
-                return (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-label={`Slide ${idx + 1}: ${getLocalizedFields(rec, effectiveLang).headline}`}
-                    onClick={() => {
-                      setDirection(idx >= activeIndex ? 1 : -1);
-                      setActiveIndex(idx);
-                    }}
-                    className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                      isActive
-                        ? 'w-5 bg-gradient-to-r from-[#0284C7] to-[#06B6D4]'
-                        : 'w-1.5 bg-sky-200 dark:bg-slate-700 hover:bg-sky-300 dark:hover:bg-slate-600'
-                    }`}
-                  />
-                );
-              })}
-              <button
-                type="button"
-                aria-label="Next recommendation"
-                onClick={goNext}
-                className="hidden sm:flex w-5 h-5 rounded-full items-center justify-center text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 dark:hover:bg-sky-900/40 transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* Main Discovery Carousel Card — natural expanding height, 60/40 illustration layout, zero truncation */}
-      <div
-        className={`relative rounded-[20px] border ${theme.borderLight} ${theme.borderDark} bg-gradient-to-br ${theme.cardLight} ${theme.cardDark} shadow-[0_6px_22px_-8px_rgba(2,132,199,0.18)] dark:shadow-[0_10px_26px_-10px_rgba(2,6,23,0.75)] transition-colors`}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-      >
-        {/* Subtle decorative background geometry (clipped cleanly without clipping menu popup) */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]">
-          <div className={`-top-10 -right-10 absolute w-36 h-36 rounded-full ${theme.decorCircleLight} ${theme.decorCircleDark} blur-2xl`} />
-          <div className="bottom-0 left-0 absolute w-24 h-24 rounded-full bg-cyan-200/20 dark:bg-cyan-500/5 blur-xl" />
-        </div>
-
-        <div className="relative overflow-hidden rounded-[20px]">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={`${activeRec.id}:${effectiveLang}`}
-              initial={
-                prefersReducedMotion
-                  ? false
-                  : { opacity: 0, x: direction > 0 ? 22 : -22 }
-              }
-              animate={{ opacity: 1, x: swipeDragX }}
-              exit={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, x: direction > 0 ? -22 : 22 }
-              }
-              transition={{ duration: 0.24, ease: 'easeOut' }}
-              className="relative p-4 sm:p-5 flex flex-col gap-3.5"
+          {/* Three-dot options menu cleanly outside the photo */}
+          <div ref={menuContainerRef} className="relative">
+            <button
+              type="button"
+              id="smart-discover-menu-btn"
+              aria-label={isBengali ? 'সুপারিশ অপশন' : 'Recommendation options'}
+              aria-expanded={isMenuOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen((open) => !open);
+                setConfirmReset(false);
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#A8BDD0] hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
-              {/* Content + Category Vector Illustration split (~60% copy / ~40% illustration) */}
-              <div className="flex items-start justify-between gap-2.5 sm:gap-4">
-                {/* Left Copy Stack — min-w-0 & natural wrap, ZERO truncation */}
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  {/* Category & distance metadata line (zero pill boxes per design standard) */}
-                  <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] leading-snug">
-                    <span className={`font-bold uppercase tracking-wide whitespace-normal break-words ${theme.accentTextLight} ${theme.accentTextDark}`}>
-                      {baseCopy.categoryLabel}
-                    </span>
-                    {activeRec.distanceText && (
-                      <span className="font-semibold text-slate-500 dark:text-slate-400 whitespace-normal">
-                        · {activeRec.distanceText}
-                      </span>
-                    )}
-                    {baseCopy.freshness && (
-                      <span className="font-medium text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-normal">
-                        · {baseCopy.freshness}
-                      </span>
-                    )}
-                  </div>
+              <MoreVertical className="w-4 h-4" />
+            </button>
 
-                  {/* Primary catchy personalized headline */}
-                  <h4
-                    id="smart-discover-headline"
-                    className="text-[15px] sm:text-[17px] font-extrabold text-slate-900 dark:text-white leading-snug whitespace-normal break-words"
-                  >
-                    {headline}
-                  </h4>
-
-                  {/* Full Complete Place / Business / Institution Name (separate from headline, never truncated) */}
-                  {placeName && (
-                    <div
-                      id="smart-discover-place-name"
-                      className="flex items-start gap-1.5 pt-0.5"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8] shrink-0 mt-0.5" />
-                      <p className="text-[13px] sm:text-[14px] font-bold text-[#0369A1] dark:text-[#7DD3FC] leading-snug whitespace-normal break-words">
-                        {placeName}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Full readable description (only supported details) */}
-                  <p
-                    id="smart-discover-description"
-                    className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-normal break-words"
-                  >
-                    {description}
-                  </p>
-                </div>
-
-                {/* Right Category Artwork Pane (~40% on wider viewports, gracefully compact on small phones, clear of 3-dot icon) */}
-                <div className="shrink-0 self-center w-[84px] min-[360px]:w-[96px] sm:w-[38%] sm:max-w-[152px] pt-5 sm:pt-3 flex items-center justify-center">
-                  <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.28, ease: 'easeOut' }}
-                    className="w-full"
-                  >
-                    {showCustomPhoto ? (
-                      <img
-                        src={rawIllustration}
-                        alt={baseCopy.categoryLabel}
-                        loading="lazy"
-                        className="w-full h-20 sm:h-24 rounded-2xl object-cover shadow-xs"
-                        onError={() =>
-                          setBrokenImages((prev) => ({
-                            ...prev,
-                            [rawIllustration!]: true
-                          }))
-                        }
-                      />
-                    ) : (
-                      <SmartDiscoverIllustration
-                        category={activeRec.candidate.category}
-                        prefersReducedMotion={prefersReducedMotion}
-                        className="w-full h-auto max-h-[86px] min-[360px]:max-h-[96px] sm:max-h-[112px]"
-                      />
-                    )}
-                  </motion.div>
-                </div>
-              </div>
-
-              {/* Footer row: Natural contextual reason + Non-overlapping CTA button */}
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2.5 border-t border-sky-200/60 dark:border-sky-800/45">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug whitespace-normal break-words min-w-[140px] flex-1">
-                  {reason}
-                </span>
-                <button
-                  type="button"
-                  id="smart-discover-cta"
-                  onClick={() => handleOpenCard(activeRec)}
-                  className={`shrink-0 ml-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[14px] bg-gradient-to-r ${theme.ctaGradient} hover:from-[#0369A1] hover:to-[#0891B2] text-white text-xs font-bold shadow-xs active:scale-95 transition-transform cursor-pointer`}
-                >
-                  <span>{cta}</span>
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {/* Three-dot feedback menu — positioned cleanly above artwork pane */}
-        <div ref={menuContainerRef} className="absolute top-2.5 right-2.5 z-20">
-          <button
-            type="button"
-            id="smart-discover-menu-btn"
-            aria-label="Recommendation options"
-            aria-expanded={isMenuOpen}
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsMenuOpen((open) => !open);
-              setConfirmReset(false);
-            }}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-sky-100/80 dark:hover:bg-sky-900/50 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
-          >
-            <MoreVertical className="w-4 h-4" />
-          </button>
-
-          {isMenuOpen && (
-            <div
-              role="menu"
-              className="absolute right-0 mt-1.5 w-60 rounded-2xl border border-sky-200/80 dark:border-sky-800/60 bg-white dark:bg-[#101A2C] shadow-lg py-1.5 z-30 text-left"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => handleNegativeFeedback(activeRec, 'dismiss')}
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center gap-2.5 cursor-pointer"
+            {isMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1.5 w-60 rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#102337] shadow-xl py-1.5 z-30 text-left"
               >
-                <EyeOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>
-                  {effectiveLang === 'bn'
-                    ? 'কম দেখান'
-                    : effectiveLang === 'banglish'
-                      ? 'Eta kom dekhao'
-                      : 'Show less like this'}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => handleNegativeFeedback(activeRec, 'not_interested')}
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center gap-2.5 cursor-pointer"
-              >
-                <Ban className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>
-                  {effectiveLang === 'bn'
-                    ? 'আগ্রহী নই'
-                    : effectiveLang === 'banglish'
-                      ? 'Interested noi'
-                      : 'Not interested'}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  goNext();
-                }}
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center gap-2.5 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>
-                  {effectiveLang === 'bn'
-                    ? 'অন্য কিছু দেখান'
-                    : effectiveLang === 'banglish'
-                      ? 'Onno kichu dekhao'
-                      : 'Show me something else'}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  setWhyItem(activeRec);
-                }}
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center gap-2.5 cursor-pointer"
-              >
-                <HelpCircle className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
-                <span>
-                  {effectiveLang === 'bn'
-                    ? 'এটি কেন দেখাচ্ছে?'
-                    : effectiveLang === 'banglish'
-                      ? 'Eta keno dekhachhe?'
-                      : 'Why am I seeing this?'}
-                </span>
-              </button>
-
-              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  setPushHint(null);
-                  setPrefsOpen(true);
-                }}
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/60 flex items-center gap-2.5 cursor-pointer"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#06B6D4]" />
-                <span>
-                  {effectiveLang === 'bn'
-                    ? 'ভাষা ও অ্যালার্ট পছন্দ'
-                    : effectiveLang === 'banglish'
-                      ? 'Language & Alerts'
-                      : 'Language & preferences'}
-                </span>
-              </button>
-
-              {!confirmReset ? (
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => setConfirmReset(true)}
-                  className="w-full px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2.5 cursor-pointer"
+                  onClick={() => handleNegativeFeedback(activeRec, 'dismiss')}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <EyeOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>
                     {effectiveLang === 'bn'
-                      ? 'ইতিহাস রিসেট করুন'
+                      ? 'কম দেখান'
                       : effectiveLang === 'banglish'
-                        ? 'History reset koro'
-                        : 'Reset recommendation history'}
+                        ? 'Eta kom dekhao'
+                        : 'Show less like this'}
                   </span>
                 </button>
-              ) : (
-                <div className="px-3.5 py-2 bg-rose-50/70 dark:bg-rose-950/30 space-y-1.5">
-                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                    Clear your Discover preferences?
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleResetHistory}
-                      className="flex-1 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer hover:bg-rose-700"
-                    >
-                      Reset
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(false)}
-                      className="flex-1 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
-                    >
-                      Cancel
-                    </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleNegativeFeedback(activeRec, 'not_interested')}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Ban className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>
+                    {effectiveLang === 'bn'
+                      ? 'আগ্রহী নই'
+                      : effectiveLang === 'banglish'
+                        ? 'Interested noi'
+                        : 'Not interested'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    scrollToSlide(activeIndex + 1);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>
+                    {effectiveLang === 'bn'
+                      ? 'অন্য কিছু দেখান'
+                      : effectiveLang === 'banglish'
+                        ? 'Onno kichu dekhao'
+                        : 'Show something else'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setWhyItem(activeRec);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-[#0077B6] dark:text-[#22D3EE]" />
+                  <span>
+                    {effectiveLang === 'bn'
+                      ? 'এটি কেন দেখাচ্ছে?'
+                      : effectiveLang === 'banglish'
+                        ? 'Eta keno dekhachhe?'
+                        : 'Why am I seeing this?'}
+                  </span>
+                </button>
+
+                <div className="my-1 border-t border-slate-100 dark:border-white/10" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setPushHint(null);
+                    setPrefsOpen(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#0077B6] dark:text-[#22D3EE]" />
+                  <span>
+                    {effectiveLang === 'bn'
+                      ? 'ভাষা ও অ্যালার্ট পছন্দ'
+                      : effectiveLang === 'banglish'
+                        ? 'Language & Alerts'
+                        : 'Language & preferences'}
+                  </span>
+                </button>
+
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmReset(true)}
+                    className="w-full px-3.5 py-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>
+                      {effectiveLang === 'bn'
+                        ? 'ইতিহাস রিসেট করুন'
+                        : effectiveLang === 'banglish'
+                          ? 'History reset koro'
+                          : 'Reset recommendation history'}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/40 space-y-1.5">
+                    <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                      Clear your Discover preferences?
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleResetHistory}
+                        className="flex-1 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="flex-1 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Horizontal editorial scroll-snap carousel with peek & manual controls */}
+      <div className="relative">
+        <div
+          ref={trackRef}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label={headingLabel}
+          tabIndex={0}
+          onScroll={handleTrackScroll}
+          onTouchStart={pauseTemporarily}
+          onKeyDown={(e) => {
+            if (recommendations.length <= 1) return;
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              pauseTemporarily();
+              scrollToSlide(activeIndex + 1);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              pauseTemporarily();
+              scrollToSlide(activeIndex - 1);
+            }
+          }}
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth pb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] rounded-[20px]"
+        >
+          {recommendations.map((rec, idx) => {
+            const theme = CATEGORY_THEME_SURFACES[rec.candidate.category] || CATEGORY_THEME_SURFACES.shops;
+            const baseCopy = getLocalizedFields(rec, effectiveLang);
+            const headline = baseCopy.headline;
+            const cta = baseCopy.cta;
+            const isListing = rec.hasSpecificListing && rec.candidate.kind === 'listing';
+            const placeName = isListing
+              ? baseCopy.placeName || rec.candidate.title
+              : baseCopy.categoryLabel;
+
+            // Banner priority: 1) Authentic real listing photo, 2) Locally bundled custom 16:9 editorial SVG scene (zero Gemini billing dependency).
+            const realPhotoUrl =
+              rec.candidate.isRealListingPhoto && rec.candidate.illustrationUrl && !brokenImages[rec.candidate.illustrationUrl]
+                ? rec.candidate.illustrationUrl
+                : null;
+
+            const chipLabel =
+              effectiveLang === 'bn'
+                ? theme.contextLabelBn
+                : effectiveLang === 'banglish'
+                  ? theme.contextLabelBanglish
+                  : theme.contextLabelEn;
+
+            const metaLineParts = [
+              rec.candidate.locality || (isListing ? 'Jalpaiguri' : ''),
+              rec.distanceText || ''
+            ].filter(Boolean);
+
+            const dirCoords =
+              rec.directionCoords ||
+              (typeof rec.candidate.lat === 'number' &&
+              Number.isFinite(rec.candidate.lat) &&
+              typeof rec.candidate.lng === 'number' &&
+              Number.isFinite(rec.candidate.lng)
+                ? { lat: rec.candidate.lat, lng: rec.candidate.lng }
+                : undefined);
+            const hasCoords = Boolean(dirCoords);
+
+            return (
+              <div
+                key={rec.id}
+                ref={(el) => {
+                  cardRefs.current[idx] = el;
+                }}
+                className={`snap-start shrink-0 w-[92%] sm:w-[82%] md:w-[68%] flex flex-col rounded-[20px] overflow-hidden border ${theme.borderLight} ${theme.borderDark} ${theme.bodyLight} ${theme.bodyDark} transition-colors`}
+              >
+                {/* TOP: Authentic listing photo OR locally bundled custom 16:9 editorial SVG scene */}
+                <button
+                  type="button"
+                  onClick={() => handleOpenCard(rec)}
+                  aria-label={placeName}
+                  className={`relative w-full aspect-[16/9] max-h-[210px] overflow-hidden block text-left cursor-pointer ${theme.surfaceFallbackClass}`}
+                >
+                  {realPhotoUrl ? (
+                    <img
+                      src={realPhotoUrl}
+                      alt={placeName}
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setBrokenImages((prev) => ({
+                          ...prev,
+                          [realPhotoUrl]: true
+                        }))
+                      }
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <SmartDiscoverIllustration
+                      assetId={rec.illustrationAssetId}
+                      category={rec.candidate.category}
+                      className="w-full h-full block"
+                    />
+                  )}
+
+                  {/* Subtle top-left scrim purely for contextual label legibility */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#091323]/45 to-transparent"
+                  />
+
+                  {/* Single short contextual label top-left */}
+                  <span
+                    className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-xs ${theme.chipBg}`}
+                  >
+                    {chipLabel}
+                  </span>
+                </button>
+
+                {/* MIDDLE + BOTTOM: Matte, consistently readable card body */}
+                <div className="flex flex-col flex-1 p-4 gap-3">
+                  {/* Headline */}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCard(rec)}
+                    className="text-left cursor-pointer focus:outline-none focus-visible:underline"
+                  >
+                    <h3
+                      id={idx === activeIndex ? 'smart-discover-headline' : undefined}
+                      className="text-[17px] sm:text-[18px] font-extrabold text-[#0F172A] dark:text-[#F8FAFC] leading-snug"
+                    >
+                      {headline}
+                    </h3>
+                  </button>
+
+                  {/* Hairline divider + Full-width real place details + Bottom action bar */}
+                  <div className="mt-auto pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-col gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCard(rec)}
+                      className="w-full min-w-0 text-left cursor-pointer space-y-1"
+                    >
+                      <p
+                        id={idx === activeIndex ? 'smart-discover-place-name' : undefined}
+                        className="text-[14px] sm:text-[15px] font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug break-words"
+                      >
+                        {placeName}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-[#A8BDD0]">
+                        {metaLineParts.length > 0 && (
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <MapPin className={`w-3.5 h-3.5 shrink-0 ${theme.accentLight} ${theme.accentDark}`} />
+                            <span className="break-words">{metaLineParts.join(' · ')}</span>
+                          </span>
+                        )}
+                        {rec.candidate.hoursText && (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <Clock className="w-3 h-3 shrink-0 opacity-80" />
+                            <span>{rec.candidate.hoursText}</span>
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        id={idx === activeIndex ? 'smart-discover-cta' : undefined}
+                        onClick={() => handleOpenCard(rec)}
+                        className={`flex-1 min-h-[44px] px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${theme.ctaClass}`}
+                      >
+                        <span>{isListing ? (effectiveLang === 'bn' ? 'বিস্তারিত' : 'View Details') : cta}</span>
+                      </button>
+
+                      {hasCoords && (
+                        <button
+                          type="button"
+                          id={idx === activeIndex ? 'smart-discover-directions' : undefined}
+                          aria-label={isBengali ? 'দিকনির্দেশ' : 'Directions'}
+                          title={isBengali ? 'দিকনির্দেশ' : 'Directions'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!NON_PROFILED_DISCOVER_CATEGORIES.has(rec.candidate.category)) {
+                              smartDiscoverService.trackSignal(rec.candidate.category, 'click', {
+                                entityId: rec.id
+                              });
+                            }
+                            navigate('maps-explorer', {
+                              viewMode: 'map',
+                              autoRoute: true,
+                              targetPlace: {
+                                id: rec.id,
+                                name: placeName,
+                                lat: dirCoords!.lat,
+                                lng: dirCoords!.lng,
+                                formattedAddress: rec.candidate.locality || 'Jalpaiguri'
+                              }
+                            });
+                          }}
+                          className="shrink-0 min-w-[44px] min-h-[44px] rounded-xl bg-[#009DDB] hover:bg-[#0086BD] text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Navigation className="w-4.5 h-4.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Manual Prev / Next circular controls overlaid cleanly on the track edge */}
+        {recommendations.length > 1 && (
+          <>
+            {activeIndex > 0 && (
+              <button
+                type="button"
+                aria-label={isBengali ? 'পূর্ববর্তী সুপারিশ' : 'Previous recommendation'}
+                onClick={() => {
+                  pauseTemporarily();
+                  scrollToSlide(activeIndex - 1);
+                }}
+                className="hidden sm:flex absolute left-2 top-[88px] -translate-y-1/2 w-9 h-9 rounded-full bg-[#091323]/80 hover:bg-[#091323] text-white border border-white/20 items-center justify-center shadow-md cursor-pointer z-10"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={isBengali ? 'পরবর্তী সুপারিশ' : 'Next recommendation'}
+              onClick={() => {
+                pauseTemporarily();
+                scrollToSlide(activeIndex + 1);
+              }}
+              className="flex absolute right-1.5 top-[88px] -translate-y-1/2 w-9 h-9 rounded-full bg-[#091323]/80 hover:bg-[#091323] text-white border border-white/20 items-center justify-center shadow-md cursor-pointer z-10"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Pagination indicators */}
+      {recommendations.length > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pt-0.5" role="tablist" aria-label="Recommendation slides">
+          {recommendations.map((rec, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={rec.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-label={`Slide ${idx + 1}: ${getLocalizedFields(rec, effectiveLang).headline}`}
+                onClick={() => {
+                  pauseTemporarily();
+                  scrollToSlide(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
+                  isActive
+                    ? 'w-6 bg-[#009DDB] dark:bg-[#22D3EE]'
+                    : 'w-1.5 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {/* Transparent "Why am I seeing this?" modal */}
       {whyItem && (
@@ -1001,108 +1081,107 @@ export const SmartDiscoverCarousel: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label="Why am I seeing this?"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
           onClick={() => setWhyItem(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-sky-200/80 dark:border-sky-800/60 bg-white dark:bg-[#101A2C] p-4 space-y-3 shadow-xl"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#102337] p-4 space-y-3 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <HelpCircle className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />
+                <HelpCircle className="w-4 h-4 text-[#0077B6] dark:text-[#22D3EE]" />
                 <span>Why am I seeing this?</span>
               </h4>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setWhyItem(null)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/50 p-3 space-y-1">
-              <p className="text-xs font-bold text-slate-900 dark:text-white whitespace-normal break-words">
+            <div className="rounded-xl bg-slate-50 dark:bg-[#0D1E31] border border-slate-200/70 dark:border-white/10 p-3 space-y-1">
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
                 {getLocalizedFields(whyItem, effectiveLang).headline}
               </p>
               {getLocalizedFields(whyItem, effectiveLang).placeName && (
-                <p className="text-xs font-semibold text-[#0284C7] dark:text-[#38BDF8] whitespace-normal break-words">
+                <p className="text-xs font-semibold text-[#0077B6] dark:text-[#22D3EE]">
                   {getLocalizedFields(whyItem, effectiveLang).placeName}
                 </p>
               )}
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 whitespace-normal break-words">
+              <p className="text-[11px] text-slate-600 dark:text-[#A8BDD0]">
                 {getLocalizedFields(whyItem, effectiveLang).reason}
               </p>
             </div>
 
-            <div className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <div className="space-y-1.5 text-[11px] text-slate-600 dark:text-[#A8BDD0]">
               <div className="flex items-center justify-between">
                 <span>Your MYJPG activity</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">
+                <span className="font-bold text-slate-800 dark:text-white">
                   {Math.round(whyItem.scoreBreakdown.interest * 100)}%
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Nearby relevance</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">
+                <span className="font-bold text-slate-800 dark:text-white">
                   {Math.round(whyItem.scoreBreakdown.geo * 100)}%
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Time of day (IST)</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">
+                <span className="font-bold text-slate-800 dark:text-white">
                   {Math.round(whyItem.scoreBreakdown.context * 100)}%
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Match confidence</span>
-                <span className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                <span className="font-bold text-[#0077B6] dark:text-[#22D3EE]">
                   {Math.round(whyItem.confidence * 100)}%
                 </span>
               </div>
             </div>
 
-            <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-2">
-              MYJPG never uses SOS, blood requests, medical searches, hardship status, or private health details for recommendations.
+            <p className="text-[10px] leading-relaxed text-slate-500 dark:text-[#A8BDD0]/80 border-t border-slate-100 dark:border-white/10 pt-2">
+              MYJPG never uses SOS, blood requests, medical searches, hardship status, or private health details to profile recommendations.
             </p>
           </div>
         </div>
       )}
 
-      {/* Compact Language, Privacy & Push Preferences modal */}
+      {/* Language, Privacy & Notification Preferences modal */}
       {prefsOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Smart Discover preferences"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
           onClick={() => setPrefsOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-sky-200/80 dark:border-sky-800/60 bg-white dark:bg-[#101A2C] p-4 space-y-3.5 shadow-xl max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#102337] p-4 space-y-3.5 shadow-xl max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <SlidersHorizontal className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />
+                <SlidersHorizontal className="w-4 h-4 text-[#0077B6] dark:text-[#22D3EE]" />
                 <span>Discover Preferences</span>
               </h4>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setPrefsOpen(false)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Language Selector */}
             <div className="space-y-1.5">
               <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-[#0284C7]" />
+                <Globe className="w-3.5 h-3.5 text-[#0077B6] dark:text-[#22D3EE]" />
                 <span>Language</span>
               </p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -1122,8 +1201,8 @@ export const SmartDiscoverCarousel: React.FC = () => {
                       onClick={() => void handleLanguageChange(opt.id)}
                       className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-gradient-to-r from-[#0284C7] to-[#06B6D4] text-white border-transparent'
-                          : 'bg-sky-50/50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-sky-200/70 dark:border-slate-700'
+                          ? 'bg-[#0077B6] text-white border-transparent'
+                          : 'bg-slate-50 dark:bg-[#0D1E31] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-white/10'
                       }`}
                     >
                       {opt.label}
@@ -1133,14 +1212,13 @@ export const SmartDiscoverCarousel: React.FC = () => {
               </div>
             </div>
 
-            {/* Personalization opt-in */}
-            <div className="rounded-xl border border-sky-100 dark:border-slate-800 p-3 flex items-start justify-between gap-3">
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 p-3 flex items-start justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#06B6D4]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#0077B6] dark:text-[#22D3EE]" />
                   <span>Adaptive suggestions</span>
                 </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                <p className="text-[10px] text-slate-500 dark:text-[#A8BDD0]">
                   {profile.isMinorProfile
                     ? 'Behavioral profiling is automatically disabled for minor profiles.'
                     : 'Use non-sensitive MYJPG activity to personalize cards.'}
@@ -1150,9 +1228,9 @@ export const SmartDiscoverCarousel: React.FC = () => {
                 type="button"
                 disabled={profile.isMinorProfile}
                 onClick={() => void handleTogglePersonalization()}
-                className={`shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
                   profile.personalizationEnabled && !profile.isMinorProfile
-                    ? 'bg-[#0284C7] text-white'
+                    ? 'bg-[#0077B6] text-white'
                     : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                 }`}
               >
@@ -1160,27 +1238,26 @@ export const SmartDiscoverCarousel: React.FC = () => {
               </button>
             </div>
 
-            {/* Push notification opt-in */}
-            <div className="rounded-xl border border-sky-100 dark:border-slate-800 p-3 space-y-2.5">
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 p-3 space-y-2">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
                   <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Bell className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <Bell className="w-3.5 h-3.5 text-[#0077B6] dark:text-[#22D3EE]" />
                     <span>Mobile recommendation alerts</span>
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[10px] text-slate-500 dark:text-[#A8BDD0]">
                     {isNativePushAvailable()
                       ? 'Opt-in only, normal priority, quiet during night hours.'
-                      : 'Opt-in saved to your account; push delivery runs in the MYJPG Android app.'}
+                      : 'Opt-in saved; push delivery runs in the MYJPG Android app.'}
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={profile.isMinorProfile || pushBusy}
                   onClick={() => void handleTogglePushRecommendations()}
-                  className={`shrink-0 px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
                     profile.notificationPrefs.recommendationsEnabled && !profile.isMinorProfile
-                      ? 'bg-[#0284C7] text-white'
+                      ? 'bg-[#0077B6] text-white'
                       : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
@@ -1191,134 +1268,11 @@ export const SmartDiscoverCarousel: React.FC = () => {
                       : 'Off'}
                 </button>
               </div>
-
               {pushHint && (
-                <p className="text-[10px] font-semibold text-[#0284C7] dark:text-[#38BDF8]">
+                <p className="text-[10px] font-semibold text-[#0077B6] dark:text-[#22D3EE]">
                   {pushHint}
                 </p>
               )}
-
-              <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                <label className="space-y-1">
-                  <span>Max / day (0–3)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={3}
-                    value={profile.notificationPrefs.maxPerDay}
-                    onChange={(e) => {
-                      const val = Math.min(3, Math.max(0, Number(e.target.value) || 0));
-                      void smartDiscoverService.updateNotificationPrefs({ maxPerDay: val }).then(setProfile);
-                    }}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Max / week (0–7)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={7}
-                    value={profile.notificationPrefs.maxPerWeek}
-                    onChange={(e) => {
-                      const val = Math.min(7, Math.max(0, Number(e.target.value) || 0));
-                      void smartDiscoverService.updateNotificationPrefs({ maxPerWeek: val }).then(setProfile);
-                    }}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Quiet start (IST hr)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={profile.notificationPrefs.quietHoursStart}
-                    onChange={(e) => {
-                      const val = Math.min(23, Math.max(0, Number(e.target.value) || 0));
-                      void smartDiscoverService.updateNotificationPrefs({ quietHoursStart: val }).then(setProfile);
-                    }}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span>Quiet end (IST hr)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={profile.notificationPrefs.quietHoursEnd}
-                    onChange={(e) => {
-                      const val = Math.min(23, Math.max(0, Number(e.target.value) || 0));
-                      void smartDiscoverService.updateNotificationPrefs({ quietHoursEnd: val }).then(setProfile);
-                    }}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold"
-                  />
-                </label>
-              </div>
-
-              {/* Independent Notification Channels */}
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  Other Notification Channels
-                </p>
-                {(
-                  [
-                    {
-                      key: 'cityPulse',
-                      label: 'City Pulse news & notices',
-                      desc: 'Civic updates, weather, and local news'
-                    },
-                    {
-                      key: 'governmentSchemes',
-                      label: 'Govt schemes & scholarships',
-                      desc: 'Verified official portal updates'
-                    },
-                    {
-                      key: 'accountTransactional',
-                      label: 'Account & saved listing updates',
-                      desc: 'Applications, listings, and confirmations'
-                    }
-                  ] as const
-                ).map((item) => {
-                  const enabled = profile.notificationPrefs.channels[item.key] !== false;
-                  return (
-                    <div key={item.key} className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
-                          {item.label}
-                        </p>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          {item.desc}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void smartDiscoverService
-                            .updateNotificationPrefs({
-                              channels: {
-                                ...profile.notificationPrefs.channels,
-                                [item.key]: !enabled
-                              }
-                            })
-                            .then(setProfile);
-                        }}
-                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                          enabled
-                            ? 'bg-[#0284C7] text-white'
-                            : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        {enabled ? 'On' : 'Off'}
-                      </button>
-                    </div>
-                  );
-                })}
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
-                  Emergency &amp; Safety and Blood Requests stay enabled separately for citizen safety and are never used for recommendations.
-                </p>
-              </div>
             </div>
 
             <button
@@ -1327,7 +1281,7 @@ export const SmartDiscoverCarousel: React.FC = () => {
                 setPrefsOpen(false);
                 void handleResetHistory();
               }}
-              className="w-full py-2 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset recommendation history</span>
@@ -1337,4 +1291,6 @@ export const SmartDiscoverCarousel: React.FC = () => {
       )}
     </section>
   );
-};
+});
+
+SmartDiscoverCarousel.displayName = 'SmartDiscoverCarousel';

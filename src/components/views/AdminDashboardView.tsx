@@ -68,6 +68,7 @@ import { AdminGovernmentPanel } from '../admin/AdminGovernmentPanel';
 import { AdminLostFoundPanel } from '../admin/AdminLostFoundPanel';
 import { AdminSearchPanel } from '../admin/AdminSearchPanel';
 import { AdminSmartDiscoverPanel } from '../admin/AdminSmartDiscoverPanel';
+import { AdminEmergencyDirectoryPanel } from '../admin/AdminEmergencyDirectoryPanel';
 import {
   AdminBloodAndModerationPanel,
   AdminCityOperationsPanel,
@@ -103,6 +104,7 @@ type Section =
   | 'Government Hub'
   | 'Universal Search'
   | 'Smart Discover'
+  | 'Emergency Directory'
   | 'City Operations'
   | 'Blood & Moderation'
   | 'Verified Sources'
@@ -143,6 +145,7 @@ const sections: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'Government Hub', label: 'Government Hub', icon: <Landmark className="w-5 h-5" /> },
   { id: 'Universal Search', label: 'Universal Search', icon: <Search className="w-5 h-5" /> },
   { id: 'Smart Discover', label: 'Smart Discover', icon: <Sparkles className="w-5 h-5" /> },
+  { id: 'Emergency Directory', label: 'Emergency Directory', icon: <AlertTriangle className="w-5 h-5" /> },
   { id: 'City Operations', label: 'City Operations & Feeds', icon: <Globe className="w-5 h-5" /> },
   { id: 'Blood & Moderation', label: 'Blood & Moderation', icon: <ShieldCheck className="w-5 h-5" /> },
   { id: 'Verified Sources', label: 'Verified Sources', icon: <Landmark className="w-5 h-5" /> },
@@ -177,6 +180,7 @@ const toSection = (input: unknown): Section => {
   if (normalized === 'government' || normalized === 'government hub' || normalized === 'schemes') return 'Government Hub';
   if (normalized === 'search' || normalized === 'universal search') return 'Universal Search';
   if (normalized === 'smart discover' || normalized === 'discover' || normalized === 'smartdiscover') return 'Smart Discover';
+  if (normalized === 'emergency directory' || normalized === 'emergency' || normalized === 'helplines') return 'Emergency Directory';
   if (normalized === 'city operations' || normalized === 'krishi' || normalized === 'city operations feeds') return 'City Operations';
   if (normalized === 'blood moderation' || normalized === 'blood & moderation' || normalized === 'blood') return 'Blood & Moderation';
   if (normalized === 'verified sources' || normalized === 'sources') return 'Verified Sources';
@@ -2769,6 +2773,11 @@ export const AdminDashboardView: React.FC = () => {
     'Smart Discover': () => (
       <Shell title="Smart Discover Management" description="Configure personalized homepage ranking weights, eligible categories, illustrations, rotation cadence, and aggregate CTR metrics.">
         <AdminSmartDiscoverPanel adminUser={firebaseUser} />
+      </Shell>
+    ),
+    'Emergency Directory': () => (
+      <Shell title="Emergency Directory Management" description="Manage verified Jalpaiguri emergency contacts, official source URLs, citizen issue reports, and audit logs.">
+        <AdminEmergencyDirectoryPanel adminUser={firebaseUser} />
       </Shell>
     ),
     'City Operations': () => (
