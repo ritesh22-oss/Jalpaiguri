@@ -32,8 +32,8 @@ Checked the linked Vercel production API on 25 December 2026 before deploying th
 
 | Dataset | Before fix, production | After fix |
 | --- | ---: | --- |
-| Dining API businesses | 0 (4 Places requests failed with 429) | Not measured in production yet; the Vercel deployment had not returned a deployment URL at report time |
-| News API items | 9 total; latest article at 10:12 UTC | Not measured after deployment |
+| Dining API businesses | 0 (4 Places requests failed with 429) | **0** after deployment; 4 Places requests still failed with 429 and the approved Firestore fallback returned no records |
+| News API items | 9 total; latest article at 10:12 UTC | Not re-fetched after deployment because `/api/news` can run synchronization and dispatch notifications; read-only status showed 0 hydrated items on that serverless instance |
 
 Google AI Studio Preview and an installed Android device were not available for equivalent-coordinate comparison. Thumbnail URLs existed on the newest production items inspected, but Android image rendering was not tested; the precise cause of the reported missing thumbnails is therefore unconfirmed.
 
@@ -41,12 +41,15 @@ Google AI Studio Preview and an installed Android device were not available for 
 
 The existing Vercel cron remains daily to stay compatible with the linked project’s configured Hobby-compatible schedule. Active clients now trigger revalidation after five minutes of staleness. Closed clients still depend on the daily cron; minute-level background collection would require a scheduler plan/configuration that is not enabled here. No billing or Maps credential changes were made.
 
+The post-deployment dining check confirms the updated backend is live, but the data problem remains: Places is quota-limited and the approved-record fallback returned no records. Restoring live Google results requires the existing Places quota to recover or valid approved MYJPG listings to exist in the configured Firestore database. No source records were invented or copied from preview.
+
 ## Git, deployment, and artifacts
 
 - Implementation commit: [`44630ec`](https://github.com/ritesh22-oss/Jalpaiguri/commit/44630ec)
 - Branch: `main` (pushed to the existing `origin`)
 - Production project: existing linked Vercel project `jalpaiguri`
-- Deployment URL: pending Vercel CLI completion; no production deployment is claimed here
+- Production deployment: [jalpaiguri.vercel.app](https://jalpaiguri.vercel.app)
+- Deployment inspect: [Vercel deployment details](https://vercel.com/ritesh22-oss-projects/jalpaiguri/98qZHdBbWcQBDHsSwvGxYoGkhftJ)
 - Debug APK: `MYJPG/androidApp/build/outputs/apk/debug/androidApp-debug.apk`
 - Release AAB: not built (release signing credentials unavailable)
 
