@@ -43,6 +43,8 @@ The existing Vercel cron remains daily to stay compatible with the linked projec
 
 The post-deployment dining check confirms the updated backend is live, but the data problem remains: Places is quota-limited and the approved-record fallback returned no records. Restoring live Google results requires the existing Places quota to recover or valid approved MYJPG listings to exist in the configured Firestore database. No source records were invented or copied from preview.
 
+The requested protected developer diagnostics panel was not added. Thumbnail rendering on Android and the equivalent-location Preview/APK comparison also remain unverified.
+
 ## Git, deployment, and artifacts
 
 - Implementation commit: [`44630ec`](https://github.com/ritesh22-oss/Jalpaiguri/commit/44630ec)
