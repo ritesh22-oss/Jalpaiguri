@@ -253,7 +253,7 @@ export const HomeView: React.FC = () => {
   );
 
   return (
-    <div className="w-full min-h-full bg-[#F4F7FB] dark:bg-[#091524] pb-28 transition-colors overflow-x-clip">
+    <div className="w-full min-h-full bg-[#F4F7FB] dark:bg-[#091524] pb-0 transition-colors overflow-x-clip">
       {/* 1. Minimal MYJPG Top Header */}
       <header
         data-header-surface="cool"
@@ -321,7 +321,7 @@ export const HomeView: React.FC = () => {
 
       {/* Main Content Stack — exact 12-item citizen-first sequence */}
       <main className="w-full">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-6 space-y-5">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-4 space-y-5">
           {locationError && (
             <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300 px-1">
               {locationError}

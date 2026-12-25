@@ -8,6 +8,27 @@ const component = (items: any[], type: string) => {
   const item = (items || []).find(value => value.types?.includes(type));
   return item?.longText || item?.long_name || item?.shortText || item?.short_name || '';
 };
+const NEIGHBOURHOOD_TYPES = [
+  'neighborhood',
+  'sublocality_level_3',
+  'sublocality_level_2',
+  'sublocality_level_1',
+  'sublocality',
+];
+function pickBestNeighbourhood(results: any[], city: string, district: string): string {
+  const cityLower = city.trim().toLowerCase();
+  const districtLower = district.trim().toLowerCase();
+  for (const type of NEIGHBOURHOOD_TYPES) {
+    for (const r of results) {
+      const val = component(r?.addressComponents || r?.address_components || [], type).trim();
+      const lower = val.toLowerCase();
+      if (val && lower !== cityLower && lower !== districtLower) {
+        return val;
+      }
+    }
+  }
+  return '';
+}
 function upstreamError(status: number, body: any): never {
   const code = String(body.error?.status || body.status || 'UPSTREAM_ERROR');
   const reasons = JSON.stringify(body.error?.details || []);
@@ -85,28 +106,37 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
     }
     const lookupPromise = (async () => {
       const selected = placeIdParam ? await details(placeIdParam, language) : null;
-      const result = selected || (await googleJson(
-        `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=${language}`,
-        {
-          'X-Goog-Api-Key': key,
-          'X-Goog-FieldMask': 'results.placeId,results.formattedAddress,results.addressComponents',
-          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-        }, fetcher
-      )).results?.[0];
+      const allResults: any[] = selected
+        ? [selected]
+        : ((await googleJson(
+            `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=${language}`,
+            {
+              'X-Goog-Api-Key': key,
+              'X-Goog-FieldMask': 'results.placeId,results.formattedAddress,results.addressComponents',
+              'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
+            }, fetcher
+          )).results || []);
+      const result = allResults[0];
       if (!result) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
       const comps = result.addressComponents || result.address_components || [];
-      const road = component(comps, 'route');
-      const district = component(comps, 'administrative_area_level_2');
-      const state = component(comps, 'administrative_area_level_1');
-      const city = component(comps, 'locality') || component(comps, 'postal_town') || component(comps, 'administrative_area_level_3') || district || state;
-      const locality = component(comps, 'sublocality_level_1') || component(comps, 'sublocality_level_2') || component(comps, 'neighborhood') || component(comps, 'administrative_area_level_3') || city;
+      const road = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'route')).find(Boolean) || '';
+      const district = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_2')).find(Boolean) || component(comps, 'administrative_area_level_2');
+      const state = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_1')).find(Boolean) || component(comps, 'administrative_area_level_1');
+      const city =
+        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'locality')).find(Boolean) ||
+        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'postal_town')).find(Boolean) ||
+        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_3')).find(Boolean) ||
+        district ||
+        state;
+      const neighbourhood = pickBestNeighbourhood(allResults, city, district);
+      const locality = neighbourhood || component(comps, 'administrative_area_level_3') || city;
       const address = result.formattedAddress || result.formatted_address || '';
-      const title = selected?.displayName?.text || road || locality || address;
+      const title = selected?.displayName?.text || neighbourhood || road || locality || address;
       if (!title) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
       const payload = { success: true, lat: selected?.location.latitude ?? lat, lng: selected?.location.longitude ?? lng,
-        kind: selected ? 'poi' : road ? 'road' : 'locality', title,
-        category: selected?.primaryTypeDisplayName?.text || (road ? 'Road / Street' : 'Locality / Area'),
-        name: address, locality, city, district: component(comps, 'administrative_area_level_2'),
+        kind: selected ? 'poi' : neighbourhood ? 'locality' : road ? 'road' : 'locality', title,
+        category: selected?.primaryTypeDisplayName?.text || (neighbourhood ? 'Neighbourhood / Area' : road ? 'Road / Street' : 'Locality / Area'),
+        name: address, locality, neighbourhood, city, district,
         state, country: component(comps, 'country'), pincode: component(comps, 'postal_code'), road,
         placeId: result.id || result.placeId || result.place_id,
         primaryPlace: selected ? { placeId: selected.id, name: title, category: selected.primaryTypeDisplayName?.text || 'Place', address,

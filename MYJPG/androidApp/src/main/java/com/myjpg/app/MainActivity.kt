@@ -834,7 +834,7 @@ class MainActivity : ComponentActivity() {
         val addresses: List<Address> = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 suspendCancellableCoroutine { continuation ->
-                    geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
+                    geocoder.getFromLocation(latitude, longitude, 3, object : Geocoder.GeocodeListener {
                         override fun onGeocode(result: MutableList<Address>) {
                             if (continuation.isActive) continuation.resume(result)
                         }
@@ -844,22 +844,28 @@ class MainActivity : ComponentActivity() {
                     })
                 }
             } else {
-                geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+                geocoder.getFromLocation(latitude, longitude, 3).orEmpty()
             }
         } catch (error: Exception) {
             Log.w(TAG, "Native address lookup failed: ${error.javaClass.simpleName}")
             return JSONObject().put("success", false).put("error", "Native geocoder failed")
         }
-        val address = addresses.firstOrNull()
+        val address = addresses.firstOrNull { !it.subLocality.isNullOrBlank() } ?: addresses.firstOrNull()
             ?: return JSONObject().put("success", false).put("error", "No address found")
-        val locality = address.subLocality.orEmpty().ifBlank { address.subAdminArea.orEmpty() }
-        val city = address.locality.orEmpty().ifBlank { address.subAdminArea.orEmpty() }.ifBlank { address.adminArea.orEmpty() }
+        val city = addresses.firstNotNullOfOrNull { it.locality?.takeIf { v -> v.isNotBlank() } }
+            ?: address.subAdminArea.orEmpty().ifBlank { address.adminArea.orEmpty() }
+        val district = addresses.firstNotNullOfOrNull { it.subAdminArea?.takeIf { v -> v.isNotBlank() } }.orEmpty()
+        val subLocality = addresses.firstNotNullOfOrNull {
+            val sub = it.subLocality?.trim().orEmpty()
+            if (sub.isNotBlank() && !sub.equals(city, ignoreCase = true) && !sub.equals(district, ignoreCase = true)) sub else null
+        }.orEmpty()
+        val locality = subLocality.ifBlank { city }
         if (locality.isBlank() && city.isBlank()) return JSONObject().put("success", false).put("error", "No locality found")
         return JSONObject()
             .put("success", true)
             .put("locality", locality)
             .put("city", city)
-            .put("district", address.subAdminArea.orEmpty())
+            .put("district", district)
             .put("state", address.adminArea.orEmpty())
             .put("country", address.countryName.orEmpty())
             .put("postalCode", address.postalCode.orEmpty())

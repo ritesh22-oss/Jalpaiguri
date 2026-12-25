@@ -5,7 +5,19 @@ export interface DeviceAddress {
   name: string; locality: string; city: string; district: string; state: string; country: string; pincode: string; road: string;
   source: 'server' | 'browser' | 'native';
 }
-const uniqueParts = (...parts: Array<string | undefined>) => [...new Set(parts.map(part => part?.trim()).filter((part): part is string => Boolean(part)))];
+const uniqueParts = (...parts: Array<string | undefined>) => {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    const trimmed = part?.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+};
 export function formatAddressLabel(address: Pick<DeviceAddress, 'locality' | 'city' | 'district' | 'state'>): string {
   return uniqueParts(address.locality, address.city, !address.locality ? address.district : '', !address.locality && !address.city ? address.state : '').join(', ');
 }
@@ -43,15 +55,51 @@ async function loadGeocoder() {
   if (google.maps.importLibrary) return (await google.maps.importLibrary('geocoding') as google.maps.GeocodingLibrary).Geocoder;
   return google.maps.Geocoder;
 }
-export function addressFromGoogle(result: google.maps.GeocoderResult): DeviceAddress {
-  const get = (type: string) => result.address_components?.find(part => part.types.includes(type))?.long_name || '';
-  const locality = get('sublocality_level_1') || get('sublocality_level_2') || get('neighborhood') || get('administrative_area_level_3');
-  const city = get('locality') || get('postal_town') || get('administrative_area_level_3') || get('administrative_area_level_2') || get('administrative_area_level_1');
-  const district = get('administrative_area_level_2');
-  const state = get('administrative_area_level_1');
-  return { name: formatAddressLabel({ locality, city, district, state }) || result.formatted_address, locality,
-    city, district, state, country: get('country'),
-    pincode: get('postal_code'), road: get('route'), source: 'browser' };
+const NEIGHBOURHOOD_PRIORITY = [
+  'neighborhood',
+  'sublocality_level_3',
+  'sublocality_level_2',
+  'sublocality_level_1',
+  'sublocality',
+];
+
+export function addressFromGoogle(result: google.maps.GeocoderResult, allResults?: google.maps.GeocoderResult[]): DeviceAddress {
+  const results = allResults && allResults.length > 0 ? allResults : [result];
+  const getFrom = (r: google.maps.GeocoderResult, type: string) =>
+    r.address_components?.find(part => part.types.includes(type))?.long_name?.trim() || '';
+  const getAny = (type: string) => results.map(r => getFrom(r, type)).find(Boolean) || '';
+
+  const district = getAny('administrative_area_level_2');
+  const state = getAny('administrative_area_level_1');
+  const city = getAny('locality') || getAny('postal_town') || getAny('administrative_area_level_3') || district || state;
+  const cityLower = city.toLowerCase();
+  const districtLower = district.toLowerCase();
+
+  let neighbourhood = '';
+  for (const type of NEIGHBOURHOOD_PRIORITY) {
+    for (const r of results) {
+      const candidate = getFrom(r, type);
+      const lower = candidate.toLowerCase();
+      if (candidate && lower !== cityLower && lower !== districtLower) {
+        neighbourhood = candidate;
+        break;
+      }
+    }
+    if (neighbourhood) break;
+  }
+
+  const locality = neighbourhood || getAny('administrative_area_level_3') || '';
+  return {
+    name: formatAddressLabel({ locality, city, district, state }) || result.formatted_address,
+    locality: locality || city,
+    city,
+    district,
+    state,
+    country: getAny('country'),
+    pincode: getAny('postal_code'),
+    road: getAny('route'),
+    source: 'browser'
+  };
 }
 export async function browserReverseGeocode(lat: number, lng: number): Promise<DeviceAddress> {
   const Geocoder = await loadGeocoder();
@@ -59,7 +107,7 @@ export async function browserReverseGeocode(lat: number, lng: number): Promise<D
     const timer = setTimeout(() => reject(new Error('Browser address lookup timed out.')), 8000);
     const pending = new Geocoder().geocode({ location: { lat, lng } }, (results, status) => {
       clearTimeout(timer);
-      if (status === 'OK' && results?.[0]?.formatted_address) resolve(addressFromGoogle(results[0]));
+      if (status === 'OK' && results?.[0]?.formatted_address) resolve(addressFromGoogle(results[0], results));
       else reject(new Error(`Browser address lookup failed (${status}).`));
     });
     // Callback and Promise forms may both report a provider failure.
