@@ -5,6 +5,7 @@ export function isReadOnlyApiRequest(method: string, url: string): boolean {
   return method.toUpperCase() === 'POST' && new Set([
     '/api/places/autocomplete', '/api/places/search-text', '/api/places/search-nearby', '/api/places/along-route',
     '/api/routes/compute', '/api/streetview/journey-preview', '/api/location/verify-service-area',
-    '/api/shops/match-list', '/api/restaurants/match-list', '/api/search/intent-fallback'
+    '/api/shops/match-list', '/api/restaurants/match-list', '/api/search/intent-fallback',
+    '/api/news/refresh'
   ]).has(path);
 }

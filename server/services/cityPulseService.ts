@@ -1395,12 +1395,26 @@ export class CityPulseService {
     this.ensureHydratedFromDisk();
     let candidates = Array.from(this.itemsCache.values());
 
-    if (candidates.length === 0 && db && firestoreAvailable) {
+    if ((candidates.length === 0 || this.isCacheStale()) && db && firestoreAvailable) {
       const fromDb = await this.loadFromFirestoreIfAvailable();
       for (const item of fromDb) {
         this.itemsCache.set(item.id, item);
       }
       candidates = Array.from(this.itemsCache.values());
+    }
+
+    // On cold serverless instances (e.g. Vercel) where both memory and Firestore are empty,
+    // perform one bounded on-demand RSS/official sync so users never see an empty news feed.
+    if (candidates.length === 0 && !this.syncStatus.isSyncing) {
+      try {
+        await Promise.race([
+          this.syncJalpaiguriNews({ force: false }),
+          new Promise<void>((resolve) => setTimeout(resolve, 12_000)),
+        ]);
+        candidates = Array.from(this.itemsCache.values());
+      } catch {
+        // Non-fatal: return honest empty status rather than crashing /api/news
+      }
     }
 
     const windowed = selectProgressiveNewsWindow(candidates);
