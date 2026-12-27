@@ -1,5 +1,5 @@
 import { readableAddress } from '../../utils/placeAddress';
-import { hasProviderFoodType } from '../../utils/foodIdentity';
+import { isCommercialProviderPlace } from '../../utils/foodIdentity';
 import { ExplorePlaceCategory, ExplorePlaceItem } from '../../types';
 import { calculateHaversineDistance } from '../../utils/serviceArea';
 
@@ -42,7 +42,7 @@ export const HOME_MAP_CATEGORIES: MapCategoryConfig[] = [
     color: '#0284C7',
     iconClass: 'text-sky-600 dark:text-sky-400',
     iconBgClass: 'bg-sky-100/80 dark:bg-sky-500/20',
-    placesTypes: ['tourist_attraction', 'hospital', 'restaurant', 'supermarket', 'bank']
+    placesTypes: ['tourist_attraction', 'hospital', 'bank']
   },
   {
     id: 'food',
@@ -50,8 +50,7 @@ export const HOME_MAP_CATEGORIES: MapCategoryConfig[] = [
     labelBn: 'খাবার',
     color: '#D97706',
     iconClass: 'text-amber-600 dark:text-amber-400',
-    iconBgClass: 'bg-amber-100/80 dark:bg-amber-500/20',
-    placesTypes: ['restaurant', 'cafe', 'bakery']
+    iconBgClass: 'bg-amber-100/80 dark:bg-amber-500/20'
   },
   {
     id: 'medical',
@@ -68,8 +67,7 @@ export const HOME_MAP_CATEGORIES: MapCategoryConfig[] = [
     labelBn: 'দোকান',
     color: '#9333EA',
     iconClass: 'text-purple-600 dark:text-purple-400',
-    iconBgClass: 'bg-purple-100/80 dark:bg-purple-500/20',
-    placesTypes: ['supermarket', 'shopping_mall', 'convenience_store', 'department_store']
+    iconBgClass: 'bg-purple-100/80 dark:bg-purple-500/20'
   },
   {
     id: 'workers',
@@ -221,7 +219,7 @@ export function mapGooglePlaceToExploreItem(
   userLat: number,
   userLng: number
 ): ExplorePlaceItem | null {
-  if (raw.businessStatus === 'CLOSED_PERMANENTLY' || categoryId === 'food' && !hasProviderFoodType(raw.primaryType, raw.types)) return null;
+  if (raw.businessStatus === 'CLOSED_PERMANENTLY' || isCommercialProviderPlace(raw.primaryType, raw.types)) return null;
   const lat = raw.location?.latitude;
   const lng = raw.location?.longitude;
   if (!isValidCoord(lat, lng)) return null;

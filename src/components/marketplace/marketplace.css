@@ -1,0 +1,38 @@
+.marketplace-enter {
+  animation: marketplace-enter 280ms ease-out both;
+}
+.marketplace-sign {
+  transform-origin: 0 0;
+  animation: marketplace-swing 5.6s ease-in-out infinite;
+}
+.marketplace-steam {
+  animation: marketplace-steam 3.3s ease-in-out infinite;
+}
+.marketplace-lamp {
+  animation: marketplace-glow 5s ease-in-out infinite;
+}
+.marketplace-screen[data-hidden="true"] :is(.marketplace-sign, .marketplace-steam, .marketplace-lamp) {
+  animation-play-state: paused;
+}
+@keyframes marketplace-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes marketplace-swing {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+@keyframes marketplace-steam {
+  0% { opacity: 0; transform: translateY(3px); }
+  28% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes marketplace-glow {
+  0%, 100% { opacity: .62; }
+  50% { opacity: .87; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-enter, .marketplace-sign, .marketplace-steam, .marketplace-lamp {
+    animation: none;
+  }
+}

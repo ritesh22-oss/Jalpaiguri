@@ -1,3 +1,5 @@
+import { queryPublicBusinesses } from './marketplace';
+import { marketplaceAdapters } from '../src/utils/marketplaceAdapters';
 import { createNotificationOnce } from './notificationRecord';
 import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -170,16 +172,15 @@ export async function evaluateAndSendRecommendationNotifications(
   try {
     // Load active candidate pools once per batch.
     const [restSnap, shopSnap, workerSnap, jobSnap, rentalSnap] = await Promise.all([
-      db.collection('restaurants').limit(80).get(),
-      db.collection('shops').limit(80).get(),
+      queryPublicBusinesses(db, 'food', { limit: 60 }).catch(() => ({ listings: [] })),
+      queryPublicBusinesses(db, 'shop', { limit: 60 }).catch(() => ({ listings: [] })),
       db.collection('workers').limit(80).get(),
       db.collection('jobs').limit(60).get(),
       db.collection('rentals').limit(40).get()
     ]);
 
     const rawSources = {
-      restaurants: restSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
-      shops: shopSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
+      ...marketplaceAdapters([...restSnap.listings, ...shopSnap.listings], (id, media) => `/api/marketplace/listings/${id}/media/${media}`),
       workers: workerSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
       jobs: jobSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
       rentals: rentalSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),

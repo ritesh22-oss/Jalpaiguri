@@ -86,7 +86,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, []);
+  }, [count > 0]);
 
   const loadNews = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -404,7 +404,7 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     type="button"
                     onClick={() => handleOpenArticle(item)}
                     className="relative shrink-0 rounded-2xl overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] cursor-pointer group"
-                    style={{ width: `${slideWidthPx}px` }}
+                    style={{ width: slideWidthPx > 0 ? slideWidthPx : '100%' }}
                     aria-label={`${categoryLabel}: ${headline}`}
                   >
                     <CityPulseBannerMedia item={item} isBengali={isBengali} priority={isActive || isNext}>

@@ -7,7 +7,6 @@ import {
   Briefcase,
   Car,
   Home as HomeIcon,
-  Store,
   Landmark,
   AlertTriangle,
   ChevronRight,
@@ -158,7 +157,7 @@ export const DiscoverView: React.FC = () => {
         },
         {
           name: isBengali ? 'জলপাইগুড়ি স্থানীয় বাজার ও দোকান' : 'Local Marketplace & Shops',
-          count: isBengali ? 'দোকান, পানীয় জল ও সাপ্তাহিক হাট' : 'Shops, Water Jar Suppliers & Local Haats',
+          count: isBengali ? 'নিবন্ধিত স্থানীয় দোকান' : 'Registered local shops',
           view: 'shop-marketplace' as const,
           icon: ShoppingBag
         },
@@ -167,12 +166,6 @@ export const DiscoverView: React.FC = () => {
           count: isBengali ? 'পণ্যের দাম ও প্রাপ্যতা' : 'Live price & store locator',
           view: 'smart-shopping-search' as const,
           icon: PackageSearch
-        },
-        {
-          name: isBengali ? 'দোকানদার প্ল্যাটফর্ম ও মার্চেন্ট হাব' : 'Shop Owner & Merchant Hub',
-          count: isBengali ? 'দোকান পরিচালনা ও নতুন দোকান যোগ' : 'Manage catalog or add shop',
-          view: 'merchant-dashboard' as const,
-          icon: Store
         },
         {
           name: isBengali ? 'স্থানীয় চাকরি, টিউটর ও দক্ষতা' : 'Local Jobs & Skill Training',

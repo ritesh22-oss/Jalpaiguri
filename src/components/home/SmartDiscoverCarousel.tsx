@@ -27,7 +27,6 @@ import { VERIFIED_JALPAIGURI_BANKS_AND_ATMS } from '../../data/banksData';
 import { EDUCATIONAL_INSTITUTIONS } from '../../data/educationData';
 import { VERIFIED_ENHANCED_SCHEMES } from '../../data/governmentSchemesData';
 import { CORRIDORS } from '../../data/transportData';
-import { Restaurant } from '../../types';
 import {
   CATEGORY_LABELS,
   DEFAULT_DISCOVER_CONFIG,
@@ -49,10 +48,6 @@ import {
   isNativePushAvailable,
   requestPermissionAndRegister
 } from '../../services/pushNotificationService';
-import {
-  fetchDiscoveredDining,
-  readPersistedDiningCache
-} from '../../utils/diningDiscoveryClient';
 import {
   buildDiscoverCandidates,
   createEmptyDiscoverProfile,
@@ -143,9 +138,6 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushHint, setPushHint] = useState<string | null>(null);
-  const [discoveredDining, setDiscoveredDining] = useState<Restaurant[]>(() =>
-    readPersistedDiningCache()
-  );
   const [refreshTick, setRefreshTick] = useState(0);
 
 
@@ -215,21 +207,7 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
       })
       .catch(() => {});
 
-    const controller = new AbortController();
-    fetchDiscoveredDining({ signal: controller.signal })
-      .then((res) => {
-        if (active && Array.isArray(res?.businesses) && res.businesses.length > 0) {
-          setDiscoveredDining(res.businesses);
-        }
-      })
-      .catch(() => {
-        // Keep persisted cache or owner Firestore listings if discovery API is unavailable/quota-limited.
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
+    return () => { active = false; };
   }, [firebaseUser?.uid, user?.age]);
 
   useEffect(() => {
@@ -272,7 +250,6 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
     const candidates = buildDiscoverCandidates(
       {
         restaurants,
-        discoveredDining,
         shops,
         workers,
         jobs,
@@ -308,7 +285,6 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
     coOccurrence,
     profile,
     restaurants,
-    discoveredDining,
     shops,
     workers,
     jobs,

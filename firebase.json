@@ -12,5 +12,8 @@
       "codebase": "myjpg-auth",
       "runtime": "nodejs22"
     }
-  ]
+  ],
+  "storage": {
+    "rules": "storage.rules"
+  }
 }

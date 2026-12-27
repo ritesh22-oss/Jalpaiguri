@@ -3,8 +3,7 @@ import { createPublicSandboxRouter } from './server/publicSandbox';
 import { validateServiceArea } from './src/utils/serviceArea';
 import { notificationsRouter } from './server/notifications';
 import { jobsRouter } from './server/jobs';
-import { diningRouter } from './server/dining';
-import { diningDiscoveryService } from './server/services/diningDiscoveryService';
+import { marketplaceRouter, expireBusinessListings } from './server/marketplace';
 import { healthcareRouter } from './server/healthcare';
 import { healthcareDiscoveryService } from './server/services/healthcareDiscoveryService';
 import { localServicesRouter } from './server/localServices';
@@ -30,6 +29,7 @@ import { emergencyDirectoryRouter } from './server/emergencyDirectory';
 import { connectRouter } from './server/connect';
 import { testSessionGuard } from './server/testSessionGuard';
 import { phoneAuthRouter, requireFirebaseUser } from './server/phoneAuth';
+import { whatsAppOtpRouter } from './server/whatsappOtp';
 import { truecallerRouter } from './server/truecallerAuth';
 import express, { Request, Response } from 'express';
 import path from 'path';
@@ -37,7 +37,6 @@ import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { apiKeyService } from './server/apiKeyService';
-import { shopStore, extractProductsWithGemini, generateShopDescriptionWithGemini, JALPAIGURI_VALID_PINS } from './server/shopStore';
 import { cityPulseService } from './server/services/cityPulseService';
 
 dotenv.config();
@@ -70,6 +69,7 @@ app.use((req: Request, res: Response, next: Function) => {
   next();
 });
 
+app.use('/api/auth/whatsapp', express.json({ limit: '16kb' }), whatsAppOtpRouter);
 app.use('/api/auth', express.json({ limit: '16kb' }), phoneAuthRouter);
 app.use('/api/auth', (error: any, _req: Request, res: Response, _next: Function) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -373,6 +373,7 @@ const handleInternalNewsSync = async (req: Request, res: Response) => {
     }
 
     const force = req.query.force === '1' || Boolean(req.body?.force);
+    await expireBusinessListings().catch(() => console.warn('[Marketplace] Expiry notification sweep unavailable'));
     const result = await cityPulseService.syncJalpaiguriNews({ force });
     if (!result.skipped && result.items.length > 0) {
       broadcastRealtimeEvent('news_synced', {
@@ -1333,59 +1334,6 @@ app.post('/api/location/verify-service-area', (req: Request, res: Response) => {
   });
 });
 
-// 3. Shop Subscription Backend Validation Endpoint (Mock Razorpay)
-
-// DINING API
-app.get('/api/restaurants/:restaurantId', (req, res) => {
-  // In a real app, you would fetch from DB here if needed
-  res.json({});
-});
-app.get('/api/restaurants/:restaurantId/menuItems', (req, res) => {
-  res.json([]);
-});
-app.get('/api/restaurants/search-item', (req, res) => {
-  res.json([]);
-});
-app.post('/api/restaurants/match-list', (req, res) => {
-  res.json([]);
-});
-app.post('/api/restaurants/:restaurantId/subscription', (req, res) => {
-  const { restaurantId } = req.params;
-  const { plan } = req.body;
-  
-  if (!plan || !['monthly', 'yearly'].includes(plan)) {
-    return res.status(400).json({ error: 'Invalid plan selected.' });
-  }
-
-  // Mock successful Razorpay order creation
-  res.json({
-    orderId: 'order_' + Math.random().toString(36).substring(7),
-    amount: plan === 'yearly' ? 599900 : 59900, // Amount in paise
-    currency: 'INR'
-  });
-});
-
-app.post('/api/shops/:shopId/subscription', (req: Request, res: Response) => {
-  const { shopId } = req.params;
-  const { plan } = req.body;
-  
-  if (!plan || !['monthly', 'yearly'].includes(plan)) {
-    return res.status(400).json({ error: 'Invalid plan selected.' });
-  }
-
-  // In a real app, this is where we would verify the Razorpay signature
-  // using crypto.createHmac and the Razorpay Webhook Secret.
-  // Since we are simulating, we just validate the request and return success.
-  
-  return res.json({
-    success: true,
-    message: 'Subscription validated securely on backend.',
-    shopId,
-    plan,
-    verifiedAt: new Date().toISOString()
-  });
-});
-
 // ==========================================
 // SAFETY SOS EMERGENCY ENDPOINTS
 // ==========================================
@@ -1596,7 +1544,11 @@ app.get('/api/alerts/waterlogging-live', async (_req, res) => {
 app.get('/api/notifications/categories', (_req, res) => res.json({ success: true, categories: NOTIFICATION_CATEGORIES }));
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/jobs', jobsRouter);
-app.use('/api/dining', diningRouter);
+app.use('/api/marketplace', marketplaceRouter);
+app.use(['/api/dining', '/api/shops', '/api/restaurants'], (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(410).json({ error: 'Use the MYJPG registered marketplace / নিবন্ধিত মার্কেটপ্লেস ব্যবহার করুন' });
+});
 app.use('/api/healthcare', healthcareRouter);
 app.use('/api/local-services', localServicesRouter);
 app.use('/api/government', governmentRouter);
@@ -1675,7 +1627,6 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Jalpaiguri Connect server running on port ${PORT} (${useBuiltDist ? 'bundled dist' : 'vite dev'})`);
-    diningDiscoveryService.startScheduler();
     healthcareDiscoveryService.startScheduler();
     localServicesDiscoveryService.startScheduler();
     governmentDiscoveryService.startScheduler();

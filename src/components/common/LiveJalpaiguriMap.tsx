@@ -530,7 +530,7 @@ export const LiveJalpaiguriMap: React.FC<LiveJalpaiguriMapProps> = ({
         )}
 
         {/* Compact floating place preview when user taps a marker */}
-        {selectedPlace && (
+        {selectedPlace && (!['food', 'shops'].includes(selectedCategory) || localPlaces.some(place => place.id === selectedPlace.id)) && (
           <div className="absolute left-3 right-3 bottom-7 z-20 rounded-2xl bg-white/95 dark:bg-[#0D1B35]/95 backdrop-blur-md border border-slate-200/90 dark:border-white/10 p-3 shadow-lg flex items-center gap-3 animate-fade-up">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{selectedPlace.name}</p>

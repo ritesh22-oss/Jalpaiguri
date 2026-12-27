@@ -28,7 +28,6 @@ import {
   Settings,
   ShieldAlert,
   Sparkles,
-  Store,
   Sun,
   Wrench
 } from 'lucide-react';
@@ -68,7 +67,6 @@ interface ActivityCounts {
 
 interface UserRolesDetected {
   hasWorker: boolean;
-  hasShop: boolean;
   hasEmployer: boolean;
 }
 
@@ -143,7 +141,6 @@ export const ProfileView: React.FC = () => {
 
   const [roles, setRoles] = useState<UserRolesDetected>({
     hasWorker: false,
-    hasShop: false,
     hasEmployer: false
   });
 
@@ -159,7 +156,7 @@ export const ProfileView: React.FC = () => {
         lostFoundReports: null,
         loading: false
       });
-      setRoles({ hasWorker: false, hasShop: false, hasEmployer: false });
+      setRoles({ hasWorker: false, hasEmployer: false });
       return;
     }
 
@@ -175,7 +172,6 @@ export const ProfileView: React.FC = () => {
           savedDocsSnap,
           savedPharmsSnap,
           workerSnap,
-          shopSnap,
           employerSnap
         ] = await Promise.all([
           getDocs(query(collection(db, 'jobApplications'), where('applicantUid', '==', uid), limit(100))).catch(() => null),
@@ -184,7 +180,6 @@ export const ProfileView: React.FC = () => {
           getDocs(query(collection(db, 'savedDoctors'), where('userId', '==', uid), limit(100))).catch(() => null),
           getDocs(query(collection(db, 'savedPharmacies'), where('userId', '==', uid), limit(100))).catch(() => null),
           getDocs(query(collection(db, 'workers'), where('userId', '==', uid), limit(1))).catch(() => null),
-          getDocs(query(collection(db, 'shops'), where('ownerId', '==', uid), limit(1))).catch(() => null),
           getDocs(query(collection(db, 'employerProfiles'), where('ownerUid', '==', uid), limit(1))).catch(() => null)
         ]);
 
@@ -208,7 +203,6 @@ export const ProfileView: React.FC = () => {
 
         setRoles({
           hasWorker: Boolean(workerSnap && !workerSnap.empty),
-          hasShop: Boolean(shopSnap && !shopSnap.empty),
           hasEmployer: Boolean(employerSnap && !employerSnap.empty)
         });
       } catch {
@@ -354,11 +348,9 @@ export const ProfileView: React.FC = () => {
   const displayInitial = displayName.trim().charAt(0).toUpperCase() || 'M';
   const displayLocality = user?.location ? tLocality(user.location) : isBengali ? 'জলপাইগুড়ি, পঃবঃ' : 'Jalpaiguri, WB';
   const phoneLocked = Boolean(firebaseUser?.phoneNumber);
-  const hasManagedServices = roles.hasWorker || roles.hasShop || roles.hasEmployer;
+  const hasManagedServices = roles.hasWorker || roles.hasEmployer;
 
-  const manageServicesTarget = roles.hasShop
-    ? 'merchant-dashboard'
-    : roles.hasEmployer
+  const manageServicesTarget = roles.hasEmployer
     ? 'employer-dashboard'
     : 'offer-services';
 
@@ -555,12 +547,6 @@ export const ProfileView: React.FC = () => {
 
             {/* Business & Services */}
             <SettingsSection title={isBengali ? 'ব্যবসা ও সেবা' : 'Business & Services'}>
-              <SettingsRow
-                icon={Store}
-                iconClass="bg-sky-50 text-[#0284C7] dark:bg-sky-500/15 dark:text-[#38BDF8]"
-                title={isBengali ? 'মার্চেন্ট হাব' : 'Merchant Hub'}
-                onClick={() => navigate('merchant-dashboard')}
-              />
               <SettingsRow
                 icon={Wrench}
                 iconClass="bg-cyan-50 text-[#0891B2] dark:bg-cyan-500/15 dark:text-[#22D3EE]"

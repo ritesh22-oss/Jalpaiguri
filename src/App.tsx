@@ -109,6 +109,7 @@ const OnboardingView = lazyNamed(() => import('./components/views/OnboardingView
 const HomeView = lazyNamed(() => import('./components/views/HomeView'), 'HomeView');
 const AuthView = lazyNamed(() => import('./components/views/AuthView'), 'AuthView');
 const PhoneAuthView = lazyNamed(() => import('./components/views/PhoneAuthView'), 'PhoneAuthView');
+const WhatsAppAuthView = lazyNamed(() => import('./components/views/WhatsAppAuthView'), 'WhatsAppAuthView');
 const OTPView = lazyNamed(() => import('./components/views/OTPView'), 'OTPView');
 const ProfileSetupView = lazyNamed(() => import('./components/views/ProfileSetupView'), 'ProfileSetupView');
 const NearbyView = lazyNamed(() => import('./components/views/NearbyView'), 'NearbyView');
@@ -152,16 +153,9 @@ const CreateBloodRequestView = lazyNamed(() => import('./components/views/Create
 const DonorSettingsView = lazyNamed(() => import('./components/views/DonorSettingsView'), 'DonorSettingsView');
 const DonorDetailsView = lazyNamed(() => import('./components/views/DonorDetailsView'), 'DonorDetailsView');
 
-// Lazy-loaded Dining & Shop Marketplaces
-const DiningMarketplaceView = lazyNamed(() => import('./components/dining/DiningMarketplaceView'), 'DiningMarketplaceView');
-const RestaurantDetailView = lazyNamed(() => import('./components/dining/RestaurantDetailView'), 'RestaurantDetailView');
-const AddRestaurantWizardView = lazyNamed(() => import('./components/dining/AddRestaurantWizardView'), 'AddRestaurantWizardView');
-const RestaurantDashboardView = lazyNamed(() => import('./components/dining/RestaurantDashboardView'), 'RestaurantDashboardView');
-const ShopMarketplaceView = lazyNamed(() => import('./components/shops/ShopMarketplaceView'), 'ShopMarketplaceView');
-const ShopDetailView = lazyNamed(() => import('./components/shops/ShopDetailView'), 'ShopDetailView');
-const AddShopWizardView = lazyNamed(() => import('./components/shops/AddShopWizardView'), 'AddShopWizardView');
-const MerchantDashboardView = lazyNamed(() => import('./components/shops/MerchantDashboardView'), 'MerchantDashboardView');
-const SmartShoppingSearchView = lazyNamed(() => import('./components/shops/SmartShoppingSearchView'), 'SmartShoppingSearchView');
+// Registered business marketplace
+const MarketplaceView = lazyNamed(() => import('./components/marketplace/MarketplaceView'), 'MarketplaceView');
+const BusinessDetail = lazyNamed(() => import('./components/marketplace/MarketplaceView'), 'BusinessDetail');
 
 // Lazy-loaded overlays & modals
 const FiltersBottomSheet = lazyNamed(() => import('./components/common/FiltersBottomSheet'), 'FiltersBottomSheet');
@@ -315,7 +309,7 @@ const AppContent: React.FC = () => {
   }, [foregroundNotice]);
 
   const allowPushNavigation = isProfileComplete && serviceAreaStatus === 'inside' &&
-    !isSimulating && !['splash','auth','onboarding','otp','phone-auth','location-verification','location-permission-required'].includes(currentView);
+    !isSimulating && !['splash','auth','onboarding','otp','phone-auth','whatsapp-auth','location-verification','location-permission-required'].includes(currentView);
   // Native Android FCM token refresh & cold/warm notification deep-link handling.
   React.useEffect(() => {
     if (isLoading || !isAuthenticated || !firebaseUser) return;
@@ -381,7 +375,7 @@ const AppContent: React.FC = () => {
     // visible. Do not replace it immediately when Firebase restores its initial state.
     if (currentView === 'splash') return;
 
-    const publicAuthViews = ['onboarding', 'auth', 'phone-auth', 'otp'];
+    const publicAuthViews = ['onboarding', 'auth', 'phone-auth', 'whatsapp-auth', 'otp'];
     const isPublicAuthView = publicAuthViews.includes(currentView);
     console.info(`[AUTH ${new Date().toISOString()}] route guard`, {
       currentView,
@@ -436,7 +430,7 @@ const AppContent: React.FC = () => {
     !isLoading &&
     isAuthenticated &&
     serviceAreaStatus === 'inside' &&
-    ['onboarding', 'auth', 'phone-auth', 'otp'].includes(currentView) &&
+    ['onboarding', 'auth', 'phone-auth', 'whatsapp-auth', 'otp'].includes(currentView) &&
     !(canUseDevSimulation && params.developerInspect === true);
 
   const activeMainView: ViewType = isSplashActive
@@ -450,6 +444,7 @@ const AppContent: React.FC = () => {
     'onboarding',
     'auth',
     'phone-auth',
+    'whatsapp-auth',
     'otp',
     'profile-setup',
     'profile-onboarding',
@@ -462,13 +457,12 @@ const AppContent: React.FC = () => {
     'chat',
     'admin-dashboard',
     'admin-notifications',
-    'add-shop',
     'maps-explorer'
   ];
   const showBottomNav = !hideBottomNavViews.includes(activeMainView);
 
   const isExemptView =
-    ['onboarding', 'auth', 'phone-auth', 'otp', 'profile-setup', 'profile-onboarding'].includes(currentView) ||
+    ['onboarding', 'auth', 'phone-auth', 'whatsapp-auth', 'otp', 'profile-setup', 'profile-onboarding'].includes(currentView) ||
     currentView === 'outside-area' ||
     currentView === 'safety-sos' ||
     currentView === 'sexual-violence-support' ||
@@ -514,7 +508,7 @@ const AppContent: React.FC = () => {
       return false;
     }
   })();
-  const isAuthScreenLoading = isLoading && ['onboarding', 'auth', 'phone-auth', 'otp'].includes(currentView) && hasPersistedProfile && params.developerInspect !== true;
+  const isAuthScreenLoading = isLoading && ['onboarding', 'auth', 'phone-auth', 'whatsapp-auth', 'otp'].includes(currentView) && hasPersistedProfile && params.developerInspect !== true;
   if ((isLoading && !emergencyResourceView && isRedirectPending) || isAuthScreenLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF8F5] dark:bg-[#020617] transition-colors">
@@ -550,6 +544,8 @@ const AppContent: React.FC = () => {
         return <AuthView />;
       case 'phone-auth':
         return <PhoneAuthView />;
+      case 'whatsapp-auth':
+        return <WhatsAppAuthView />;
       case 'otp':
         return <OTPView />;
       case 'profile-setup':
@@ -633,27 +629,22 @@ const AppContent: React.FC = () => {
 
       case 'dining':
       case 'dining-marketplace':
-        return <DiningMarketplaceView />;
+      case 'add-restaurant':
+      case 'restaurant-dashboard':
+        return <MarketplaceView key="food" type="food" />;
       case 'restaurant-detail':
       case 'dining-detail':
-        return <RestaurantDetailView />;
-      case 'add-restaurant':
-        return <AddRestaurantWizardView />;
-      case 'restaurant-dashboard':
-        return <RestaurantDashboardView />;
+        return <BusinessDetail key="food" type="food" />;
 
       case 'businesses':
       case 'shop-marketplace':
-        return <ShopMarketplaceView />;
+      case 'add-shop':
+      case 'merchant-dashboard':
+      case 'smart-shopping-search':
+        return <MarketplaceView key="shop" type="shop" />;
       case 'business-detail':
       case 'shop-detail':
-        return <ShopDetailView />;
-      case 'add-shop':
-        return <AddShopWizardView />;
-      case 'merchant-dashboard':
-        return <MerchantDashboardView />;
-      case 'smart-shopping-search':
-        return <SmartShoppingSearchView />;
+        return <BusinessDetail key="shop" type="shop" />;
       case 'transport':
         return <TransportView />;
       case 'courier':
@@ -696,7 +687,7 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const isPostLogin = !['splash', 'onboarding', 'auth', 'phone-auth', 'otp', 'profile-setup', 'profile-onboarding'].includes(currentView);
+  const isPostLogin = !['splash', 'onboarding', 'auth', 'phone-auth', 'whatsapp-auth', 'otp', 'profile-setup', 'profile-onboarding'].includes(currentView);
 
   // Admin Dashboard uses its own dedicated desktop/mobile sidebar + scroll layout without motion transforms
   if (currentView === 'admin-dashboard') {

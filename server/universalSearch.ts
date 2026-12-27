@@ -312,7 +312,7 @@ router.post('/admin/rebuild-index', requireFirebaseUser, async (_req, res) => {
   if (!db) return res.status(503).json({ error: 'Database unavailable.' });
 
   try {
-    const collections = ['shops', 'restaurants', 'workers', 'jobs', 'govSchemes', 'doctors'];
+    const collections = ['workers', 'jobs', 'govSchemes', 'doctors'];
     const counts: Record<string, number> = {};
     await Promise.all(
       collections.map(async (col) => {

@@ -399,20 +399,15 @@ service cloud.firestore {
       allow delete: if productionWritesAllowed() && (isOwner(existing().userId) || isAdmin());
     }
 
-    match /restaurants/{restaurantId} {
-      allow read: if true;
-      allow create: if productionWritesAllowed() && (isSignedIn() && isValidRestaurant(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
-      allow update: if productionWritesAllowed() && ((
-        isOwner(existing().ownerId) && isValidRestaurant(incoming()) && incoming().ownerId == existing().ownerId
-      ) || isAdmin());
-      allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
+    // Public clients can watch an invalidation signal. Listing and private reads use the API.
+    match /marketplaceSignals/{market} {
+      allow get: if market in ['shop', 'food'];
+      allow list, write: if false;
+    }
 
-      match /menuItems/{menuItemId} {
-        allow read: if true;
-        allow create: if productionWritesAllowed() && (isSignedIn() && isValidMenuItem(incoming()));
-        allow update: if productionWritesAllowed() && ((isOwner(existing().ownerId) && isValidMenuItem(incoming())) || isAdmin());
-        allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
-      }
+    match /restaurants/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /savedRestaurants/{id} {
@@ -439,34 +434,29 @@ service cloud.firestore {
       allow update, delete: if productionWritesAllowed() && isAdmin();
     }
 
-    match /dining_discovery_cache/{docId} {
-      allow read: if true;
+    match /dining_discovery_cache/{document=**} {
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    match /dining_sync_state/{docId} {
-      allow read: if true;
+    match /dining_sync_state/{document=**} {
+      allow read: if isAdmin();
       allow write: if false;
     }
 
-    match /dining_overrides/{id} {
-      allow read: if true;
-      allow create, update, delete: if productionWritesAllowed() && isAdmin();
+    match /dining_overrides/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
-    match /dining_override_drafts/{id} {
-      allow read, write: if productionWritesAllowed() && isAdmin();
+    match /dining_override_drafts/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
-    match /shops/{shopId} {
-      allow read: if true;
-      allow create: if productionWritesAllowed() && (isSignedIn() && isValidShop(incoming()) && !incoming().keys().hasAny(['email', 'ownerEmail']));
-      allow update: if productionWritesAllowed() && ((
-        isOwner(existing().ownerId) && isValidShop(incoming()) && incoming().ownerId == existing().ownerId
-      ) || (
-        isAdmin() && (!incoming().keys().hasAny(['ownerId']) || incoming().ownerId == existing().ownerId)
-      ));
-      allow delete: if productionWritesAllowed() && (isOwner(existing().ownerId) || isAdmin());
+    match /shops/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /civic_reports/{reportId} {

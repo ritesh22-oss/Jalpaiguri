@@ -3,6 +3,7 @@ export type ViewType =
   | 'onboarding'
   | 'auth'
   | 'phone-auth'
+  | 'whatsapp-auth'
   | 'otp'
   | 'profile-onboarding'
   | 'profile-setup'
@@ -890,7 +891,7 @@ export interface Shop {
   photos?: string[];
   featured?: boolean;
   isFeatured?: boolean;
-  isOpen: boolean;
+  isOpen?: boolean;
   rating: number;
   reviewCount: number;
   subscriptionPlan: 'free' | 'monthly' | 'yearly';

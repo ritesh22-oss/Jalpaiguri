@@ -62,7 +62,7 @@ import { AdminBrandLogo } from '../common/BrandLogo';
 import { CMSManager } from '../admin/CMSManager';
 import { AdminAnalyticsPanel } from '../admin/AdminAnalyticsPanel';
 import { AdminJobsRecruitmentPanel } from '../admin/AdminJobsRecruitmentPanel';
-import { AdminDiningModerationPanel } from '../admin/AdminDiningModerationPanel';
+import { AdminBusinessManagement } from '../marketplace/AdminBusinessManagement';
 import { AdminHealthcarePanel } from '../admin/AdminHealthcarePanel';
 import { AdminLocalServicesPanel } from '../admin/AdminLocalServicesPanel';
 import { AdminGovernmentPanel } from '../admin/AdminGovernmentPanel';
@@ -94,7 +94,7 @@ type Section =
   | 'Shops'
   | 'Doctors'
   | 'Jobs & Recruitment'
-  | 'Cafés & Dining'
+  | 'Business Management'
   | 'Healthcare'
   | 'Health Connect'
   | 'JPG Connect'
@@ -135,7 +135,7 @@ const sections: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'Shops', label: 'Shops Queue', icon: <Store className="w-5 h-5" /> },
   { id: 'Doctors', label: 'Doctors Queue', icon: <PlusSquare className="w-5 h-5" /> },
   { id: 'Jobs & Recruitment', label: 'Jobs & Recruitment', icon: <Briefcase className="w-5 h-5" /> },
-  { id: 'Cafés & Dining', label: 'Cafés & Dining', icon: <Store className="w-5 h-5" /> },
+  { id: 'Business Management', label: 'Business Management', icon: <Store className="w-5 h-5" /> },
   { id: 'Healthcare', label: 'Healthcare Management', icon: <Stethoscope className="w-5 h-5" /> },
   { id: 'Health Connect', label: 'Health Connect & Camps', icon: <Stethoscope className="w-5 h-5" /> },
   { id: 'JPG Connect', label: 'JPG Connect (Community)', icon: <MessagesSquare className="w-5 h-5" /> },
@@ -2721,12 +2721,9 @@ export const AdminDashboardView: React.FC = () => {
         <AdminJobsRecruitmentPanel adminUser={firebaseUser} />
       </Shell>
     ),
-    'Cafés & Dining': () => (
-      <Shell title="Cafés & Dining Moderation" description="Manage Jalpaiguri food listings, owner claims, menu requests, reports, and discovery cache.">
-        <>
-          {firebaseUser && <AdminPlaceCorrections moderatorUid={firebaseUser.uid} />}
-          <AdminDiningModerationPanel adminUser={firebaseUser} />
-        </>
+    'Business Management': () => (
+      <Shell title="Business Management" description="Review ownership, entitlement and publication across both marketplaces.">
+        <AdminBusinessManagement />
       </Shell>
     ),
     Healthcare: () => (

@@ -14,7 +14,6 @@ import { VERIFIED_ENHANCED_SCHEMES } from '../data/governmentSchemesData';
 import { VERIFIED_DOCUMENT_GUIDES } from '../data/governmentDocumentsData';
 import { VERIFIED_OFFICIAL_WEBSITES } from '../data/governmentWebsitesData';
 import { JALPAIGURI_EXPLORE_PLACES } from '../data/jalpaiguriPlaces';
-import { FALLBACK_JALPAIGURI_SHOPS } from '../data/jalpaiguriShopsFallback';
 
 export const SEARCH_HISTORY_STORAGE_KEY = 'myjpg_universal_search_history_v1';
 export const SEARCH_HISTORY_ENABLED_KEY = 'myjpg_universal_search_history_enabled_v1';
@@ -438,8 +437,8 @@ export function buildDynamicSearchIndex(sources: DynamicIndexSources = {}): Univ
     });
   }
 
-  // 4. Fallback + Live Firestore Shops (public metadata only — no private phone/ownerEmail)
-  const shopsList = [...(sources.shops || []), ...FALLBACK_JALPAIGURI_SHOPS];
+  // 4. Published MYJPG shops
+  const shopsList = sources.shops || [];
   for (const shop of shopsList) {
     if (!isPubliclyIndexable(shop)) continue;
     const id = String(shop.id || '');
@@ -461,7 +460,7 @@ export function buildDynamicSearchIndex(sources: DynamicIndexSources = {}): Univ
     });
   }
 
-  // 5. Live Restaurants / Cafés
+  // 5. Published MYJPG restaurants and cafés
   for (const rest of sources.restaurants || []) {
     if (!isPubliclyIndexable(rest)) continue;
     const id = String(rest.id || '');

@@ -5,7 +5,6 @@ import {
   Bus,
   Calendar,
   Car,
-  ChevronRight,
   Coffee,
   Droplet,
   FileText,
@@ -25,17 +24,9 @@ import {
   Users,
   UtensilsCrossed,
   Wallet,
-  Wrench,
-  X
+  Wrench
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useLanguage } from '../../context/LanguageContext';
-import { useNav } from '../../context/NavigationContext';
-
-interface AllServicesDirectoryModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+import type { useNav } from '../../context/NavigationContext';
 
 interface ServiceItem {
   id: string;
@@ -53,7 +44,7 @@ interface ServiceGroup {
   items: ServiceItem[];
 }
 
-const SERVICE_GROUPS: ServiceGroup[] = [
+export const SERVICE_GROUPS: ServiceGroup[] = [
   {
     id: 'health-emergency',
     titleEn: 'Health & Emergency',
@@ -322,109 +313,3 @@ const SERVICE_GROUPS: ServiceGroup[] = [
   }
 ];
 
-export const AllServicesDirectoryModal: React.FC<AllServicesDirectoryModalProps> = ({
-  isOpen,
-  onClose
-}) => {
-  const { navigate } = useNav();
-  const { isBengali } = useLanguage();
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
-
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          key="all-services-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-          className="fixed inset-0 z-[95] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={isBengali ? 'সব পরিষেবা' : 'All Services Directory'}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-2xl max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#F8FAFC] dark:bg-[#091323] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden"
-          >
-            {/* Header */}
-            <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 bg-white dark:bg-[#102337] border-b border-slate-200/80 dark:border-white/10">
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#F8FAFC]">
-                  {isBengali ? 'সব পরিষেবা' : 'All Services'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-[#A8BDD0] mt-0.5">
-                  {isBengali ? 'জলপাইগুড়ির সব পরিষেবা এক জায়গায়' : 'Every MYJPG service organized by category'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={isBengali ? 'বন্ধ করুন' : 'Close services directory'}
-                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-[#F8FAFC] flex items-center justify-center hover:bg-slate-200 dark:hover:bg-white/15 cursor-pointer transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Groups */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-5 pb-10">
-              {SERVICE_GROUPS.map((group) => (
-                <section key={group.id} className="space-y-2.5">
-                  <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-[#F8FAFC] px-0.5">
-                    {isBengali ? group.titleBn : group.titleEn}
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          item.onSelect(navigate);
-                        }}
-                        className="w-full min-h-[54px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#102337] border border-slate-200/80 dark:border-white/10 hover:border-[#009DDB] dark:hover:border-[#22D3EE]/60 text-left transition-colors cursor-pointer group"
-                      >
-                        <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${item.accentClass}`}>
-                          {item.icon}
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-[13px] font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug">
-                            {isBengali ? item.labelBn : item.labelEn}
-                          </span>
-                          <span className="block text-[11px] text-slate-500 dark:text-[#A8BDD0] leading-snug">
-                            {isBengali ? item.labelEn : item.labelBn}
-                          </span>
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-slate-400 dark:text-[#A8BDD0]/70 group-hover:text-[#009DDB] dark:group-hover:text-[#22D3EE] shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-};

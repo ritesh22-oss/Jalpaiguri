@@ -61,6 +61,7 @@ export interface MapLibreLocalMapProps {
   zoom?: number;
   onMoveStart?: () => void;
   pinPicker?: boolean;
+  hidePoiLabels?: boolean;
   onAreaChange?: (point: { lat: number; lng: number }) => void;
   onMapStatus?: (status: 'loading' | 'ready' | 'error', detail?: string) => void;
 }
@@ -125,6 +126,7 @@ export const MapLibreLocalMap: React.FC<MapLibreLocalMapProps> = ({
   onAreaChange,
   onMoveStart,
   pinPicker = false,
+  hidePoiLabels = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -160,8 +162,8 @@ export const MapLibreLocalMap: React.FC<MapLibreLocalMapProps> = ({
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/protomaps/basemaps">Protomaps</a>',
       },
     },
-    layers: layers('myjpg', namedFlavor(isDarkMode ? 'dark' : 'light'), { lang: language }),
-  }), [archiveUrl, isDarkMode, language]);
+    layers: layers('myjpg', namedFlavor(isDarkMode ? 'dark' : 'light'), { lang: language }).filter(layer => !hidePoiLabels || !('source-layer' in layer && layer['source-layer'] === 'pois')),
+  }), [archiveUrl, hidePoiLabels, isDarkMode, language]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;

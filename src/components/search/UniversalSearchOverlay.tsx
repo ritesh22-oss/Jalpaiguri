@@ -1,3 +1,4 @@
+import { isCommercialProviderPlace } from '../../utils/foodIdentity';
 import { readableAddress } from '../../utils/placeAddress';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -323,8 +324,6 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
 
   // Stable memoized dynamic search index based on source lengths and admin update
   const workersLen = workers?.length || 0;
-  const shopsLen = shops?.length || 0;
-  const restLen = restaurants?.length || 0;
   const docsLen = doctors?.length || 0;
   const jobsLen = jobs?.length || 0;
   const rentalsLen = rentals?.length || 0;
@@ -333,7 +332,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
 
   const searchIndex = useMemo(() => {
     if (isOffline) {
-      return loadOfflineSearchCache();
+      return loadOfflineSearchCache().filter(item => !['shop', 'restaurant', 'cafe'].includes(item.entityType) && item.group !== 'businesses');
     }
     return [...buildDynamicSearchIndex({
       workers,
@@ -346,7 +345,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
       adminConfig
     }), ...osmSearchItems];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOffline, workersLen, shopsLen, restLen, docsLen, jobsLen, rentalsLen, alertsLen, adminConfigUpdated, osmSearchItems]);
+  }, [isOffline, workersLen, shops, restaurants, docsLen, jobsLen, rentalsLen, alertsLen, adminConfigUpdated, osmSearchItems]);
 
   // Debounced cache update to avoid synchronous localStorage writes during typing
   useEffect(() => {
@@ -415,7 +414,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
         if (seq !== placesSeqRef.current || controller.signal.aborted) return;
 
         const mapped: RemotePlaceItem[] = (res?.suggestions || [])
-          .filter((s) => s?.placePrediction?.placeId)
+          .filter((s) => s?.placePrediction?.placeId && !isCommercialProviderPlace(undefined, s.placePrediction.types))
           .slice(0, 6)
           .map((s) => {
             const p = s.placePrediction!;

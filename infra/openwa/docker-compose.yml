@@ -1,0 +1,40 @@
+# Isolated OpenWA gateway configuration for MYJPG WhatsApp OTP.
+# Deploy on a persistent host (NOT Vercel serverless).
+# Never expose port 2785 directly to the public internet without a TLS reverse proxy and IP allowlist.
+# Pin OPENWA_IMAGE to a reviewed release tag or digest before production use.
+
+services:
+  openwa-api:
+    image: ${OPENWA_IMAGE:-ghcr.io/rmyndharis/openwa:latest}
+    container_name: myjpg-openwa-gateway
+    restart: unless-stopped
+    # Bind to loopback only; place behind authenticated HTTPS reverse proxy (e.g. Caddy/Nginx).
+    ports:
+      - "127.0.0.1:2785:2785"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      ALLOW_DEV_API_KEY: "false"
+      ENABLE_SWAGGER: "false"
+    volumes:
+      - openwa_data:/app/data
+      - openwa_sessions:/app/sessions
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2785/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - openwa_internal
+
+volumes:
+  openwa_data:
+  openwa_sessions:
+
+networks:
+  openwa_internal:
+    driver: bridge

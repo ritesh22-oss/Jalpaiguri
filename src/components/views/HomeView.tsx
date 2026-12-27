@@ -2,21 +2,14 @@ import { NativePermissionsSetup } from '../common/NativePermissionsSetup';
 import { addressParts, readableAddress } from '../../utils/placeAddress';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Briefcase,
-  Bus,
   ChevronDown,
   ChevronRight,
   HeartPulse,
-  LayoutGrid,
   LocateFixed,
   MapPin,
   Mic,
   MicOff,
-  Search,
-  Stethoscope,
-  Store,
-  UtensilsCrossed,
-  Wrench
+  Search
 } from 'lucide-react';
 import { DeveloperModePanel } from '../common/DeveloperAccess';
 import { JPGLogo } from '../common/JPGLogo';
@@ -27,7 +20,7 @@ import { LiveJalpaiguriMap } from '../common/LiveJalpaiguriMap';
 import { HomeMapSearchBar } from '../common/HomeMapSearchBar';
 import { CityPulseCard } from '../common/CityPulseCard';
 import { SmartDiscoverCarousel } from '../home/SmartDiscoverCarousel';
-import { AllServicesDirectoryModal } from '../home/AllServicesDirectoryModal';
+import { HomeServiceGrid } from '../home/HomeServiceGrid';
 import { HomeGovernmentSection } from '../home/HomeGovernmentSection';
 import { HomeTravelSafetySection } from '../home/HomeTravelSafetySection';
 import { UniversalSearchOverlay } from '../search/UniversalSearchOverlay';
@@ -37,7 +30,6 @@ import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { NearbyCategoryType } from '../../types';
 import {
   startVoiceRecognition,
   VoiceRecognitionController
@@ -70,7 +62,6 @@ export const HomeView: React.FC = () => {
   const [voiceInitialQuery, setVoiceInitialQuery] = useState('');
   const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
-  const [isAllServicesOpen, setIsAllServicesOpen] = useState(false);
 
   const recognitionRef = useRef<VoiceRecognitionController | null>(null);
 
@@ -173,60 +164,7 @@ export const HomeView: React.FC = () => {
     });
   };
 
-  // EXACTLY 6 Primary Daily Service Cards (3-column, 2-row grid)
-  const primaryServices = useMemo(
-    () => [
-      {
-        id: 'srv-doctor-medicine',
-        titleEn: 'Doctor & Medicine',
-        titleBn: 'ডাক্তার ও ওষুধ',
-        icon: <Stethoscope className="w-6 h-6" />,
-        iconBg: 'bg-cyan-500/15 text-cyan-700 dark:text-[#22D3EE]',
-        onClick: () => navigate('medical')
-      },
-      {
-        id: 'srv-food-cafes',
-        titleEn: 'Food & Cafés',
-        titleBn: 'খাবার',
-        icon: <UtensilsCrossed className="w-6 h-6" />,
-        iconBg: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-        onClick: () => navigate('dining-marketplace')
-      },
-      {
-        id: 'srv-nearby-shops',
-        titleEn: 'Nearby Shops',
-        titleBn: 'দোকান',
-        icon: <Store className="w-6 h-6" />,
-        iconBg: 'bg-purple-500/15 text-purple-700 dark:text-purple-300',
-        onClick: () => navigate('shop-marketplace')
-      },
-      {
-        id: 'srv-find-workers',
-        titleEn: 'Find Workers',
-        titleBn: 'মিস্ত্রি',
-        icon: <Wrench className="w-6 h-6" />,
-        iconBg: 'bg-sky-500/15 text-sky-700 dark:text-[#38BDF8]',
-        onClick: () => navigate('nearby', { category: 'Workers' as NearbyCategoryType })
-      },
-      {
-        id: 'srv-find-jobs',
-        titleEn: 'Find Jobs',
-        titleBn: 'চাকরি',
-        icon: <Briefcase className="w-6 h-6" />,
-        iconBg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-        onClick: () => navigate('jobs')
-      },
-      {
-        id: 'srv-transport',
-        titleEn: 'Transport',
-        titleBn: 'যাতায়াত',
-        icon: <Bus className="w-6 h-6" />,
-        iconBg: 'bg-orange-500/15 text-orange-700 dark:text-rose-300',
-        onClick: () => navigate('transport')
-      }
-    ],
-    [navigate]
-  );
+
 
   return (
     <div className="w-full min-h-full bg-[#F4F7FB] dark:bg-[#091524] pb-0 transition-colors overflow-x-clip">
@@ -401,54 +339,7 @@ export const HomeView: React.FC = () => {
             <CityPulseCard onNavigate={navigate} />
           </div>
 
-          {/* 6. What are you looking for? — EXACTLY 6 Primary Daily Service Cards (3x2 grid) */}
-          <section id="home-city-services" className="space-y-3" aria-label={isBengali ? 'আপনি কী খুঁজছেন?' : 'What are you looking for?'}>
-            <div className="px-0.5">
-              <h2 className="text-[17px] font-extrabold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight">
-                {isBengali ? 'আপনি কী খুঁজছেন?' : 'What are you looking for?'}
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-              {primaryServices.map((srv) => (
-                <button
-                  key={srv.id}
-                  id={srv.id}
-                  type="button"
-                  onClick={srv.onClick}
-                  className="min-h-[112px] sm:min-h-[120px] rounded-[18px] p-3 sm:p-4 bg-white dark:bg-[#102337] border border-slate-200/80 dark:border-white/10 hover:border-[#009DDB] dark:hover:border-[#22D3EE]/55 flex flex-col items-center justify-center text-center gap-2 transition-all duration-150 active:scale-[0.97] cursor-pointer group"
-                >
-                  <span
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${srv.iconBg}`}
-                  >
-                    {srv.icon}
-                  </span>
-                  <div className="space-y-0.5 min-w-0 w-full">
-                    <span className="block text-[12px] sm:text-[13px] font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
-                      {isBengali ? srv.titleBn : srv.titleEn}
-                    </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-[#A8BDD0] leading-tight">
-                      {isBengali ? srv.titleEn : srv.titleBn}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* 7. See All Services compact button */}
-            <button
-              id="home-see-all-services-btn"
-              type="button"
-              onClick={() => setIsAllServicesOpen(true)}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-white dark:bg-[#102337] border border-slate-200 dark:border-[#009DDB]/30 text-[#0077B6] dark:text-[#38BDF8] hover:border-[#009DDB] dark:hover:border-[#22D3EE]/60 font-bold text-[13px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <LayoutGrid className="w-4 h-4 shrink-0" />
-              <span>
-                {isBengali ? 'সব পরিষেবা · See All Services' : 'See All Services · সব পরিষেবা'}
-              </span>
-              <ChevronRight className="w-4 h-4 shrink-0" />
-            </button>
-          </section>
+          <HomeServiceGrid />
 
           {/* 8. Especially for You (Smart Discover Recommendation Carousel) */}
           <div id="home-smart-discover" data-tour-id="smart-discover">
@@ -524,11 +415,6 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
       </main>
-
-      <AllServicesDirectoryModal
-        isOpen={isAllServicesOpen}
-        onClose={() => setIsAllServicesOpen(false)}
-      />
 
       <UniversalSearchOverlay
         isOpen={isUniversalSearchOpen}

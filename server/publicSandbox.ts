@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { adminServices } from './firebaseAdmin';
 
-function canUseTestMode(user: { admin?: boolean; email_verified?: boolean; email?: string }) {
+export function canUseTestMode(user: { admin?: boolean; email_verified?: boolean; email?: string }) {
   return user.admin === true || (user.email_verified === true && user.email?.toLowerCase() === 'riteshganguly0911@gmail.com');
 }
 export function createPublicSandboxRouter(services = adminServices) {

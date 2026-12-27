@@ -182,7 +182,7 @@ export async function getLocalPlaceSearchItems(): Promise<UniversalSearchItem[]>
   for (let offset = 100; offset < (cache?.places.length || 0); offset += 100) {
     all.push(...(await searchLocalPlaces({ offset, limit: 100 })).places);
   }
-  return all.map((place) => {
+  return all.filter(place => place.category !== 'dining' && place.category !== 'shop').map((place: LocalPlaceRecord) => {
     const medical = place.category === 'medical';
     const group = medical ? 'healthcare' : place.category === 'dining' || place.category === 'shop' ? 'businesses' : 'places';
     const entityType = medical

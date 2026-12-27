@@ -9,3 +9,9 @@ export function hasProviderFoodType(primaryType?: string, types: readonly string
   if (primaryType && !['food', 'establishment', 'point_of_interest', 'store'].includes(primaryType)) return isFood(primaryType);
   return types.some(isFood);
 }
+
+export function isCommercialProviderPlace(primaryType?: string, types?: string[]) {
+  if (hasProviderFoodType(primaryType, types)) return true;
+  return [primaryType, ...(types || [])].some(type => typeof type === 'string' &&
+    type !== 'drugstore' && type !== 'pharmacy' && /(^|_)(store|shop|supermarket|market|boutique|mall)(_|$)/.test(type));
+}

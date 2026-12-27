@@ -61,3 +61,12 @@ Firebase Project: `gen-lang-client-0813805041` (Project Number `705043772769`)
    - Confirm **Authentication → Sign-in method → Google** is enabled and lists Web client ID `705043772769-j0dvjet1fffgmk55c7kv15deokh7ro03.apps.googleusercontent.com`.
 2. **Release Signing:** Add `MYJPG_RELEASE_STORE_FILE`, `MYJPG_RELEASE_STORE_PASSWORD`, `MYJPG_RELEASE_KEY_ALIAS`, and `MYJPG_RELEASE_KEY_PASSWORD` to `MYJPG/local.properties` (never commit the keystore) to generate signed release APKs and AABs.
 3. **Physical Device QA:** Install the updated debug APK on an Android phone with Google Play Services and test a brand-new Google account, existing account, admin account (`riteshganguly0911@gmail.com`), cancellation, switching, and app restart.
+
+## 6. WhatsApp OTP (OpenWA) Update — 2026-12-27
+
+| Check | Status | Notes |
+|---|---|---|
+| OpenWA backend endpoints (`/api/auth/whatsapp/status`, `/request-otp`, `/resend-otp`, `/verify-otp`) | PASS (Unit/Integration) | Implemented in `server/whatsappOtp.ts` with `WHATSAPP_OTP_ENABLED=false` safe default |
+| Security suite (`tests/whatsapp-otp.test.ts`) | PASS | Verified HMAC binding, no plaintext/leak, single-use, concurrent verify `[200, 400]`, 5-min expiry, 5-attempt lockout, rate limit 429, circuit breaker, no admin claim |
+| OpenWA Docker host & QR pairing | BLOCKED | Persistent host not yet provisioned (documented in `OPENWA_SETUP.md`) |
+| Real WhatsApp OTP delivery on physical Android device | NOT TESTED | Requires deployed OpenWA gateway + connected device |

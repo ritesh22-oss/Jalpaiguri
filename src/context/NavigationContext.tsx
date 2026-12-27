@@ -28,6 +28,10 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     'krishi-connect': '/krishi-connect'
   };
 
+  if (['shop-detail', 'business-detail', 'restaurant-detail', 'dining-detail'].includes(view)) {
+    const id = params?.id || params?.shopId || params?.restaurantId;
+    if (typeof id === 'string') return `/${view}/${encodeURIComponent(id)}`;
+  }
   if (view === 'city-pulse-detail') {
     const newsId = typeof params?.newsId === 'string' ? params.newsId.trim() : '';
     return newsId ? `/city-pulse/news/${encodeURIComponent(newsId)}` : '/city-pulse';
@@ -57,6 +61,11 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
     return null;
   }
   const [head, section, third] = cleanPath.split('/');
+  if (['shop-detail', 'business-detail', 'restaurant-detail', 'dining-detail'].includes(head)) {
+    const query = new URLSearchParams(routeStr.split('?')[1] || '');
+    const id = section || query.get('id') || query.get('shopId') || query.get('restaurantId');
+    return { view: head as ViewType, params: id ? { id } : {} };
+  }
   const pathMapping: Record<string, ViewType> = {
     shops: 'shop-marketplace',
     connect: 'connect',
@@ -139,7 +148,7 @@ const itemFromLocation = (): NavigationStackItem | null => {
   if (isFileOrigin()) {
     return null;
   }
-  return parseRouteString(window.location.pathname);
+  return parseRouteString(window.location.pathname + window.location.search);
 };
 
 const formatHistoryUrl = (view: ViewType, params?: Record<string, any>): string => {

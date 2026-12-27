@@ -732,6 +732,15 @@ class MainActivity : ComponentActivity() {
         if (gpsId != null && granted()) startGps()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!::webView.isInitialized) return
+        val host = webView.url?.let { Uri.parse(it).host }
+        if (host == "appassets.androidplatform.net" || host == Uri.parse(WEB_APP_URL).host) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('myjpg-native-resume'))", null)
+        }
+    }
+
     private val nativeMap = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) webView.evaluateJavascript("window.dispatchEvent(new Event('myjpg-real-gps'))", null)
     }

@@ -55,7 +55,7 @@ service firebase.storage {
     }
 
     match /dining/{establishmentId}/{folder}/{fileName} {
-      allow read: if true;
+      allow read: if isAdmin();
       allow create, update: if isAdmin() && isAllowedDiningMedia();
       allow delete: if isAdmin();
     }
@@ -100,6 +100,11 @@ service firebase.storage {
     match /cms/{allPaths=**} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Marketplace files are accessed through the authenticated or eligibility-checked API.
+    match /marketplace/{allPaths=**} {
+      allow read, write: if false;
     }
 
     match /{allPaths=**} {

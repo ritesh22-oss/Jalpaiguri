@@ -131,7 +131,7 @@ function dedupePlaces(items: ExplorePlaceItem[]): ExplorePlaceItem[] {
 }
 
 export const MapsExplorerView: React.FC = () => {
-  const { goBack, params } = useNav();
+  const { goBack, params, navigate } = useNav();
   const { location, isSimulating, returnToRealGps } = useLocation();
   const { isDarkMode } = useTheme();
   const { isBengali } = useLanguage();
@@ -737,7 +737,7 @@ export const MapsExplorerView: React.FC = () => {
         const categories: Partial<Record<MapCategoryId, LocalPlaceRecord['category']>> = {
           food: 'dining', medical: 'medical', shops: 'shop', banks: 'bank', transport: 'transport', education: 'education',
         };
-        return selectedCategory === 'nearby' || place.category === categories[selectedCategory];
+        return !['shop', 'dining'].includes(place.category) && (selectedCategory === 'nearby' || place.category === categories[selectedCategory]);
       }).map((place): ExplorePlaceItem => ({
         id: `osm:${place.id}`, placeId: place.id, name: place.name,
         category: place.category === 'medical' ? 'Healthcare' : 'Commercial & Markets',
@@ -837,11 +837,19 @@ export const MapsExplorerView: React.FC = () => {
 
   const handleSelectPlace = useCallback(
     (place: ExplorePlaceItem) => {
+      if (place.id.startsWith('shop-') && shops.some(shop => `shop-${shop.id}` === place.id)) {
+        navigate('shop-detail', { id: place.id.slice(5) });
+        return;
+      }
+      if (place.id.startsWith('rest-') && restaurants.some(restaurant => `rest-${restaurant.id}` === place.id)) {
+        navigate('restaurant-detail', { id: place.id.slice(5) });
+        return;
+      }
       setSelectedPlace(place);
       issueCamera(place.lat, place.lng, 16);
       setSheetState('half');
     },
-    [issueCamera]
+    [issueCamera, navigate, restaurants, shops]
   );
 
   const cycleSheetState = useCallback(() => {
@@ -855,14 +863,19 @@ export const MapsExplorerView: React.FC = () => {
       food: ['dining'], medical: ['medical'], shops: ['shop'], banks: ['bank'], transport: ['transport'], education: ['education'],
     };
     const allowed = categoryByMapSection[selectedCategory];
+    if (selectedCategory === 'food' || selectedCategory === 'shops') {
+      return localCategoryPlaces.map(place => ({
+        id: place.id, name: place.name, lat: place.lat, lng: place.lng, category: place.subcategory, locality: place.formattedAddress,
+      }));
+    }
     return openStreetMapPlaces
-      .filter((place) => (!allowed || allowed.includes(place.category)) && (!searchArea ||
+      .filter((place) => !['shop', 'dining'].includes(place.category) && (!allowed || allowed.includes(place.category)) && (!searchArea ||
         calculateHaversineDistance(searchArea.lat, searchArea.lng, place.lat, place.lng) <= 5))
       .map((place) => ({
         id: `osm:${place.id}`, name: place.name, lat: place.lat, lng: place.lng,
         category: `${place.categoryType}: ${place.categoryValue}`, locality: place.locality || place.address || 'Jalpaiguri',
       }));
-  }, [openStreetMapPlaces, selectedCategory, searchArea]);
+  }, [openStreetMapPlaces, selectedCategory, searchArea, localCategoryPlaces]);
 
   const routeOrigin = useMemo(
     () => (isRouting ? { lat: userLat, lng: userLng } : null),
@@ -895,7 +908,13 @@ export const MapsExplorerView: React.FC = () => {
               isDarkMode={isDarkMode}
               language={isBengali ? 'bn' : 'en'}
               selectedPlaceId={selectedPlace?.id}
+              hidePoiLabels={selectedCategory === 'shops' || selectedCategory === 'food'}
               onSelectPlace={(place) => {
+                const listing = localCategoryPlaces.find(candidate => candidate.id === place.id);
+                if (listing) {
+                  handleSelectPlace(listing);
+                  return;
+                }
                 const source = openStreetMapPlaces.find((candidate) => `osm:${candidate.id}` === place.id);
                 if (!source) return;
                 const distanceKm = hasUserFix ? calculateHaversineDistance(userLat, userLng, source.lat, source.lng) : undefined;

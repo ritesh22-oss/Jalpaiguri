@@ -1,3 +1,6 @@
+import { clearOldMarketplaceCaches, publicMedia, usePublishedBusinesses, isCurrentBusiness } from '../services/marketplace';
+import { marketplaceAdapters } from '../utils/marketplaceAdapters';
+import { useNav } from './NavigationContext';
 import { isDeveloperTestMode } from '../lib/developerTestMode';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -147,8 +150,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [rentals, setRentals] = useState<RentalProperty[]>([]);
   const [lostFound, setLostFound] = useState<LostFoundItem[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [shops, setShops] = useState<Shop[]>([]);
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const { currentView } = useNav();
+  const commercialEntries = usePublishedBusinesses(['home', 'discover', 'maps-explorer'].includes(currentView));
+  const { shops, restaurants } = useMemo(() => marketplaceAdapters(commercialEntries.filter(isCurrentBusiness), publicMedia), [commercialEntries]);
+  useEffect(clearOldMarketplaceCaches, []);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [animals, setAnimals] = useState<any[]>([]);
   const [transports, setTransports] = useState<any[]>([]);
@@ -304,8 +309,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         { name: 'rentals', setter: setRentals },
         { name: 'lost_found', setter: setLostFound },
         { name: 'admin_verifications', setter: setAdminVerificationQueue },
-        { name: 'shops', setter: setShops },
-        { name: 'restaurants', setter: setRestaurants },
         { name: 'doctors', setter: setDoctors },
         { name: 'hospitals', setter: setHospitals },
         { name: 'place_photos', setter: (data: PlacePhotoSubmission[]) => setPlacePhotoSubmissions(data) }
@@ -337,8 +340,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           { name: 'rentals', setter: setRentals },
           { name: 'lost_found', setter: setLostFound },
           { name: 'admin_verifications', setter: setAdminVerificationQueue },
-          { name: 'shops', setter: setShops },
-          { name: 'restaurants', setter: setRestaurants },
           { name: 'vehicles', setter: setVehicles },
           { name: 'animals', setter: setAnimals },
           { name: 'transports', setter: setTransports },
