@@ -2,7 +2,7 @@ import { apiUrl } from './apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from './developerTestMode';
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, type User } from 'firebase/auth';
 import { getFirestore, initializeFirestore, doc, getDoc, type Firestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -33,11 +33,32 @@ export const db = createFirestoreInstance();
 export const storage = getStorage(app);
 export const auth = getAuth(app);
 
-// Securely persist Firebase auth session across app restarts and Play Store updates
-if (auth) {
-  setPersistence(auth, browserLocalPersistence).catch((err) => {
-    console.warn('[FIREBASE AUTH] Persistence setting notice:', err);
-  });
+export const firebaseAuthReady = setPersistence(auth, browserLocalPersistence)
+  .catch(() => { console.warn('[Firebase Auth] Local persistence is unavailable.'); })
+  .then(() => auth.authStateReady());
+
+const tokenRefreshes = new WeakMap<User, Promise<string>>();
+
+export async function fetchWithFirebaseToken(url: string, options: RequestInit, user: User, token?: string) {
+  const headers = new Headers(options.headers);
+  headers.set('Authorization', `Bearer ${token || await user.getIdToken()}`);
+  const send = () => fetch(url, { ...options, headers });
+  const response = await send();
+  if (response.status !== 401 || auth.currentUser !== user || options.signal?.aborted) return response;
+  if (response.headers.get('x-myjpg-auth-error') !== 'token-expired') return response;
+  let refresh = tokenRefreshes.get(user);
+  if (!refresh) {
+    refresh = user.getIdToken(true).finally(() => tokenRefreshes.delete(user));
+    tokenRefreshes.set(user, refresh);
+  }
+  try {
+    const fresh = await refresh;
+    if (auth.currentUser !== user || options.signal?.aborted) return response;
+    headers.set('Authorization', `Bearer ${fresh}`);
+    return await send();
+  } catch {
+    return response;
+  }
 }
 
 export const googleProvider = new GoogleAuthProvider();
@@ -73,15 +94,13 @@ export async function validateFirestoreConnection(): Promise<boolean> {
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   if (!isReadOnlyApiRequest(options.method || 'GET', endpoint)) assertProductionOperation();
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(apiUrl(endpoint), {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  await firebaseAuthReady;
+  const user = auth.currentUser;
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
+  const init = { ...options, headers };
+  const url = apiUrl(endpoint);
+  const res = user ? await fetchWithFirebaseToken(url, init, user) : await fetch(url, init);
   if (!res.ok) {
     const error = await res.json().catch(() => ({ error: 'Unknown error' }));
     throw new Error(error.error || `HTTP error! status: ${res.status}`);
@@ -91,15 +110,10 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
 /** Short-lived ID tokens are fetched from the SDK, never from application storage. */
 export async function authenticatedFetch(endpoint: string, options: RequestInit = {}) {
-  await auth.authStateReady();
-  if (!auth.currentUser) throw new Error('Please sign in to continue.');
-  const token = await auth.currentUser.getIdToken();
+  await firebaseAuthReady;
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in to continue.');
   const headers = new Headers(options.headers);
-  headers.set('Authorization', `Bearer ${token}`);
   if (isDeveloperTestMode()) headers.set('X-MYJPG-Test-Mode', 'true');
-  const response = await fetch(apiUrl(endpoint), { ...options, headers, cache: 'no-store', credentials: 'same-origin' });
-  // An API endpoint's 401 can mean an endpoint-specific authorization failure or
-  // a rejected request. It is not proof that the Firebase identity is invalid.
-  // Only the explicit logout action may end the Firebase session.
-  return response;
+  return fetchWithFirebaseToken(apiUrl(endpoint), { ...options, headers, cache: 'no-store', credentials: 'same-origin' }, user);
 }

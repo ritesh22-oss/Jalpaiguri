@@ -1,3 +1,4 @@
+import { readableAddress } from '../../utils/placeAddress';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedMarker, Map as GoogleMapCanvas, useMap } from '@vis.gl/react-google-maps';
 import {
@@ -65,6 +66,9 @@ import {
 } from '../map/mapCategories';
 import { MapPlacesAutocompleteBar, SelectedMapDestination } from '../map/MapPlacesAutocompleteBar';
 import { ClusteredAdvancedMarkers } from '../map/ClusteredAdvancedMarkers';
+import { MapLibreLocalMap } from '../map/MapLibreLocalMap';
+import { getAllOpenStreetMapPlaces, LocalPlaceRecord } from '../../services/localPlacesEngine';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/googleMapsUrls';
 import { MapLayerType, MapLayersSheet } from '../map/MapLayersSheet';
 import {
   ComputedRouteResult,
@@ -128,7 +132,7 @@ function dedupePlaces(items: ExplorePlaceItem[]): ExplorePlaceItem[] {
 
 export const MapsExplorerView: React.FC = () => {
   const { goBack, params } = useNav();
-  const { location, verifiedGpsLocation, isSimulating, returnToRealGps } = useLocation();
+  const { location, isSimulating, returnToRealGps } = useLocation();
   const { isDarkMode } = useTheme();
   const { isBengali } = useLanguage();
   const {
@@ -161,6 +165,18 @@ export const MapsExplorerView: React.FC = () => {
   const [is3DEnabled, setIs3DEnabled] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const [viewport, setViewport] = useState<{ lat: number; lng: number } | null>(null);
+  const [searchArea, setSearchArea] = useState<{ lat: number; lng: number } | null>(null);
+  const [isGoogleMapUnavailable, setIsGoogleMapUnavailable] = useState(false);
+  const [openStreetMapPlaces, setOpenStreetMapPlaces] = useState<LocalPlaceRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void getAllOpenStreetMapPlaces().then((places) => { if (active) setOpenStreetMapPlaces(places); });
+    const onGoogleQuota = () => setIsGoogleMapUnavailable(true);
+    window.addEventListener('gmp-quota-exceeded', onGoogleQuota);
+    return () => { active = false; window.removeEventListener('gmp-quota-exceeded', onGoogleQuota); };
+  }, []);
 
   const [sheetState, setSheetState] = useState<'collapsed' | 'half' | 'expanded'>('collapsed');
   const [selectedPlace, setSelectedPlace] = useState<ExplorePlaceItem | null>(null);
@@ -199,7 +215,7 @@ export const MapsExplorerView: React.FC = () => {
     });
   }, [selectedCategory]);
 
-  const activeLocation = isSimulating ? location : (verifiedGpsLocation || location);
+  const activeLocation = location;
   const userLat = activeLocation?.lat ?? JALPAIGURI_CORE_CENTER.lat;
   const userLng = activeLocation?.lng ?? JALPAIGURI_CORE_CENTER.lng;
   const hasUserFix = Boolean(activeLocation && isValidCoord(activeLocation.lat, activeLocation.lng));
@@ -209,18 +225,27 @@ export const MapsExplorerView: React.FC = () => {
     setCameraCmd({ lat, lng, zoom, seq: camSeqRef.current });
   }, []);
 
+  const selectedAt = activeLocation?.selectedAt;
+  const selectedLat = selectedAt ? activeLocation?.lat : undefined;
+  const selectedLng = selectedAt ? activeLocation?.lng : undefined;
+  useEffect(() => {
+    setSearchArea(null);
+    setViewport(null);
+    if (selectedLat !== undefined && selectedLng !== undefined) issueCamera(selectedLat, selectedLng, 16);
+  }, [selectedAt, selectedLat, selectedLng, issueCamera]);
+
   // Build real target place passed via navigation params (no fabricated ratings)
   const navTargetPlace: ExplorePlaceItem | null = useMemo(() => {
     const rawTarget = params?.targetPlace;
     if (rawTarget && isValidCoord(rawTarget.lat, rawTarget.lng)) {
-      const distKm = calculateHaversineDistance(userLat, userLng, rawTarget.lat, rawTarget.lng);
+      const distKm = !hasUserFix ? undefined : calculateHaversineDistance(userLat, userLng, rawTarget.lat, rawTarget.lng);
       return {
         id: String(rawTarget.id || rawTarget.placeId || `target-${rawTarget.lat}-${rawTarget.lng}`),
         placeId: String(rawTarget.placeId || rawTarget.id || `target-${rawTarget.lat}-${rawTarget.lng}`),
         name: String(rawTarget.name || 'Selected Destination'),
         category: (rawTarget.category as ExplorePlaceCategory) || 'Commercial & Markets',
         subcategory: String(rawTarget.subcategory || 'Place'),
-        formattedAddress: String(rawTarget.formattedAddress || rawTarget.address || ''),
+        formattedAddress: readableAddress(rawTarget.formattedAddress || rawTarget.address) || 'Detailed address unavailable',
         lat: rawTarget.lat,
         lng: rawTarget.lng,
         rating: typeof rawTarget.rating === 'number' && rawTarget.rating > 0 ? rawTarget.rating : 0,
@@ -237,12 +262,12 @@ export const MapsExplorerView: React.FC = () => {
         description: rawTarget.description || undefined,
         features: Array.isArray(rawTarget.features) ? rawTarget.features : undefined,
         distanceKm: distKm,
-        distanceText: rawTarget.distanceText || formatDistanceLabel(distKm)
+        distanceText: formatDistanceLabel(distKm)
       };
     }
 
     if (isValidCoord(params?.lat, params?.lng)) {
-      const distKm = calculateHaversineDistance(userLat, userLng, params.lat, params.lng);
+      const distKm = !hasUserFix ? undefined : calculateHaversineDistance(userLat, userLng, params.lat, params.lng);
       return {
         id: `pin-${params.lat}-${params.lng}`,
         placeId: `pin-${params.lat}-${params.lng}`,
@@ -260,7 +285,7 @@ export const MapsExplorerView: React.FC = () => {
       };
     }
     return null;
-  }, [params?.targetPlace, params?.lat, params?.lng, params?.query, userLat, userLng]);
+  }, [params?.targetPlace, params?.lat, params?.lng, params?.query, userLat, userLng, hasUserFix]);
 
   // Activate target place & auto-route when navigating from search/other screens
   useEffect(() => {
@@ -282,7 +307,7 @@ export const MapsExplorerView: React.FC = () => {
   // Collect verified local / Firestore records for ONLY the currently selected category
   const localCategoryPlaces: ExplorePlaceItem[] = useMemo(() => {
     const withDist = (item: Omit<ExplorePlaceItem, 'distanceKm' | 'distanceText'>): ExplorePlaceItem => {
-      const distKm = calculateHaversineDistance(userLat, userLng, item.lat, item.lng);
+      const distKm = !hasUserFix ? undefined : calculateHaversineDistance(userLat, userLng, item.lat, item.lng);
       return { ...item, distanceKm: distKm, distanceText: formatDistanceLabel(distKm) };
     };
 
@@ -603,6 +628,7 @@ export const MapsExplorerView: React.FC = () => {
     }
   }, [
     selectedCategory,
+    hasUserFix,
     userLat,
     userLng,
     isBengali,
@@ -621,6 +647,14 @@ export const MapsExplorerView: React.FC = () => {
 
   // Fetch real nearby places from Google Places API (New) for the selected category only
   useEffect(() => {
+    if (!hasUserFix || !apiKey || isGoogleMapUnavailable) {
+      remoteAbortRef.current?.abort();
+      setRemotePlaces([]);
+      setIsFetchingPlaces(false);
+      return;
+    }
+    const queryLat = searchArea?.lat ?? userLat;
+    const queryLng = searchArea?.lng ?? userLng;
     const config = FULL_MAP_CATEGORIES.find((c) => c.id === selectedCategory);
     if (!config) return;
     if (!config.placesTypes?.length && !config.placesQuery) {
@@ -630,7 +664,7 @@ export const MapsExplorerView: React.FC = () => {
       setPlacesError(null);
       return;
     }
-    const cacheKey = `${selectedCategory}|${userLat.toFixed(2)},${userLng.toFixed(2)}|${isBengali ? 'bn' : 'en'}`;
+    const cacheKey = `${selectedCategory}|${queryLat},${queryLng}|${isBengali ? 'bn' : 'en'}`;
 
     if (remoteCacheRef.current[cacheKey]) {
       setRemotePlaces(remoteCacheRef.current[cacheKey]);
@@ -641,14 +675,15 @@ export const MapsExplorerView: React.FC = () => {
     remoteAbortRef.current?.abort();
     const controller = new AbortController();
     remoteAbortRef.current = controller;
+    setRemotePlaces([]);
     setIsFetchingPlaces(true);
     setPlacesError(null);
 
     const reqPromise = config.placesTypes?.length
       ? apiClient.searchPlacesNearby(
           {
-            lat: userLat,
-            lng: userLng,
+            lat: queryLat,
+            lng: queryLng,
             radiusMeters: 5000,
             includedTypes: config.placesTypes,
             maxResultCount: 20,
@@ -660,12 +695,12 @@ export const MapsExplorerView: React.FC = () => {
       : apiClient.searchPlacesText(
           {
             textQuery: config.placesQuery || `${config.label} in Jalpaiguri`,
-            lat: userLat,
-            lng: userLng,
+            lat: queryLat,
+            lng: queryLng,
             radiusMeters: 8000,
             maxResultCount: 15,
             languageCode: isBengali ? 'bn' : 'en',
-            restrictToJalpaiguri: false
+            restrictToJalpaiguri: true
           },
           { signal: controller.signal }
         );
@@ -693,18 +728,37 @@ export const MapsExplorerView: React.FC = () => {
     return () => {
       controller.abort();
     };
-  }, [selectedCategory, userLat, userLng, isBengali]);
+  }, [selectedCategory, userLat, userLng, isBengali, isGoogleMapUnavailable, searchArea, apiKey, hasUserFix]);
 
   // Combine only the selected category's local + Google Places results (plus active target pin)
   const displayedPlaces = useMemo(() => {
-    const merged = dedupePlaces([...localCategoryPlaces, ...remotePlaces]);
+    const independent = (!apiKey || isGoogleMapUnavailable) ? openStreetMapPlaces
+      .filter(place => {
+        const categories: Partial<Record<MapCategoryId, LocalPlaceRecord['category']>> = {
+          food: 'dining', medical: 'medical', shops: 'shop', banks: 'bank', transport: 'transport', education: 'education',
+        };
+        return selectedCategory === 'nearby' || place.category === categories[selectedCategory];
+      }).map((place): ExplorePlaceItem => ({
+        id: `osm:${place.id}`, placeId: place.id, name: place.name,
+        category: place.category === 'medical' ? 'Healthcare' : 'Commercial & Markets',
+        subcategory: place.categoryValue.replaceAll('_', ' '),
+        formattedAddress: readableAddress(place.address || place.locality) || 'Detailed address unavailable',
+        lat: place.lat, lng: place.lng, rating: 0, userRatingCount: 0,
+        googleMapsUri: buildGoogleMapsDirectionsUrl(place.lat, place.lng),
+      })) : [];
+    const merged = dedupePlaces([...localCategoryPlaces, ...independent, ...remotePlaces])
+      .filter(place => !searchArea || calculateHaversineDistance(searchArea.lat, searchArea.lng, place.lat, place.lng) <= 5)
+      .map(place => {
+        const distanceKm = hasUserFix ? calculateHaversineDistance(userLat, userLng, place.lat, place.lng) : undefined;
+        return { ...place, distanceKm, distanceText: distanceKm === undefined ? undefined : formatDistanceLabel(distanceKm) };
+      });
     merged.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
     const activePin = routeDestination || selectedPlace;
     if (activePin && !merged.some((p) => p.id === activePin.id)) {
       return [activePin, ...merged];
     }
     return merged;
-  }, [localCategoryPlaces, remotePlaces, routeDestination, selectedPlace]);
+  }, [localCategoryPlaces, remotePlaces, routeDestination, selectedPlace, apiKey, isGoogleMapUnavailable, openStreetMapPlaces, selectedCategory, searchArea, hasUserFix, userLat, userLng]);
 
   const handleSelectCategory = useCallback((catId: MapCategoryId) => {
     setSelectedCategory(catId);
@@ -715,7 +769,7 @@ export const MapsExplorerView: React.FC = () => {
 
   const handleSelectSearchDestination = useCallback(
     (dest: SelectedMapDestination) => {
-      const distKm = calculateHaversineDistance(userLat, userLng, dest.lat, dest.lng);
+      const distKm = !hasUserFix ? undefined : calculateHaversineDistance(userLat, userLng, dest.lat, dest.lng);
       const item: ExplorePlaceItem = {
         id: dest.placeId || `dest-${dest.lat}-${dest.lng}`,
         placeId: dest.placeId || `dest-${dest.lat}-${dest.lng}`,
@@ -742,16 +796,20 @@ export const MapsExplorerView: React.FC = () => {
       setShowRouteSteps(false);
       issueCamera(item.lat, item.lng, 15);
     },
-    [userLat, userLng, issueCamera]
+    [userLat, userLng, issueCamera, hasUserFix]
   );
 
   const handleStartDirections = useCallback((place: ExplorePlaceItem) => {
+    if (!apiKey || isGoogleMapUnavailable || place.id.startsWith('osm:')) {
+      window.location.assign(buildGoogleMapsDirectionsUrl(place.lat, place.lng));
+      return;
+    }
     setSelectedPlace(place);
     setRouteDestination(place);
     setIsRouting(true);
     setRouteError(null);
     setShowRouteSteps(false);
-  }, []);
+  }, [apiKey, isGoogleMapUnavailable]);
 
   const handleExitRoute = useCallback(() => {
     setIsRouting(false);
@@ -765,6 +823,8 @@ export const MapsExplorerView: React.FC = () => {
 
   const handleRecenter = useCallback(async () => {
     setIsLocating(true);
+    setSearchArea(null);
+    setViewport(null);
     try {
       const res = await returnToRealGps();
       const targetLat = res.location?.lat ?? userLat;
@@ -790,6 +850,19 @@ export const MapsExplorerView: React.FC = () => {
 
   const supports3D = mapLayer === 'standard' && Boolean(DEFAULT_GOOGLE_MAP_ID);
   const accentColor = categoryColorFor(selectedCategory);
+  const localMapPlaces = useMemo(() => {
+    const categoryByMapSection: Partial<Record<MapCategoryId, LocalPlaceRecord['category'][]>> = {
+      food: ['dining'], medical: ['medical'], shops: ['shop'], banks: ['bank'], transport: ['transport'], education: ['education'],
+    };
+    const allowed = categoryByMapSection[selectedCategory];
+    return openStreetMapPlaces
+      .filter((place) => (!allowed || allowed.includes(place.category)) && (!searchArea ||
+        calculateHaversineDistance(searchArea.lat, searchArea.lng, place.lat, place.lng) <= 5))
+      .map((place) => ({
+        id: `osm:${place.id}`, name: place.name, lat: place.lat, lng: place.lng,
+        category: `${place.categoryType}: ${place.categoryValue}`, locality: place.locality || place.address || 'Jalpaiguri',
+      }));
+  }, [openStreetMapPlaces, selectedCategory, searchArea]);
 
   const routeOrigin = useMemo(
     () => (isRouting ? { lat: userLat, lng: userLng } : null),
@@ -812,13 +885,36 @@ export const MapsExplorerView: React.FC = () => {
             <Loader2 className="w-5 h-5 animate-spin text-[#007AFF]" />
             <span>{isBengali ? 'মানচিত্র লোড হচ্ছে...' : 'Loading map...'}</span>
           </div>
-        ) : !apiKey ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2">
-            <MapPin className="w-8 h-8 text-[#007AFF]" />
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              {isBengali ? 'মানচিত্র এখন উপলব্ধ নয়' : 'Google Maps is unavailable right now.'}
-            </p>
-          </div>
+        ) : (!apiKey || isGoogleMapUnavailable) ? (
+          <>
+            <MapLibreLocalMap
+              places={localMapPlaces}
+              onAreaChange={setViewport}
+              center={{ lat: userLat, lng: userLng }}
+              userLocation={hasUserFix && activeLocation?.source !== 'provider' ? { lat: userLat, lng: userLng } : null}
+              isDarkMode={isDarkMode}
+              language={isBengali ? 'bn' : 'en'}
+              selectedPlaceId={selectedPlace?.id}
+              onSelectPlace={(place) => {
+                const source = openStreetMapPlaces.find((candidate) => `osm:${candidate.id}` === place.id);
+                if (!source) return;
+                const distanceKm = hasUserFix ? calculateHaversineDistance(userLat, userLng, source.lat, source.lng) : undefined;
+                setSelectedPlace({
+                  id: place.id, placeId: source.id, name: source.name,
+                  category: source.category === 'medical' ? 'Healthcare' : source.category === 'education' ? 'Education & Civic' : source.category === 'transport' ? 'Transport' : 'Commercial & Markets',
+                  subcategory: `${source.categoryType}: ${source.categoryValue}`,
+                  formattedAddress: source.address || source.locality || 'Jalpaiguri', lat: source.lat, lng: source.lng,
+                  rating: 0, userRatingCount: 0,
+                  googleMapsUri: `https://www.google.com/maps/search/?api=1&query=${source.lat},${source.lng}`,
+                  distanceKm, distanceText: formatDistanceLabel(distanceKm),
+                });
+                setSheetState('half');
+              }}
+            />
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 rounded-full bg-white/95 dark:bg-[#0D1B35]/95 px-3 py-1.5 text-[10px] font-bold text-slate-700 dark:text-slate-200 shadow-md">
+              {isBengali ? 'স্থানীয় OpenStreetMap ডেটা দিয়ে চালু' : 'Using independent local OpenStreetMap data'}
+            </div>
+          </>
         ) : (
           <MyJpgMapsProvider apiKey={apiKey}>
             <GoogleMapCanvas
@@ -831,6 +927,10 @@ export const MapsExplorerView: React.FC = () => {
               colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
               internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
               className="w-full h-full"
+              onDragend={(event) => {
+                const center = event.map.getCenter();
+                if (center) setViewport({ lat: center.lat(), lng: center.lng() });
+              }}
               onClick={() => {
                 if (!isRouting) setSelectedPlace(null);
               }}
@@ -985,6 +1085,12 @@ export const MapsExplorerView: React.FC = () => {
         )}
       </div>
 
+      {!isRouting && viewport && calculateHaversineDistance(searchArea?.lat ?? userLat, searchArea?.lng ?? userLng, viewport.lat, viewport.lng) > 0.3 && (
+        <button type="button" onClick={() => setSearchArea(viewport)}
+          className="absolute left-1/2 top-[128px] z-20 min-h-11 -translate-x-1/2 rounded-full bg-blue-700 px-4 text-sm font-bold text-white shadow">
+          {isBengali ? 'এই এলাকায় খুঁজুন' : 'Search this area'}
+        </button>
+      )}
       {/* Floating Right Controls (ONLY Current Location & Layers) */}
       <div
         className={`absolute right-3 z-20 flex flex-col gap-2.5 transition-all duration-200 ${
@@ -1142,7 +1248,7 @@ export const MapsExplorerView: React.FC = () => {
 
                   <p className="text-xs font-semibold text-[#007AFF] dark:text-sky-400 mt-0.5">
                     {selectedPlace.subcategory || selectedPlace.category}
-                    {selectedPlace.distanceText ? ` • ${selectedPlace.distanceText}` : ''}
+                    {selectedPlace.distanceText ? ` · ${selectedPlace.distanceText} ${isBengali ? 'সরলরেখায়' : 'straight line'}` : ''}
                   </p>
 
                   {selectedPlace.formattedAddress && (

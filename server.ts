@@ -148,6 +148,7 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Expose-Headers', 'X-MYJPG-Auth-Error');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-MYJPG-Test-Mode');
   if (req.method === 'OPTIONS') {
     if (origin && !isAllowedApiOrigin(origin, req)) {
@@ -792,25 +793,15 @@ app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
     body.sessionToken = sessionToken;
   }
 
-  if (origin && typeof origin.lat === 'number' && typeof origin.lng === 'number') {
+  if (origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lng) &&
+      Math.abs(origin.lat) <= 90 && Math.abs(origin.lng) <= 180) {
     body.origin = { latitude: origin.lat, longitude: origin.lng };
-  } else {
-    body.origin = { latitude: 26.5228, longitude: 88.7245 };
   }
-
-  if (restrictToJalpaiguri) {
-    // Bias tightly toward Jalpaiguri Town (12 km) while restricting to India region (Places API allows either bias or restriction)
+  if (restrictToJalpaiguri || body.origin) {
     body.locationBias = {
       circle: {
-        center: { latitude: 26.5228, longitude: 88.7245 },
-        radius: 12000.0
-      }
-    };
-  } else {
-    body.locationBias = {
-      circle: {
-        center: body.origin,
-        radius: 25000.0
+        center: body.origin || { latitude: 26.5228, longitude: 88.7245 },
+        radius: restrictToJalpaiguri ? 12000 : 25000
       }
     };
   }
@@ -818,6 +809,7 @@ app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
   try {
     const resp = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
@@ -835,7 +827,7 @@ app.post('/api/places/autocomplete', async (req: Request, res: Response) => {
     }
 
     // Prioritize genuine Jalpaiguri Town results over distant Bara Gharia / >15km homonyms
-    if (Array.isArray(data.suggestions)) {
+    if (restrictToJalpaiguri && Array.isArray(data.suggestions)) {
       const qLower = input.trim().toLowerCase();
       data.suggestions.sort((a: any, b: any) => {
         const pa = a?.placePrediction;
@@ -919,7 +911,7 @@ app.post('/api/places/search-text', async (req: Request, res: Response) => {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
         'X-Goog-FieldMask':
-          'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.addressComponents,places.location,places.primaryType,places.primaryTypeDisplayName,places.types,places.rating,places.userRatingCount,places.googleMapsUri,places.currentOpeningHours',
+          'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.addressComponents,places.location,places.primaryType,places.primaryTypeDisplayName,places.types,places.businessStatus,places.rating,places.userRatingCount,places.googleMapsUri,places.currentOpeningHours',
         'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
       },
       body: JSON.stringify(body)
@@ -1040,7 +1032,7 @@ app.post('/api/places/search-nearby', async (req: Request, res: Response) => {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
         'X-Goog-FieldMask':
-          'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName,places.types,places.rating,places.userRatingCount,places.googleMapsUri,places.currentOpeningHours',
+          'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName,places.types,places.businessStatus,places.rating,places.userRatingCount,places.googleMapsUri,places.currentOpeningHours',
         'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
       },
       body: JSON.stringify(body)

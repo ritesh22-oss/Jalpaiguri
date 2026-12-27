@@ -981,6 +981,23 @@ service cloud.firestore {
       allow delete: if productionWritesAllowed() && isAdmin();
     }
 
+    match /placeCorrections/{id} {
+      allow read: if isAdmin() || isOwner(resource.data.reporterUid);
+      allow create: if productionWritesAllowed() &&
+        incoming().keys().hasOnly(['placeId', 'placeName', 'reporterUid', 'topic', 'correction', 'evidence', 'status', 'createdAt']) &&
+        incoming().reporterUid == request.auth.uid && incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().placeId is string && incoming().placeId.size() > 0 && incoming().placeId.size() <= 512 &&
+        incoming().placeName is string && incoming().placeName.size() <= 300 &&
+        incoming().topic in ['Address', 'Marker position', 'Category', 'Permanently closed', 'Phone', 'Opening hours', 'Duplicate', 'Missing business', 'Missing area', 'Area name', 'Alias', 'Locality geometry', 'Ward or source'] &&
+        incoming().correction is string && incoming().correction.size() > 0 && incoming().correction.size() <= 1000 &&
+        incoming().evidence is string && incoming().evidence.size() <= 500;
+      allow update: if productionWritesAllowed() && isAdmin() && resource.data.status == 'pending' &&
+        incoming().diff(resource.data).affectedKeys().hasOnly(['status', 'moderatorUid', 'reviewedAt']) &&
+        incoming().status in ['accepted', 'dismissed'] &&
+        incoming().moderatorUid == request.auth.uid && incoming().reviewedAt == request.time;
+    }
+
     match /serviceReports/{id} {
       allow read, update, delete: if productionWritesAllowed() && isAdmin();
       allow create: if productionWritesAllowed() && isSignedIn() &&
@@ -1124,9 +1141,9 @@ service cloud.firestore {
     }
 
     match /tourism_places/{placeId} {
-      allow get: if isValidId(placeId);
-      allow list: if true;
-      allow create, update, delete: if productionWritesAllowed() && isAdmin() && isValidId(placeId);
+      allow get: if isValidId(placeId) && (isAdmin() || resource.data.get('status', 'published') == 'published');
+      allow list: if isAdmin() || resource.data.status == 'published';
+      allow write: if false;
     }
 
     match /bsk_centres/{centreId} {

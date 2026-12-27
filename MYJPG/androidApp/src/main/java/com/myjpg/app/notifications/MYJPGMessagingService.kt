@@ -76,7 +76,8 @@ class MYJPGMessagingService : FirebaseMessagingService() {
 
         val data = message.data
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (data["recipientUid"]?.let { it != prefs.getString("uid", null) } == true) return
+        val recipient = data["recipientUid"] ?: return
+        if (recipient != prefs.getString("uid", null)) return
         if ((data["expiresAt"]?.toLongOrNull() ?: Long.MAX_VALUE) <= System.currentTimeMillis()) return
         val channelId = NotificationChannels.deliveryChannel(this, data["channelId"], data["type"])
         val title = message.notification?.title ?: data["title"] ?: "MYJPG"
@@ -115,7 +116,9 @@ class MYJPGMessagingService : FirebaseMessagingService() {
             NotificationChannels.RECOMMENDATIONS -> "Explore nearby"
             else -> "View update"
         }
+        val groupKey = "myjpg-group-$channelId"
         val builder = NotificationCompat.Builder(this, channelId)
+            .setGroup(groupKey)
             .setSmallIcon(R.drawable.ic_stat_myjpg)
             .setContentTitle(title)
             .setContentText(body)
@@ -139,6 +142,27 @@ class MYJPGMessagingService : FirebaseMessagingService() {
             manager.notify(notificationIdStr, 0, builder.build())
             prefs.edit().putStringSet("recent", (recent.toList().takeLast(99) + key).toSet())
                 .putLong("lastReceipt", System.currentTimeMillis()).apply()
+            val count = manager.activeNotifications.count { it.notification.group == groupKey && it.tag != groupKey }
+            if (count > 1) {
+                val inboxIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(EXTRA_DEEP_LINK, "/notifications")
+                    putExtra("recipientUid", recipient)
+                }
+                val inbox = PendingIntent.getActivity(this, groupKey.hashCode(), inboxIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                manager.notify(groupKey, 0, NotificationCompat.Builder(this, channelId)
+                    .setSmallIcon(R.drawable.ic_stat_myjpg)
+                    .setContentTitle("MYJPG")
+                    .setContentText("$count updates")
+                    .setGroup(groupKey)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+                    .setContentIntent(inbox)
+                    .build())
+            }
             receiptListener?.invoke(JSONObject(data as Map<*, *>).put("title", title).put("body", body))
             if (data["category"] == "news" && data["urgent"] != "true") {
                 val picture = data["imageUrl"]?.let { verifiedNewsPhoto(it) }

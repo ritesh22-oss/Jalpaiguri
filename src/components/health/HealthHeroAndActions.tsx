@@ -1,101 +1,37 @@
 import React from 'react';
-import {
-  Stethoscope,
-  Pill,
-  Hospital,
-  FlaskConical,
-  Syringe,
-  CalendarPlus,
-  Compass
-} from 'lucide-react';
-import { HealthHeroAnimatedIllustration } from './HealthHeroAnimatedIllustration';
+import { ArrowRight } from 'lucide-react';
+import { HealthServiceIllustration } from './HealthServiceIllustration';
 
-interface HealthHeroAndActionsProps {
-  isBengali: boolean;
-  activeCampsCount: number;
-  activeCategory?: string;
-  onSelectCategory: (tab: string) => void;
-  onOrganizeCamp: () => void;
+const services = [
+  ['doctors', 'Doctor Check-up', 'ডাক্তার চেক-আপ', 'bg-blue-100 dark:bg-blue-950'],
+  ['pharmacies', 'Medical Stores', 'মেডিকেল স্টোর', 'bg-cyan-100 dark:bg-cyan-950'],
+  ['hospitals', 'Hospitals & Clinics', 'হাসপাতাল ও ক্লিনিক', 'bg-emerald-100 dark:bg-emerald-950'],
+  ['diagnostics', 'Diagnostic Tests', 'রোগ নির্ণয় পরীক্ষা', 'bg-violet-100 dark:bg-violet-950'],
+  ['vaccination', 'Vaccination', 'টিকাদান', 'bg-fuchsia-100 dark:bg-fuchsia-950'],
+  ['camps', 'Health Camps', 'স্বাস্থ্য শিবির', 'bg-sky-100 dark:bg-sky-950'],
+  ['ambulance', 'Ambulance', 'অ্যাম্বুলেন্স', 'bg-orange-100 dark:bg-orange-950'],
+  ['blood', 'Blood Bank', 'ব্লাড ব্যাংক', 'bg-rose-100 dark:bg-rose-950'],
+  ['all', 'All Services', 'সব পরিষেবা', 'bg-slate-100 dark:bg-slate-800'],
+];
+
+export function HealthHeroAndActions({ isBengali, activeCategory, onSelectCategory, showBanner = false, onExplore }:
+  { isBengali: boolean; activeCategory: string; onSelectCategory: (id: string) => void; showBanner?: boolean; onExplore?: () => void }) {
+  return <div className="grid gap-3">
+    {showBanner && <section className="flex min-h-25 items-center justify-between gap-2 overflow-hidden rounded-2xl border border-sky-200 bg-linear-to-r from-sky-100 to-cyan-100 pl-4 pr-2 text-slate-900 dark:border-sky-800 dark:from-[#132e53] dark:to-[#10394c] dark:text-white">
+      <div className="py-2">
+        <h2 className="text-lg font-extrabold leading-tight">{isBengali ? 'উন্নত চিকিৎসা, কাছেই' : 'Better care, nearby.'}</h2>
+        <button type="button" onClick={onExplore} className="inline-flex min-h-12 items-center gap-1 font-bold text-sky-800 dark:text-sky-200">
+          {isBengali ? 'কাছাকাছি দেখুন' : 'Explore Nearby'} <ArrowRight size={17} aria-hidden="true" />
+        </button>
+      </div>
+      <HealthServiceIllustration kind="doctors" className="h-22 w-24 shrink-0 motion-safe:animate-fade-up" />
+    </section>}
+    <section aria-label={isBengali ? 'স্বাস্থ্য বিভাগ' : 'Healthcare services'} className="grid grid-cols-2 gap-2 min-[345px]:grid-cols-3">
+      {services.map(([id, en, bn, color]) => <button type="button" key={id} onClick={() => onSelectCategory(id)}
+        aria-pressed={activeCategory === id} className={`flex min-h-22 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 px-1.5 py-2 text-center text-sm font-bold leading-tight text-slate-900 aria-pressed:border-sky-600 motion-safe:transition-transform motion-safe:active:scale-[.97] dark:border-white/10 dark:text-white ${color}`}>
+        <HealthServiceIllustration kind={id} className="h-10 w-11" />
+        {isBengali ? bn : en}
+      </button>)}
+    </section>
+  </div>;
 }
-
-export const HealthHeroAndActions: React.FC<HealthHeroAndActionsProps> = ({
-  isBengali,
-  activeCampsCount,
-  activeCategory = 'all',
-  onSelectCategory,
-  onOrganizeCamp
-}) => {
-  return (
-    <div className="space-y-4">
-      {/* Cyan/Light-Blue Gradient Hero Banner */}
-      <section className="relative overflow-hidden rounded-[26px] border border-sky-200/80 dark:border-sky-900/40 bg-gradient-to-br from-cyan-50 via-white to-sky-50 dark:from-[#0F1E3A] dark:via-[#0F172A] dark:to-[#0B132B] shadow-sm transition-colors">
-        <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-[1.2fr_0.9fr] md:items-center">
-          <div className="space-y-3 min-w-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-cyan-100 dark:bg-cyan-950/70 border border-cyan-200/80 dark:border-cyan-800/50 flex items-center justify-center shrink-0">
-                <Stethoscope className="w-4 h-4 text-[#007AFF] dark:text-cyan-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#007AFF] dark:text-cyan-300">
-                  {activeCampsCount} {isBengali ? 'যাচাইকৃত আসন্ন স্বাস্থ্য শিবির' : 'verified upcoming health camps'}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-                {isBengali ? 'উন্নত চিকিৎসা, আপনার আরও কাছে।' : 'Better care, closer to you.'}
-              </h2>
-              <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
-                {isBengali
-                  ? 'আপনার এলাকার বিশ্বস্ত চিকিৎসক, ফার্মেসি, হাসপাতাল এবং স্বাস্থ্য শিবির খুঁজুন।'
-                  : 'Find healthcare services, doctors, pharmacies, and health camps in your neighbourhood.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-              <button
-                type="button"
-                onClick={() => onSelectCategory('doctors')}
-                className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0788C9] hover:bg-sky-700 text-white px-5 py-2.5 text-sm font-bold shadow-sm transition-transform active:scale-[0.98] cursor-pointer"
-              >
-                <Compass className="w-4 h-4" />
-                <span>{isBengali ? 'কাছাকাছি দেখুন' : 'Explore nearby'}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="relative rounded-2xl overflow-hidden border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0B132B] aspect-square sm:aspect-[4/3] shadow-xs md:max-w-[180px] md:justify-self-end">
-            <HealthHeroAnimatedIllustration isBengali={isBengali} />
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Healthcare Categories Grid */}
-      <section aria-label={isBengali ? 'স্বাস্থ্য বিভাগ' : 'Healthcare Categories'} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        {[
-          { id: 'doctors', label: isBengali ? 'ডাক্তার চেক-আপ' : 'Doctor Check-up', icon: <Stethoscope className="w-5 h-5 text-blue-600 dark:text-blue-400" />, bg: 'bg-blue-50 dark:bg-blue-950/60' },
-          { id: 'pharmacies', label: isBengali ? 'মেডিকেল স্টোর' : 'Medical Stores', icon: <Pill className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />, bg: 'bg-cyan-50 dark:bg-cyan-950/60' },
-          { id: 'hospitals', label: isBengali ? 'হাসপাতাল ও ক্লিনিক' : 'Hospitals & Clinics', icon: <Hospital className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />, bg: 'bg-emerald-50 dark:bg-emerald-950/60' },
-          { id: 'diagnostics', label: isBengali ? 'ডায়াগনস্টিক টেস্ট' : 'Diagnostic Tests', icon: <FlaskConical className="w-5 h-5 text-purple-600 dark:text-purple-400" />, bg: 'bg-purple-50 dark:bg-purple-950/60' },
-          { id: 'vaccination', label: isBengali ? 'টিকাদান' : 'Vaccination', icon: <Syringe className="w-5 h-5 text-rose-600 dark:text-rose-400" />, bg: 'bg-rose-50 dark:bg-rose-950/60' },
-          { id: 'camps', label: isBengali ? 'স্বাস্থ্য শিবির' : 'Health Camps', icon: <CalendarPlus className="w-5 h-5 text-sky-600 dark:text-sky-400" />, bg: 'bg-sky-50 dark:bg-sky-950/60' }
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelectCategory(item.id)}
-            className={`min-h-[72px] flex flex-col items-center justify-center p-3 rounded-2xl border text-center shadow-xs transition-all duration-200 active:scale-[0.98] cursor-pointer group ${activeCategory === item.id ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-400 dark:border-sky-600 ring-1 ring-sky-200 dark:ring-sky-800' : 'bg-white dark:bg-[#0F1E3A] border-sky-100/90 dark:border-white/10 hover:border-sky-300 dark:hover:border-sky-700/60'}`}
-          >
-            <span className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center mb-1.5 transition-transform group-hover:scale-110`}>
-              {item.icon}
-            </span>
-            <span className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
-              {item.label}
-            </span>
-          </button>
-        ))}
-      </section>
-    </div>
-  );
-};

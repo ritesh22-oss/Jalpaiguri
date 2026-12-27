@@ -1,3 +1,5 @@
+import { NativePermissionsSetup } from '../common/NativePermissionsSetup';
+import { addressParts, readableAddress } from '../../utils/placeAddress';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
@@ -6,7 +8,6 @@ import {
   ChevronRight,
   HeartPulse,
   LayoutGrid,
-  Loader2,
   LocateFixed,
   MapPin,
   Mic,
@@ -59,12 +60,10 @@ function getJalpaiguriHourIst(): number {
 export const HomeView: React.FC = () => {
   const { navigate } = useNav();
   const { user, firebaseUser } = useAuth();
-  const { location, setIsLocationSelectorOpen, returnToRealGps } = useLocation();
+  const { location, setIsLocationSelectorOpen } = useLocation();
   const { isBengali, tLocality } = useLanguage();
 
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
-  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
   const [mapSearchQuery, setMapSearchQuery] = useState('');
   const [activeMapCategory, setActiveMapCategory] = useState<MapCategoryId>('nearby');
   const [isUniversalSearchOpen, setIsUniversalSearchOpen] = useState(false);
@@ -138,36 +137,13 @@ export const HomeView: React.FC = () => {
 
   // Never show raw lat/lng to ordinary citizens
   const safeLocalityLabel = useMemo(() => {
-    const candidate = (location?.locality || location?.name || 'Jalpaiguri').trim();
-    if (/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(candidate)) {
-      return isBengali ? 'জলপাইগুড়ি' : 'Jalpaiguri';
-    }
-    const city = (location?.city || 'Jalpaiguri').trim();
-    const localized = tLocality(candidate);
-    if (localized.toLowerCase().includes('jalpaiguri') || localized.includes('জলপাইগুড়ি')) {
-      return localized;
-    }
-    return isBengali ? `${localized}, জলপাইগুড়ি` : `${localized}, ${city}`;
-  }, [location?.locality, location?.name, location?.city, isBengali, tLocality]);
-
-  const handleUseCurrentLocation = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setIsDetectingLocation(true);
-    setLocationError(null);
-    try {
-      const result = await returnToRealGps();
-      if (!result.success) {
-        setLocationError(
-          result.error ||
-            (isBengali
-              ? 'আপনার অবস্থান শনাক্ত করা যায়নি।'
-              : 'Unable to detect your device location.')
-        );
-      }
-    } finally {
-      setIsDetectingLocation(false);
-    }
-  };
+    const fullAddress = readableAddress(location?.name);
+    if (location?.confirmed || location?.road) return fullAddress || (isBengali ? 'বিস্তারিত ঠিকানা নেই' : 'Detailed address unavailable');
+    const locality = readableAddress(location?.locality);
+    const city = readableAddress(location?.city);
+    if (!locality && !city) return isBengali ? 'বিস্তারিত ঠিকানা নেই' : 'Detailed address unavailable';
+    return addressParts(locality && tLocality(locality), city && tLocality(city));
+  }, [location, isBengali, tLocality]);
 
   const handleVoiceSearchTrigger = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -304,17 +280,13 @@ export const HomeView: React.FC = () => {
           <button
             id="home-gps-detect-btn"
             type="button"
-            onClick={handleUseCurrentLocation}
-            disabled={isDetectingLocation}
+            onClick={() => setIsLocationSelectorOpen(true)}
             aria-label={isBengali ? 'জিপিএস দিয়ে বর্তমান অবস্থান নিন' : 'Use current GPS location'}
             title={isBengali ? 'জিপিএস অবস্থান' : 'Use GPS'}
             className="min-w-[38px] min-h-[38px] -mr-2 rounded-full flex items-center justify-center text-[#0284C7] dark:text-[#38BDF8] hover:bg-sky-50 dark:hover:bg-white/[0.06] active:scale-[0.92] transition-[transform,colors] duration-150 cursor-pointer shrink-0 disabled:opacity-50"
           >
-            {isDetectingLocation ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <LocateFixed className="w-3.5 h-3.5 stroke-[2]" />
-            )}
+            <LocateFixed className="w-3.5 h-3.5 stroke-[2]" />
+
           </button>
         </div>
       </div>
@@ -322,11 +294,6 @@ export const HomeView: React.FC = () => {
       {/* Main Content Stack — exact 12-item citizen-first sequence */}
       <main className="w-full">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-4 space-y-5">
-          {locationError && (
-            <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300 px-1">
-              {locationError}
-            </p>
-          )}
 
           {/* 2. Personalized Greeting */}
           <section className="space-y-1 px-0.5" aria-label={isBengali ? 'শুভেচ্ছা' : 'Greeting'}>
@@ -400,6 +367,8 @@ export const HomeView: React.FC = () => {
               </p>
             )}
           </section>
+
+          <NativePermissionsSetup />
 
           {/* 4. Compact Emergency Assistance */}
           <button

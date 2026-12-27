@@ -296,13 +296,7 @@ export const JALPAIGURI_LOCALITIES: LocalityInfo[] = [
   }
 ];
 
-export function formatDistanceString(distanceKm: number): string {
-  if (distanceKm < 1) {
-    const meters = Math.round(distanceKm * 1000);
-    return `${meters} m`;
-  }
-  return `${distanceKm.toFixed(1)} km`;
-}
+export { formatDistanceString } from '../utils/serviceArea';
 
 export const JALPAIGURI_SERVICE_REGION = {
   name: 'Jalpaiguri Civic & Municipal Region',

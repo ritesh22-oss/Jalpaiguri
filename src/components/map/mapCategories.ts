@@ -1,3 +1,5 @@
+import { readableAddress } from '../../utils/placeAddress';
+import { hasProviderFoodType } from '../../utils/foodIdentity';
 import { ExplorePlaceCategory, ExplorePlaceItem } from '../../types';
 import { calculateHaversineDistance } from '../../utils/serviceArea';
 
@@ -154,10 +156,10 @@ export const FULL_MAP_CATEGORIES: MapCategoryConfig[] = [
   }
 ];
 
-export function formatDistanceLabel(km: number): string {
-  if (!Number.isFinite(km) || km < 0) return '';
-  if (km < 1) return `${Math.max(10, Math.round(km * 1000))} m away`;
-  return `${km.toFixed(1)} km away`;
+export function formatDistanceLabel(km: number | undefined): string {
+  if (typeof km !== 'number' || !Number.isFinite(km) || km < 0) return '';
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(1)} km`;
 }
 
 export function isValidCoord(lat: unknown, lng: unknown): boolean {
@@ -206,6 +208,9 @@ export function mapGooglePlaceToExploreItem(
     formattedAddress?: string;
     shortFormattedAddress?: string;
     location?: { latitude: number; longitude: number };
+    primaryType?: string;
+    types?: string[];
+    businessStatus?: string;
     primaryTypeDisplayName?: { text: string };
     rating?: number;
     userRatingCount?: number;
@@ -216,6 +221,7 @@ export function mapGooglePlaceToExploreItem(
   userLat: number,
   userLng: number
 ): ExplorePlaceItem | null {
+  if (raw.businessStatus === 'CLOSED_PERMANENTLY' || categoryId === 'food' && !hasProviderFoodType(raw.primaryType, raw.types)) return null;
   const lat = raw.location?.latitude;
   const lng = raw.location?.longitude;
   if (!isValidCoord(lat, lng)) return null;
@@ -246,7 +252,7 @@ export function mapGooglePlaceToExploreItem(
     name: raw.displayName?.text || 'Unnamed Place',
     category: exploreCat,
     subcategory: raw.primaryTypeDisplayName?.text || categoryLabelFor(categoryId),
-    formattedAddress: raw.shortFormattedAddress || raw.formattedAddress || 'Jalpaiguri, West Bengal',
+    formattedAddress: readableAddress(raw.formattedAddress) || readableAddress(raw.shortFormattedAddress) || 'Detailed address unavailable',
     lat: lat as number,
     lng: lng as number,
     rating: typeof raw.rating === 'number' && raw.rating > 0 ? raw.rating : 0,

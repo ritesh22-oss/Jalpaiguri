@@ -14,6 +14,7 @@ export type CategoryIllustrationId =
   | 'medical_consultation_desk'
   | 'government_service_desk'
   | 'government_civic_hall'
+  | 'government_certificate'
   | 'scholarships_study_desk'
   | 'civic_street_lights'
   | 'civic_road_care'
@@ -632,6 +633,21 @@ export const CategoryIllustrationSvg: React.FC<{ id: CategoryIllustrationId; cla
       );
 
     /* ── GOVERNMENT & SCHOLARSHIPS (3) ──────────────────────────── */
+    case 'government_certificate':
+      return <svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
+        <rect width="640" height="360" fill="#d6edf2"/>
+        <path d="M0 253Q165 213 349 229T640 188V360H0Z" fill="#99c9d4"/>
+        <path d="M110 83 385 50 441 284 169 316Z" fill="#37627b" opacity=".23"/>
+        <path d="M171 46h282l39 42v241H171Z" fill="#fff5db"/>
+        <path d="M453 46v42h39" fill="#dfc894"/>
+        <rect x="195" y="76" width="247" height="224" rx="12" fill="none" stroke="#b69457" strokeWidth="4"/>
+        <path d="M219 121h174m-174 24h114m-114 46h164m-164 20h142" stroke="#627a84" strokeWidth="8" strokeLinecap="round"/>
+        <path d="m343 251-14 45 23-10 17 11 11-44" fill="#335e87"/>
+        <circle cx="361" cy="246" r="27" fill="#a95040"/><circle cx="361" cy="246" r="17" fill="none" stroke="#f4cd98" strokeWidth="3"/>
+        <path d="M247 267q18-31 25-12t28-10" fill="none" stroke="#335e87" strokeWidth="4" strokeLinecap="round"/>
+        <path d="m455 265 89-125 12 9-86 127-22 17Z" fill="#294a67"/><path d="m448 293 22-17-15-11Z" fill="#b48754"/>
+      </svg>;
+
     case 'government_service_desk':
       return (
         <svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">

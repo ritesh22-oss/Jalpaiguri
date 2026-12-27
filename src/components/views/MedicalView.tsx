@@ -44,7 +44,7 @@ import { JALPAIGURI_CORE_CENTER } from '../../utils/googleMapsHelpers';
 import type { HealthCamp, HealthCampRegistration } from '../../types/healthConnect';
 import { subscribePublicHealthCamps, subscribeUserHealthCampRegistrations } from '../../services/healthConnectService';
 import { HealthHeroAndActions } from '../health/HealthHeroAndActions';
-import { HealthCampsFeedSection } from '../health/HealthCampsFeedSection';
+import { HealthCampsFeedSection, type HealthCampFilter } from '../health/HealthCampsFeedSection';
 import { HealthCampDetailsView } from '../health/HealthCampDetailsView';
 import { HealthCampPublishingWizard } from '../health/HealthCampPublishingWizard';
 import { OrganizerHealthCampManager } from '../health/OrganizerHealthCampManager';
@@ -60,7 +60,6 @@ import {
   HealthcareTab
 } from '../../types/healthcare';
 import {
-  buildDirectionsPayload,
   classifyDoctorSpecialty,
   computeDoctorAvailability,
   dedupeDoctorsByPriority,
@@ -77,6 +76,8 @@ import {
 } from '../../utils/healthcareUtils';
 import { HealthcarePhoto } from '../healthcare/HealthcarePhoto';
 import { HealthcareMapMarkerItem, HealthcareMapPanel } from '../healthcare/HealthcareMapPanel';
+import { getOpenStreetMapHealthcare } from '../../services/localPlacesEngine';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/googleMapsUrls';
 
 type RadiusFilter = '1' | '3' | '5' | 'all';
 
@@ -125,6 +126,9 @@ export const MedicalView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>('All');
 
+  const [campState, setCampState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [campFilter, setCampFilter] = useState<HealthCampFilter>('all');
+  const [showServiceDirectory, setShowServiceDirectory] = useState(false);
   const [healthCamps, setHealthCamps] = useState<HealthCamp[]>([]);
   const [userRegistrations, setUserRegistrations] = useState<Record<string, HealthCampRegistration>>({});
   const [selectedCamp, setSelectedCamp] = useState<HealthCamp | null>(null);
@@ -138,10 +142,14 @@ export const MedicalView: React.FC = () => {
   const [healthSubView, setHealthSubView] = useState<'feed' | 'my_camps' | 'my_activity'>('feed');
 
   useEffect(() => {
-    const unsubCamps = subscribePublicHealthCamps((list) => setHealthCamps(list));
+    const unsubCamps = subscribePublicHealthCamps(list => {
+      setHealthCamps(list); setCampState('ready');
+    }, () => setCampState('error'));
+    return unsubCamps;
+  }, []);
+  useEffect(() => {
     const unsubRegs = subscribeUserHealthCampRegistrations(firebaseUser?.uid, (map) => setUserRegistrations(map));
     return () => {
-      unsubCamps();
       unsubRegs();
     };
   }, [firebaseUser?.uid]);
@@ -180,9 +188,18 @@ export const MedicalView: React.FC = () => {
 
   // Backend discovery cache
   const [discoveredEstablishments, setDiscoveredEstablishments] = useState<HealthcareEstablishment[]>([]);
+  const [openStreetMapEstablishments, setOpenStreetMapEstablishments] = useState<HealthcareEstablishment[]>([]);
   const [syncState, setSyncState] = useState<HealthcareDiscoverySyncState | null>(null);
   const [loadingDiscovery, setLoadingDiscovery] = useState(true);
   const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getOpenStreetMapHealthcare().then((places) => {
+      if (active) setOpenStreetMapEstablishments(places);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Saved / Recent
   const [savedDoctors, setSavedDoctors] = useState<string[]>(() => getSavedDoctorIds());
@@ -228,7 +245,7 @@ export const MedicalView: React.FC = () => {
       ? location.lng
       : JALPAIGURI_CORE_CENTER.lng;
   const localityDisplay =
-    location?.locality || location?.addressDetails?.neighbourhood || 'Jalpaiguri';
+    location?.locality || location?.addressDetails?.neighbourhood || location?.city || 'Jalpaiguri';
 
   // Load Firestore real-time healthcare collections
   useEffect(() => {
@@ -396,7 +413,7 @@ export const MedicalView: React.FC = () => {
       const lng = primaryLoc?.lng ?? docItem.lng;
       const distanceKm =
         typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
-          ? calculateHaversineDistance(userLat, userLng, lat, lng)
+          ? calculateHaversineDistance(location?.lat ?? NaN, location?.lng ?? NaN, lat, lng)
           : undefined;
       return {
         ...docItem,
@@ -409,27 +426,27 @@ export const MedicalView: React.FC = () => {
         feeText:
           primaryLoc?.feeText ||
           (typeof primaryLoc?.consultationFee === 'number' ? `₹${primaryLoc.consultationFee}` : docItem.feeText),
-        distanceKm,
-        distanceText: typeof distanceKm === 'number' ? formatDistanceString(distanceKm) : undefined
+        distanceKm: Number.isFinite(distanceKm) ? distanceKm : undefined,
+        distanceText: Number.isFinite(distanceKm) ? `Approx. ${formatDistanceString(distanceKm!)}` : undefined
       };
     });
-  }, [fsDoctors, legacyDoctors, locations, userLat, userLng]);
+  }, [fsDoctors, legacyDoctors, locations, location?.lat, location?.lng]);
 
   const allEstablishments = useMemo(() => {
     const verified = [...fsPharmacies, ...fsHospitals, ...fsClinics, ...fsDiagnostics].filter(
       (e) => e.published && !e.isArchived
     );
-    const merged = dedupeEstablishmentsByPriority(verified, discoveredEstablishments);
+    const merged = dedupeEstablishmentsByPriority(verified, [...openStreetMapEstablishments, ...discoveredEstablishments]);
     return merged.map((est) => {
       const hasCoords = typeof est.lat === 'number' && typeof est.lng === 'number' && Number.isFinite(est.lat) && Number.isFinite(est.lng);
-      const distanceKm = hasCoords ? calculateHaversineDistance(userLat, userLng, est.lat, est.lng) : undefined;
+      const distanceKm = hasCoords ? calculateHaversineDistance(location?.lat ?? NaN, location?.lng ?? NaN, est.lat, est.lng) : undefined;
       return {
         ...est,
-        distanceKm,
-        distanceText: typeof distanceKm === 'number' ? formatDistanceString(distanceKm) : undefined
+        distanceKm: Number.isFinite(distanceKm) ? distanceKm : undefined,
+        distanceText: Number.isFinite(distanceKm) ? `Approx. ${formatDistanceString(distanceKm!)}` : undefined
       };
     });
-  }, [fsPharmacies, fsHospitals, fsClinics, fsDiagnostics, discoveredEstablishments, userLat, userLng]);
+  }, [fsPharmacies, fsHospitals, fsClinics, fsDiagnostics, openStreetMapEstablishments, discoveredEstablishments, location?.lat, location?.lng]);
 
   const schedulesByDoctor = useMemo(() => {
     const map = new Map<string, ConsultationSchedule[]>();
@@ -663,20 +680,7 @@ export const MedicalView: React.FC = () => {
       showToast('Map coordinates are not yet verified for this location.');
       return;
     }
-    navigate(
-      'maps-explorer',
-      buildDirectionsPayload({
-        id: opts.id,
-        name: opts.name,
-        categoryLabel: opts.categoryLabel,
-        address: opts.address,
-        lat: opts.lat,
-        lng: opts.lng,
-        placeId: opts.placeId,
-        phone: opts.phone,
-        distanceText: opts.distanceText
-      })
-    );
+    window.location.assign(buildGoogleMapsDirectionsUrl(opts.lat, opts.lng));
   };
 
   const handleSubmitReport = async (e: React.FormEvent) => {
@@ -784,9 +788,16 @@ export const MedicalView: React.FC = () => {
     }>;
   }, [selectedEstablishment, locations, allDoctors, schedules]);
 
-  const isHealthHome = activeTab === 'all' && viewMode === 'list' && !search.trim() && !selectedDoctor && !selectedEstablishment && !selectedCamp && !organizeWizardOpen && !editingCamp;
+  const isHealthHome = !showServiceDirectory && activeTab === 'all' && viewMode === 'list' && !search.trim() && !selectedDoctor && !selectedEstablishment && !selectedCamp && !organizeWizardOpen && !editingCamp;
   const selectHealthCategory = (requested: string) => {
+    if (requested === 'ambulance') { navigate('emergency'); return; }
+    if (requested === 'blood') { navigate('blood'); return; }
     const category = requested === 'vaccination' ? 'camps' : requested;
+    if (category === 'camps') {
+      setCampFilter(requested === 'vaccination' ? 'vaccination' : 'upcoming');
+      setHealthSubView('feed');
+    }
+    setShowServiceDirectory(requested === 'all');
     setActiveTab(category as HealthcareTab | 'camps');
     setViewMode('list');
     setSelectedCamp(null);
@@ -795,9 +806,11 @@ export const MedicalView: React.FC = () => {
     setSearch('');
   };
   const nearbyHomeEntries = [
-    ...allDoctors.slice(0, 3).map((doctor) => ({ kind: 'doctor' as const, id: doctor.id, title: doctor.name, subtitle: doctor.specialty, address: doctor.address || doctor.primaryChamberName || localityDisplay, doctor })),
-    ...allEstablishments.slice(0, 5).map((place) => ({ kind: 'place' as const, id: place.id, title: place.name, subtitle: place.categoryLabel, address: place.address || place.locality, place }))
-  ].slice(0, 5);
+    ...allDoctors.map(doctor => ({ kind: 'doctor' as const, id: doctor.id, title: doctor.name, subtitle: doctor.specialty,
+      address: doctor.locality || doctor.primaryChamberName || doctor.address, distance: doctor.distanceKm, verified: doctor.isVerified, doctor })),
+    ...allEstablishments.map(place => ({ kind: 'place' as const, id: place.id, title: place.name, subtitle: place.categoryLabel,
+      address: place.locality || place.address, distance: place.distanceKm, verified: place.isVerified, place })),
+  ].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity)).slice(0, 5);
 
   return (
     <div className="w-full min-h-full bg-gradient-to-b from-[#EFF6FF] via-[#F7FBFF] to-white dark:from-[#060E1F] dark:via-[#0B1730] dark:to-[#071022] pb-28 select-none overflow-x-clip">
@@ -817,7 +830,8 @@ export const MedicalView: React.FC = () => {
                     setSelectedCamp(null);
                   } else if (search.trim()) {
                     setSearch('');
-                  } else if (activeTab !== 'all' || viewMode === 'map') {
+                  } else if (activeTab !== 'all' || viewMode === 'map' || showServiceDirectory) {
+                    setShowServiceDirectory(false);
                     setSelectedCamp(null);
                     setActiveTab('all');
                     setViewMode('list');
@@ -837,7 +851,7 @@ export const MedicalView: React.FC = () => {
                 </h1>
                 <p className="text-[11px] font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1">
                   <MapPin className="w-3 h-3 shrink-0" />
-                  <span>{localityDisplay}, Jalpaiguri</span>
+                  <span>{location?.name || localityDisplay}</span>
                 </p>
               </div>
             </div>
@@ -852,14 +866,15 @@ export const MedicalView: React.FC = () => {
                   })
                 }
                 title="Request Doctor Listing"
-                className="w-9 h-9 rounded-full bg-white dark:bg-[#132647] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                aria-label="Request doctor listing"
+                className="min-w-12 min-h-12 rounded-full bg-white dark:bg-[#132647] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => navigate('emergency')}
-                className="px-3 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-[11px] font-black flex items-center gap-1 shadow-sm shadow-red-600/25 active:scale-95 transition-all cursor-pointer"
+                className="min-h-12 px-3 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-[11px] font-black flex items-center gap-1 shadow-sm shadow-red-600/25 active:scale-95 transition-all cursor-pointer"
               >
                 <Ambulance className="w-3.5 h-3.5" />
                 <span>{isBengali ? 'জরুরি' : 'SOS'}</span>
@@ -895,7 +910,7 @@ export const MedicalView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowFilters(true)}
-              className="relative px-3 py-2.5 rounded-2xl bg-white dark:bg-[#10203D] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 flex items-center gap-1 text-xs font-extrabold active:scale-95 transition-all cursor-pointer shrink-0"
+              className="relative min-h-12 min-w-12 px-3 py-2.5 rounded-2xl bg-white dark:bg-[#10203D] border border-sky-200 dark:border-sky-700/50 text-sky-700 dark:text-sky-200 flex items-center gap-1 text-xs font-extrabold active:scale-95 transition-all cursor-pointer shrink-0"
               aria-label="Filters"
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -923,12 +938,12 @@ export const MedicalView: React.FC = () => {
             <HealthHeroAndActions
               isBengali={isBengali}
               activeCategory="all"
-              activeCampsCount={healthCamps.filter((camp) => camp.status === 'published' || camp.status === 'ongoing').length}
+              showBanner
+              onExplore={() => document.getElementById('nearby-health')?.scrollIntoView({ block: 'start' })}
               onSelectCategory={selectHealthCategory}
-              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
             />
 
-            <section className="space-y-3" aria-label={isBengali ? 'নিকটবর্তী স্বাস্থ্যসেবা' : 'Healthcare near you'}>
+            <section id="nearby-health" className="space-y-3 scroll-mt-40" aria-label={isBengali ? 'নিকটবর্তী স্বাস্থ্যসেবা' : 'Healthcare near you'}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">{isBengali ? 'আপনার কাছাকাছি স্বাস্থ্যসেবা' : 'Healthcare near you'}</h2>
                 <button type="button" onClick={() => { setActiveTab('map'); setViewMode('map'); }} className="text-xs font-bold text-sky-600 dark:text-sky-300 cursor-pointer">{isBengali ? 'ম্যাপ দেখুন' : 'View map'}</button>
@@ -936,7 +951,7 @@ export const MedicalView: React.FC = () => {
               <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
                 {nearbyHomeEntries.length === 0 ? (
                   <div className="w-full rounded-2xl border border-sky-100 dark:border-white/10 bg-white dark:bg-[#0F1E3A] p-4 text-sm text-slate-600 dark:text-slate-300">
-                    {isBengali ? 'এই মুহূর্তে দেখানোর মতো যাচাইকৃত স্বাস্থ্যসেবা নেই।' : 'No verified nearby healthcare listings are available right now.'}
+                    {isBengali ? 'এই মুহূর্তে দেখানোর মতো যাচাইকৃত স্বাস্থ্যসেবা নেই।' : 'No nearby healthcare listings are available right now.'}
                   </div>
                 ) : nearbyHomeEntries.map((entry) => (
                   <button
@@ -959,6 +974,9 @@ export const MedicalView: React.FC = () => {
                       <p className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">{entry.title}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">{entry.subtitle}</p>
                       <p className="mt-1 text-[11px] text-slate-400 line-clamp-1">{entry.address}</p>
+                      <p className="text-xs text-sky-700 dark:text-sky-300">
+                        {[entry.verified ? (isBengali ? 'যাচাইকৃত' : 'Verified') : '', Number.isFinite(entry.distance) ? `Approx. ${formatDistanceString(entry.distance!)}` : ''].filter(Boolean).join(' · ')}
+                      </p>
                     </div>
                     <span className="text-sky-600 dark:text-sky-300 text-xs font-bold">›</span>
                   </button>
@@ -968,13 +986,14 @@ export const MedicalView: React.FC = () => {
 
             <HealthCampsFeedSection
               camps={healthCamps}
-              userLocation={{ lat: userLat, lng: userLng }}
+              dataState={campState}
+              userLocation={location}
               registrationsMap={userRegistrations}
               isBengali={isBengali}
               compactStrip
               onSelectCamp={(camp) => setSelectedCamp(camp)}
-              onExploreAll={() => setActiveTab('camps')}
               onOrganizeCamp={() => setOrganizeWizardOpen(true)}
+              onExploreAll={() => setActiveTab('camps')}
             />
           </div>
         )}
@@ -984,9 +1003,7 @@ export const MedicalView: React.FC = () => {
             <HealthHeroAndActions
               isBengali={isBengali}
               activeCategory={activeTab}
-              activeCampsCount={healthCamps.filter((camp) => camp.status === 'published' || camp.status === 'ongoing').length}
               onSelectCategory={selectHealthCategory}
-              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
             />
             <div className="mt-3 flex justify-end">
               <button type="button" onClick={() => { setActiveTab('map'); setViewMode('map'); }} className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-bold text-sky-700 shadow-xs transition-colors hover:bg-sky-50 dark:border-white/10 dark:bg-[#0F1E3A] dark:text-sky-300">
@@ -1147,12 +1164,10 @@ export const MedicalView: React.FC = () => {
             <HealthHeroAndActions
               isBengali={isBengali}
               activeCategory="camps"
-              activeCampsCount={healthCamps.filter((c) => c.status === 'published' || c.status === 'ongoing').length}
               onSelectCategory={(tab) => {
                 selectHealthCategory(tab);
                 if (tab === 'camps' || tab === 'vaccination') setHealthSubView('feed');
               }}
-              onOrganizeCamp={() => setOrganizeWizardOpen(true)}
             />
 
             <div className="flex items-center gap-2 border-b border-sky-200 dark:border-sky-800 pb-2">
@@ -1197,8 +1212,11 @@ export const MedicalView: React.FC = () => {
 
             {healthSubView === 'feed' && (
               <HealthCampsFeedSection
+                key={campFilter}
+                initialFilter={campFilter}
+                dataState={campState}
                 camps={healthCamps}
-                userLocation={{ lat: userLat, lng: userLng }}
+                userLocation={location}
                 registrationsMap={userRegistrations}
                 isBengali={isBengali}
                 onSelectCamp={(camp) => setSelectedCamp(camp)}
@@ -1228,7 +1246,7 @@ export const MedicalView: React.FC = () => {
           </div>
         ) : viewMode === 'map' || activeTab === 'map' ? (
           <HealthcareMapPanel
-            markers={mapMarkers}
+            markers={mapMarkers.filter(marker => !discoveredEstablishments.some(place => place.id === marker.payloadId && place.source?.sourceType === "google_places"))}
             userLat={userLat}
             userLng={userLng}
             isDarkMode={isDarkMode}
@@ -1454,7 +1472,7 @@ export const MedicalView: React.FC = () => {
 
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-semibold text-slate-500 dark:text-sky-300/75">
                               <span>
-                                {docItem.distanceText ? `${docItem.distanceText} away` : 'Distance unavailable'}
+                                {docItem.distanceText ? `${docItem.distanceText}` : 'Distance unavailable'}
                               </span>
                               <span>
                                 {docItem.phone ? `Appt: ${docItem.phone}` : 'Phone unavailable'}
@@ -1741,7 +1759,7 @@ export const MedicalView: React.FC = () => {
                                   ? 'Open 24 Hours'
                                   : 'Hours unconfirmed'}
                               </span>
-                              {est.distanceText && <span>{est.distanceText} away</span>}
+                              {est.distanceText && <span>{est.distanceText}</span>}
                             </div>
                           </div>
 

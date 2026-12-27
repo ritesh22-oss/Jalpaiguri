@@ -2,7 +2,7 @@ import { sendPhoneCode, verifyPhoneCode, phoneAuthError, cancelPhoneAuth } from 
 import { authenticateWithTruecaller, TruecallerAuthResult, TruecallerPhase } from '../lib/truecallerAuth';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { UserProfile, BloodGroup, isAuthorizedAdminEmail } from '../types';
-import { auth, db, googleProvider, isFirebaseConfigured, validateFirestoreConnection } from '../lib/firebase';
+import { auth, db, googleProvider, isFirebaseConfigured, firebaseAuthReady } from '../lib/firebase';
 import {
   signInWithPopup,
   signInWithRedirect,
@@ -19,13 +19,17 @@ import {
   updateProfile as updateFirebaseProfile,
   updatePassword,
   EmailAuthProvider,
-  reauthenticateWithCredential,
-  setPersistence,
-  browserLocalPersistence
+  reauthenticateWithCredential
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from '../lib/firestore';
 import { unregisterCurrentToken } from '../services/pushNotificationService';
 import { smartDiscoverService } from '../services/smartDiscoverService';
+
+async function firebaseAdministrator(user: FirebaseUser) {
+  if (user.emailVerified && isAuthorizedAdminEmail(user.email)) return true;
+  try { return (await user.getIdTokenResult()).claims.admin === true; }
+  catch { return false; }
+}
 
 function formatFirebaseAuthError(err: any): string {
   if (!err) return 'An error occurred. Please try again.';
@@ -82,6 +86,7 @@ interface AuthContextType {
   isLoading: boolean;
   isRedirectPending: boolean;
   isProfileComplete: boolean;
+  deferProfileSetup: () => void;
   // Auth actions
   loginWithGoogle: (options?: { asAdmin?: boolean }) => Promise<{ success: boolean; isNewUser?: boolean; isAdmin?: boolean; message?: string }>;
   loginWithEmail: (email: string, password: string, options?: { asAdmin?: boolean }) => Promise<{ success: boolean; isNewUser?: boolean; isAdmin?: boolean; message?: string }>;
@@ -165,27 +170,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasDismissedProfileSetup = (): boolean => {
     try {
-      return localStorage.getItem('jpg_has_dismissed_profile_setup') === 'true';
+      const uid = auth.currentUser?.uid;
+      return Boolean(uid && localStorage.getItem(`jpg_has_dismissed_profile_setup:${uid}`) === 'true');
     } catch {
       return false;
     }
   };
 
-  // Synchronize user to local storage
   useEffect(() => {
-    if (user) {
+    if (!user || user.id !== auth.currentUser?.uid) return;
+    try {
+      localStorage.setItem(`jpg_user_profile:${user.id}`, JSON.stringify(user));
       localStorage.setItem('jpg_user_profile', JSON.stringify(user));
-      setIsProfileComplete(Boolean((user.name && user.location) || hasDismissedProfileSetup()));
-    } else {
-      localStorage.removeItem('jpg_user_profile');
-      setIsProfileComplete(false);
-    }
+    } catch { /* Firebase remains the identity source when storage is unavailable. */ }
   }, [user]);
+
+  const deferProfileSetup = () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    try { localStorage.setItem(`jpg_has_dismissed_profile_setup:${uid}`, 'true'); } catch {}
+    setIsProfileComplete(true);
+  };
 
   // Global Firebase Auth State Listener & Startup State Machine
   useEffect(() => {
-    validateFirestoreConnection();
-
     authLog('Firebase initialization started', { origin: window.location.origin, nativeAndroidBridge: Boolean((window as any).AndroidGoogleAuth) });
 
     let isMounted = true;
@@ -196,7 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const syncUserProfile = async (fbUser: FirebaseUser, canApply: () => boolean = () => true) => {
         authLog('profile loading', { uid: fbUser.uid });
         try {
-          const isOfficialAdmin = isAuthorizedAdminEmail(getFirebaseUserEmail(fbUser));
+          const isOfficialAdmin = await firebaseAdministrator(fbUser);
           const userDocRef = doc(db, 'users', fbUser.uid);
           const userSnap = await getDoc(userDocRef);
 
@@ -231,7 +239,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               age: data.age,
               gender: data.gender,
               bloodGroup: data.bloodGroup || 'O+',
-              location: data.location || (isOfficialAdmin ? 'Jalpaiguri' : 'Kadamtala, Jalpaiguri'),
+              location: data.location || '',
               role,
               language: data.language || 'English',
               isBloodDonor: data.isBloodDonor ?? false,
@@ -280,28 +288,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Restore matching cached profile from localStorage if available so returning users go straight to home offline.
           let cachedProfile: Partial<UserProfile> | null = null;
           try {
-            const raw = localStorage.getItem('jpg_user_profile');
+            const raw = localStorage.getItem(`jpg_user_profile:${fbUser.uid}`) || localStorage.getItem('jpg_user_profile');
             if (raw) {
               const parsed = JSON.parse(raw) as Partial<UserProfile>;
               if (parsed?.id === fbUser.uid) cachedProfile = parsed;
             }
           } catch (_) {}
 
-          const isOfficialAdmin = isAuthorizedAdminEmail(getFirebaseUserEmail(fbUser));
+          const isOfficialAdmin = await firebaseAdministrator(fbUser);
           const hadPriorSession = Boolean(
-            cachedProfile?.location ||
-            isOfficialAdmin ||
-            hasDismissedProfileSetup() ||
-            localStorage.getItem('jpg_has_onboarded') === 'true'
+            cachedProfile?.location || cachedProfile?.tourCompleted || isOfficialAdmin || hasDismissedProfileSetup()
           );
           const fallbackProfile: UserProfile = {
             ...(cachedProfile || {}),
             id: fbUser.uid,
-            name: cachedProfile?.name || fbUser.displayName || 'Citizen',
+            name: cachedProfile?.name || fbUser.displayName || '',
             email: fbUser.email || cachedProfile?.email || '',
             phone: fbUser.phoneNumber || cachedProfile?.phone || '',
             bloodGroup: cachedProfile?.bloodGroup || 'O+',
-            location: cachedProfile?.location || (hadPriorSession ? 'Kadamtala, Jalpaiguri' : ''),
+            location: cachedProfile?.location || '',
             role: isOfficialAdmin ? 'admin' : 'citizen',
             language: cachedProfile?.language || 'English',
             createdAt: cachedProfile?.createdAt || new Date().toISOString()
@@ -311,18 +316,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       };
 
-      // Explicitly set local persistence to preserve sessions across reloads and WebView restarts
-      setPersistence(auth, browserLocalPersistence)
-        .then(() => {
-          console.log('[AUTH] browserLocalPersistence explicitly set on startup');
-        })
-        .catch((persErr: any) => {
-          console.warn(`[AUTH ERROR] setPersistence error: ${persErr?.code || persErr?.message || persErr}`);
-        })
-        .then(() => auth.authStateReady())
+      firebaseAuthReady
         .then(async () => {
           try {
-            const result = await getRedirectResult(auth);
+            const redirectPending = !(window as any).AndroidGoogleAuth && localStorage.getItem('jpg_redirect_auth_pending') === 'true';
+            const result = redirectPending ? await getRedirectResult(auth) : null;
             if (result && result.user) {
               console.log('[AUTH] redirect result checked: Google sign-in success.');
               setFirebaseUser(result.user);
@@ -338,6 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           // Attach onAuthStateChanged after persistence hydration
+          if (!isMounted) return;
           unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
             if (!isMounted) return;
             const eventGeneration = ++authEventGeneration.current;
@@ -388,6 +387,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Firebase Auth is not initialized');
       }
 
+      await firebaseAuthReady;
       let result;
       // Native Android APK Bridge Integration
       if (typeof window !== 'undefined' && (window as any).AndroidGoogleAuth) {
@@ -451,7 +451,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (fbUser) {
         authLog('Google and Firebase sign-in succeeded', { uid: fbUser.uid, providerIds: fbUser.providerData.map((provider) => provider.providerId) });
         setFirebaseUser(fbUser);
-        const isOfficialAdmin = isAuthorizedAdminEmail(fbUser.email);
+        const isOfficialAdmin = await firebaseAdministrator(fbUser);
 
         if (options?.asAdmin && !isOfficialAdmin) {
           setIsLoading(false);
@@ -567,7 +567,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const fbUser = result.user;
 
       if (fbUser) {
-        const isOfficialAdmin = isAuthorizedAdminEmail(fbUser.email);
+        const isOfficialAdmin = await firebaseAdministrator(fbUser);
 
         // Strict Admin Security Check: Only authorized municipal administrators can access the Admin portal.
         if (options?.asAdmin && !isOfficialAdmin) {
@@ -690,7 +690,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Verification dispatch note:', vErr);
       }
 
-      const isOfficialAdmin = isAuthorizedAdminEmail(fbUser.email);
+      const isOfficialAdmin = await firebaseAdministrator(fbUser);
       const assignedRole: 'admin' | 'citizen' = isOfficialAdmin ? 'admin' : 'citizen';
 
       const newProfile: UserProfile = {
@@ -981,6 +981,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         isRedirectPending,
         isProfileComplete,
+        deferProfileSetup,
         loginWithGoogle,
         loginWithEmail,
         registerWithEmail,

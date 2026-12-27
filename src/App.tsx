@@ -1,3 +1,4 @@
+import { markNotificationRead } from './services/notificationService';
 import { canExploreAsGuest } from './utils/guestAccess';
 import { startupLocationGate } from './utils/startupLocation';
 import { LocationVerificationView } from './components/views/LocationVerificationView';
@@ -171,7 +172,7 @@ import { isAuthorizedAdminEmail, ViewType } from './types';
 
 const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
-  const { currentView, replaceView, navigate, goBack, params, isFilterOpen } = useNav();
+  const { startupRoute, currentView, replaceView, navigate, goBack, params, isFilterOpen } = useNav();
   const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
   const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked, isLocationSelectorOpen } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
@@ -288,6 +289,7 @@ const AppContent: React.FC = () => {
   }, [currentView, params]);
 
   const [foregroundNotice, setForegroundNotice] = React.useState<any>(null);
+  const handledPush = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
     if (isLoading) return;
     let active = true;
@@ -302,8 +304,9 @@ const AppContent: React.FC = () => {
     const refresh = () => { if (!document.hidden) void reconcile().catch(() => {}); };
     refresh();
     window.addEventListener('online', refresh);
+    window.addEventListener('myjpg-native-resume', refresh);
     document.addEventListener('visibilitychange', refresh);
-    return () => { active = false; window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', refresh); };
+    return () => { active = false; window.removeEventListener('online', refresh); window.removeEventListener('myjpg-native-resume', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [isLoading, firebaseUser?.uid]);
   React.useEffect(() => {
     if (!foregroundNotice) return;
@@ -319,8 +322,12 @@ const AppContent: React.FC = () => {
 
     const handleDeepLinkPayload = (payload: NativeDeepLinkPayload | null | undefined) => {
       if (!payload?.deepLink || !allowPushNavigation) return;
+      if (!payload.recipientUid || payload.recipientUid !== firebaseUser.uid) return;
+      const key = `${firebaseUser.uid}:${payload.notificationId || payload.deepLink}`;
+      if (handledPush.current === key) return;
+      handledPush.current = key;
       void acknowledgePushLink(payload.notificationId);
-      if (payload.recipientUid && payload.recipientUid !== firebaseUser.uid) return;
+      if (payload.notificationId) void markNotificationRead(firebaseUser.uid, payload.notificationId).catch(() => {});
       if (payload.type === 'SMART_DISCOVER' || payload.type === 'recommendation' || payload.category) {
         smartDiscoverService.trackNotificationOpened(payload.category || null);
       }
@@ -330,7 +337,7 @@ const AppContent: React.FC = () => {
       if (parsed) {
         navigate(parsed.view as ViewType, parsed.params);
       } else {
-        navigate('home');
+        navigate('notifications');
       }
     };
 
@@ -494,6 +501,7 @@ const AppContent: React.FC = () => {
           }}>View update</button>
         </aside>
       )}
+      <React.Suspense fallback={null}>{isLocationSelectorOpen && <LocationSelectorModal />}</React.Suspense>
       <Toast />
     </div>;
   }
@@ -720,7 +728,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div id="app-root-scroll" className="app-root-safe-area w-full h-screen h-[100dvh] bg-[#FAF8F5] dark:bg-[#020617] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col relative transition-colors overflow-hidden">
-      {mapsIssueReason && (
+      {mapsIssueReason && mapsIssueReason !== 'quota' && (
         <div
           role="alert"
           className="sticky top-0 z-50 flex items-center justify-between gap-4 bg-amber-100 border-b border-amber-300 px-4 py-2.5 text-sm text-amber-950 shrink-0"
@@ -785,15 +793,21 @@ const AppContent: React.FC = () => {
       {isSplashActive && (
         <SplashScreen
           onComplete={(nextView) => {
-            replaceView(nextView);
+            const requested = startupRoute?.view === 'discover' ? { view: 'discover', params: {} }
+              : resolveDiscoverDeepLink(startupRoute?.view);
+            if (nextView === 'home' && requested && startupRoute) {
+              replaceView(requested.view as ViewType, { ...requested.params, ...startupRoute.params });
+            } else {
+              replaceView(nextView);
+            }
           }}
         />
       )}
 
       {/* Global Modals & Sheets */}
+      <React.Suspense fallback={null}>{isLocationSelectorOpen && <LocationSelectorModal />}</React.Suspense>
       {isOnline && (
         <React.Suspense fallback={null}>
-          {isLocationSelectorOpen && <LocationSelectorModal />}
           {isFilterOpen && <FiltersBottomSheet />}
           {!isSplashActive && <AppTour />}
           {!isSplashActive && showWelcomePopup && user && (

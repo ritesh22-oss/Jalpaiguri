@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MYJPG MapLibre integration check</title></head>
+  <body style="margin:0;font-family:system-ui;background:#f8fafc">
+    <script>window.__pageErrors=[];window.addEventListener('error',event=>window.__pageErrors.push(event.message||'page error'));</script>
+    <div id="map-status" data-status="loading" style="padding:8px">loading</div>
+    <div id="map-root" style="height:80vh;width:100vw"></div>
+    <button id="theme-toggle" style="padding:10px">Toggle map theme</button>
+    <script type="module" src="/tests/maplibre-preview.tsx"></script>
+  </body>
+</html>

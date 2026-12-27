@@ -1,3 +1,4 @@
+import { readableAddress } from '../../utils/placeAddress';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { smartDiscoverService } from '../../services/smartDiscoverService';
@@ -55,6 +56,7 @@ import { db } from '../../lib/firebase';
 import { collection, doc, getDocs, setDoc, deleteDoc, writeBatch } from '../../lib/firestore';
 import { isDeveloperTestMode, isActiveDeveloperTestSession } from '../../lib/developerTestMode';
 import apiClient from '../../services/apiClient';
+import { getLocalPlaceSearchItems } from '../../services/localPlacesEngine';
 import {
   AdminSearchConfig,
   SearchHistoryEntry,
@@ -184,6 +186,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
   const [historyEnabled, setHistoryEnabledState] = useState<boolean>(() => isSearchHistoryEnabled());
   const [history, setHistory] = useState<SearchHistoryEntry[]>(() => loadLocalSearchHistory());
   const [remotePlaces, setRemotePlaces] = useState<RemotePlaceItem[]>([]);
+  const [osmSearchItems, setOsmSearchItems] = useState<UniversalSearchItem[]>([]);
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [resolvingPlaceId, setResolvingPlaceId] = useState<string | null>(null);
@@ -309,6 +312,15 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
     };
   }, [isOpen, firebaseUser?.uid, isSandbox, historyEnabled, isOffline]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void getLocalPlaceSearchItems().then((items) => {
+      if (!cancelled) setOsmSearchItems(items);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen]);
+
   // Stable memoized dynamic search index based on source lengths and admin update
   const workersLen = workers?.length || 0;
   const shopsLen = shops?.length || 0;
@@ -323,7 +335,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
     if (isOffline) {
       return loadOfflineSearchCache();
     }
-    return buildDynamicSearchIndex({
+    return [...buildDynamicSearchIndex({
       workers,
       shops,
       restaurants,
@@ -332,9 +344,9 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
       rentals,
       alerts: localAlerts,
       adminConfig
-    });
+    }), ...osmSearchItems];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOffline, workersLen, shopsLen, restLen, docsLen, jobsLen, rentalsLen, alertsLen, adminConfigUpdated]);
+  }, [isOffline, workersLen, shopsLen, restLen, docsLen, jobsLen, rentalsLen, alertsLen, adminConfigUpdated, osmSearchItems]);
 
   // Debounced cache update to avoid synchronous localStorage writes during typing
   useEffect(() => {
@@ -408,7 +420,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
           .map((s) => {
             const p = s.placePrediction!;
             const main = p.structuredFormat?.mainText?.text || p.text?.text || 'Jalpaiguri Place';
-            const secondary = p.structuredFormat?.secondaryText?.text || 'Jalpaiguri, West Bengal';
+            const secondary = readableAddress(p.structuredFormat?.secondaryText?.text) || 'Detailed address unavailable';
             const distKm = typeof p.distanceMeters === 'number' ? p.distanceMeters / 1000 : undefined;
             return {
               id: `gp-auto-${p.placeId}`,
@@ -524,7 +536,7 @@ export const UniversalSearchOverlayComponent: React.FC<UniversalSearchOverlayPro
         const lng = details?.location?.longitude;
         if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
           const displayName = details?.displayName?.text || item.title;
-          const formattedAddress = details?.formattedAddress || item.address || 'Jalpaiguri, West Bengal';
+          const formattedAddress = readableAddress(details?.formattedAddress || item.address) || 'Detailed address unavailable';
           executeNavigation(
             {
               view: 'maps-explorer',

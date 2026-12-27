@@ -1,18 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AdvancedMarker,
-  Map as GoogleMapCanvas,
-  Pin,
-  useMap
-} from '@vis.gl/react-google-maps';
 import { ExternalLink, MapPin, Navigation, Phone, X } from 'lucide-react';
-import {
-  DEFAULT_GOOGLE_MAP_ID,
-  GMP_SOLUTION_CHANNEL,
-  JALPAIGURI_CORE_CENTER,
-  MyJpgMapsProvider,
-  useGoogleMapsApiKey
-} from '../../utils/googleMapsHelpers';
+import { JALPAIGURI_CORE_CENTER } from '../../utils/googleMapsHelpers';
+import { MapLibreLocalMap } from '../map/MapLibreLocalMap';
 
 export interface LocalServiceMapMarker {
   id: string;
@@ -34,41 +23,6 @@ export interface MapLegendEntry {
   label: string;
   colorClass: string;
 }
-
-const BoundsController: React.FC<{
-  markers: LocalServiceMapMarker[];
-  userLat: number;
-  userLng: number;
-  focusedId?: string | null;
-}> = ({ markers, userLat, userLng, focusedId }) => {
-  const map = useMap();
-  useEffect(() => {
-    if (!map) return;
-    if (focusedId) {
-      const target = markers.find((m) => m.id === focusedId);
-      if (target) {
-        map.panTo({ lat: target.lat, lng: target.lng });
-        map.setZoom(16);
-        return;
-      }
-    }
-    if (typeof google === 'undefined' || !google.maps?.LatLngBounds) return;
-    if (markers.length === 0) {
-      map.panTo({ lat: userLat, lng: userLng });
-      map.setZoom(14);
-      return;
-    }
-    const bounds = new google.maps.LatLngBounds();
-    bounds.extend({ lat: userLat, lng: userLng });
-    markers.slice(0, 75).forEach((m) => {
-      if (Number.isFinite(m.lat) && Number.isFinite(m.lng)) {
-        bounds.extend({ lat: m.lat, lng: m.lng });
-      }
-    });
-    map.fitBounds(bounds, { top: 44, right: 32, bottom: 100, left: 32 });
-  }, [map, markers, userLat, userLng, focusedId]);
-  return null;
-};
 
 interface LocalServiceMapPanelProps {
   markers: LocalServiceMapMarker[];
@@ -95,7 +49,6 @@ export const LocalServiceMapPanel: React.FC<LocalServiceMapPanelProps> = ({
   onGetDirections,
   onCall
 }) => {
-  const { apiKey } = useGoogleMapsApiKey();
   const [selected, setSelected] = useState<LocalServiceMapMarker | null>(null);
 
   useEffect(() => {
@@ -124,62 +77,18 @@ export const LocalServiceMapPanel: React.FC<LocalServiceMapPanelProps> = ({
       </div>
 
       <div className="relative w-full h-[62vh] min-h-[380px] max-h-[600px] rounded-3xl overflow-hidden border border-sky-200/90 dark:border-sky-800/60 shadow-md bg-sky-50 dark:bg-[#0B172E]">
-        <MyJpgMapsProvider apiKey={apiKey}>
-          <GoogleMapCanvas
-            mapId={DEFAULT_GOOGLE_MAP_ID}
-            defaultCenter={{
-              lat: Number.isFinite(userLat) ? userLat : JALPAIGURI_CORE_CENTER.lat,
-              lng: Number.isFinite(userLng) ? userLng : JALPAIGURI_CORE_CENTER.lng
-            }}
-            defaultZoom={14}
-            colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
-            gestureHandling="greedy"
-            streetViewControl={false}
-            mapTypeControl={false}
-            fullscreenControl={true}
-            internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
-            className="w-full h-full"
-          >
-            {/* User Location */}
-            <AdvancedMarker
-              position={{ lat: userLat, lng: userLng }}
-              title="Your location"
-              zIndex={90}
-            >
-              <div className="relative flex items-center justify-center">
-                <span className="w-7 h-7 rounded-full bg-sky-500/25 animate-ping absolute" />
-                <span className="w-4 h-4 rounded-full bg-sky-600 border-2 border-white shadow-md relative" />
-              </div>
-            </AdvancedMarker>
-
-            {validMarkers.slice(0, 120).map((m) => {
-              const isSelected = selected?.id === m.id;
-              return (
-                <AdvancedMarker
-                  key={m.id}
-                  position={{ lat: m.lat, lng: m.lng }}
-                  title={m.title}
-                  onClick={() => setSelected(m)}
-                  zIndex={isSelected ? 85 : m.isUrgent ? 60 : 25}
-                >
-                  <Pin
-                    background={m.colorHex}
-                    borderColor={isSelected ? '#0F172A' : '#FFFFFF'}
-                    glyphColor="#FFFFFF"
-                    scale={isSelected ? 1.22 : 0.96}
-                  />
-                </AdvancedMarker>
-              );
-            })}
-
-            <BoundsController
-              markers={validMarkers}
-              userLat={userLat}
-              userLng={userLng}
-              focusedId={focusedId || selected?.id}
-            />
-          </GoogleMapCanvas>
-        </MyJpgMapsProvider>
+        <MapLibreLocalMap
+          places={validMarkers.slice(0, 120).map((marker) => ({ id: marker.id, name: marker.title, lat: marker.lat, lng: marker.lng, category: marker.subtitle, locality: marker.address }))}
+          center={{ lat: Number.isFinite(userLat) ? userLat : JALPAIGURI_CORE_CENTER.lat, lng: Number.isFinite(userLng) ? userLng : JALPAIGURI_CORE_CENTER.lng }}
+          userLocation={{ lat: userLat, lng: userLng }}
+          isDarkMode={isDarkMode}
+          selectedPlaceId={focusedId || selected?.id}
+          className="w-full h-full"
+          onSelectPlace={(place) => {
+            const item = validMarkers.find((marker) => marker.id === place.id);
+            if (item) setSelected(item);
+          }}
+        />
 
         {selected && (
           <div className="absolute left-3 right-3 bottom-3 z-20 rounded-2xl bg-white/95 dark:bg-[#0D1B36]/95 backdrop-blur-md border border-sky-200 dark:border-sky-700/60 shadow-xl p-3.5 space-y-2.5">

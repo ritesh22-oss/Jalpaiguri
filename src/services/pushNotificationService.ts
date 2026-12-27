@@ -106,6 +106,7 @@ export async function registerTokenWithBackend(token: string, idToken: string): 
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`
       },
+      signal: AbortSignal.timeout(12000),
       body: JSON.stringify({
         token,
         platform: 'android',
@@ -156,6 +157,7 @@ export async function unregisterCurrentToken(idToken?: string | null): Promise<v
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`
         },
+        signal: AbortSignal.timeout(6000),
         body: JSON.stringify({ token })
       });
     } catch {
@@ -207,6 +209,18 @@ export async function safetyPushPreference(enabled?: boolean): Promise<boolean |
 
 export const setPushAccount = (uid: string) => invokeNativePush('setAccount', 4000, {uid});
 export const openPushSettings = () => invokeNativePush('openNotificationSettings');
-export const nativePushDiagnostics = () => invokeNativePush<{granted:boolean;channels:Record<string,number>;lastReceipt:number}>('diagnostics');
+export const nativePushDiagnostics = () => invokeNativePush<{granted:boolean;channels:Record<string,number>;lastReceipt:number;appVersion?:string}>('diagnostics');
+
+export async function getNativeRegistrationStatus(): Promise<boolean | null> {
+  if (!isNativePushAvailable()) return null;
+  const installation = await invokeNativePush<{ key: string }>('registrationMetadata');
+  if (!installation?.key) return null;
+  const { authenticatedFetch } = await import('../lib/firebase');
+  const result = await authenticatedFetch('/api/notifications/device-status', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ installationKey: installation.key }), signal: AbortSignal.timeout(8000),
+  });
+  return result.ok ? Boolean((await result.json()).registered) : null;
+}
 
 export const acknowledgePushLink = (notificationId = '') => invokeNativePush('clearPendingDeepLink', 3000, {notificationId});

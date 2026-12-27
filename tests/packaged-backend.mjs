@@ -11,8 +11,7 @@ try {
   assert.equal(status.status, 200);
   assert.equal((await status.json()).active, false);
   const session = await fetch(`${base}/api/sandbox/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: true }) });
-  assert.equal(session.status, 200);
-  assert.equal((await session.json()).active, true);
+  assert.equal(session.status, 401);
   const blocked = await fetch(`${base}/api/emergency/dispatch`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MYJPG-Test-Mode': 'true' }, body: JSON.stringify({ locationSource: 'simulated' }) });
   assert.equal(blocked.status, 409);
   const realtime = await fetch(`${base}/api/index?__myjpg_path=realtime/stream`);

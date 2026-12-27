@@ -64,35 +64,7 @@ import {
   SmartDiscoverIllustration
 } from './SmartDiscoverIllustrations';
 
-const CARDS_CACHE_PREFIX = 'myjpg_discover_cards_v5_';
 
-function readCachedRecommendations(uid?: string | null): DiscoverRecommendation[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(`${CARDS_CACHE_PREFIX}${uid || 'guest'}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.items)) return [];
-    if (Date.now() - Number(parsed.cachedAt || 0) > 6 * 3_600_000) return [];
-    // Mandatory Food-First rule: discard stale caches whose first slide is not Food & Cafés.
-    if (!isFoodDiscoverCategory(parsed.items[0]?.candidate?.category)) return [];
-    return parsed.items as DiscoverRecommendation[];
-  } catch {
-    return [];
-  }
-}
-
-function writeCachedRecommendations(uid: string | null | undefined, items: DiscoverRecommendation[]) {
-  if (typeof window === 'undefined' || items.length === 0) return;
-  try {
-    window.localStorage.setItem(
-      `${CARDS_CACHE_PREFIX}${uid || 'guest'}`,
-      JSON.stringify({ cachedAt: Date.now(), items: items.slice(0, 10) })
-    );
-  } catch {
-    // ignore storage quota errors
-  }
-}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
@@ -176,9 +148,7 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
   );
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const [cachedFallback] = useState<DiscoverRecommendation[]>(() =>
-    readCachedRecommendations(firebaseUser?.uid)
-  );
+
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -347,36 +317,13 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
     location?.lng,
     location?.locality,
     location?.name,
+    location?.locality,
+    location?.name,
     isBengali,
     refreshTick
   ]);
 
-  const recommendations = useMemo(() => {
-    if (!config.enabled || config.killSwitch) return [];
-    if (computedRecommendations.length > 0) {
-      // Never let a stale category-only cached slide override live named listings
-      if (computedRecommendations[0]?.hasSpecificListing || cachedFallback.length === 0) {
-        return computedRecommendations;
-      }
-      if (cachedFallback[0]?.hasSpecificListing && isFoodDiscoverCategory(cachedFallback[0]?.candidate?.category)) {
-        return cachedFallback;
-      }
-      return computedRecommendations;
-    }
-    return cachedFallback;
-  }, [config.enabled, config.killSwitch, computedRecommendations, cachedFallback]);
-
-  useEffect(() => {
-    if (computedRecommendations.length > 0) {
-      // Only overwrite cache if it has real listings OR cache didn't already hold real food listings
-      const shouldPersist =
-        computedRecommendations[0]?.hasSpecificListing ||
-        !cachedFallback[0]?.hasSpecificListing;
-      if (shouldPersist) {
-        writeCachedRecommendations(firebaseUser?.uid, computedRecommendations);
-      }
-    }
-  }, [computedRecommendations, cachedFallback, firebaseUser?.uid]);
+  const recommendations = computedRecommendations;
 
   // Preserve current slide ID across background data updates
   useEffect(() => {
@@ -820,6 +767,8 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
           tabIndex={0}
           onScroll={handleTrackScroll}
           onTouchStart={pauseTemporarily}
+          onPointerDown={pauseTemporarily}
+          onFocus={pauseTemporarily}
           onKeyDown={(e) => {
             if (recommendations.length <= 1) return;
             if (e.key === 'ArrowRight') {
@@ -885,7 +834,7 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
                   type="button"
                   onClick={() => handleOpenCard(rec)}
                   aria-label={placeName}
-                  className={`relative w-full aspect-[16/9] max-h-[210px] overflow-hidden block text-left cursor-pointer ${theme.surfaceFallbackClass}`}
+                  className={`relative w-full h-27 sm:h-30 overflow-hidden block text-left cursor-pointer ${theme.surfaceFallbackClass}`}
                 >
                   {realPhotoUrl ? (
                     <img
@@ -925,7 +874,7 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
                 </button>
 
                 {/* MIDDLE + BOTTOM: Matte, consistently readable card body */}
-                <div className="flex flex-col flex-1 p-4 gap-3">
+                <div className="flex flex-col flex-1 p-3 gap-2">
                   {/* Headline */}
                   <button
                     type="button"
@@ -941,7 +890,7 @@ export const SmartDiscoverCarousel: React.FC = React.memo(() => {
                   </button>
 
                   {/* Hairline divider + Full-width real place details + Bottom action bar */}
-                  <div className="mt-auto pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-col gap-3">
+                  <div className="mt-auto pt-2 border-t border-slate-200/80 dark:border-white/10 flex flex-col gap-2">
                     <button
                       type="button"
                       onClick={() => handleOpenCard(rec)}

@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { tourismBaseline, tourismCategories, tourismQuery, tourismResearchDrafts } from '../src/data/tourismDirectory';
+import type { TourismPlaceRecord } from '../src/types/cityUpgrade';
 import { createNotificationOnce } from './notificationRecord';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -15,7 +18,6 @@ import {
   VERIFIED_LOCAL_HAATS,
   VERIFIED_PUBLIC_TRANSPORT_HUBS,
   VERIFIED_SOURCE_REGISTRY,
-  VERIFIED_TOURISM_PLACES,
   VERIFIED_WATER_SUPPLIERS
 } from '../src/data/cityUpgradeData';
 import {
@@ -410,24 +412,23 @@ router.get('/public-transport', async (_req, res) => {
   });
 });
 
+async function loadTourismDirectory() {
+  const { db } = adminServices();
+  const places = new Map([...tourismBaseline, ...tourismResearchDrafts].map(place => [place.id, place]));
+  const snapshot = await db.collection('tourism_places').limit(250).get();
+  snapshot.docs.forEach(doc => places.set(doc.id, { ...places.get(doc.id), ...doc.data(), id: doc.id } as TourismPlaceRecord));
+  return [...places.values()];
+}
+
 router.get('/tourism', async (_req, res) => {
-  let places = [...VERIFIED_TOURISM_PLACES];
   try {
-    const { db } = adminServices();
-    const snap = await db.collection('tourism_places').limit(60).get();
-    if (!snap.empty) {
-      const m = new Map(places.map((p) => [p.id, p]));
-      snap.docs.forEach((d) => m.set(d.id, { ...(d.data() as any), id: d.id }));
-      places = Array.from(m.values());
-    }
+    const places = (await loadTourismDirectory())
+      .filter(place => place.status === 'published' || place.status === undefined)
+      .map(({ approvedBy: _moderator, approvedAt: _approvedAt, ...place }) => place);
+    res.json({ places, policeStations: VERIFIED_JALPAIGURI_POLICE_STATIONS, officialTourismUrl: 'https://www.wbtourism.gov.in/' });
   } catch {
-    // baseline
+    res.status(503).json({ error: 'The tourism directory is temporarily unavailable.' });
   }
-  return res.json({
-    places,
-    policeStations: VERIFIED_JALPAIGURI_POLICE_STATIONS,
-    officialTourismUrl: 'https://www.wbtourism.gov.in/'
-  });
 });
 
 router.post('/dining/update-request', requireFirebaseUser, async (req, res) => {
@@ -505,17 +506,74 @@ router.post('/admin/local-haats', requireFirebaseUser, async (req, res) => {
   return res.json({ success: true, item: record });
 });
 
+router.get('/admin/tourism', requireFirebaseUser, async (_req, res) => {
+  if (!isServerAdmin(res.locals.firebaseUser)) return res.status(403).json({ error: 'Administrator permission required.' });
+  try { return res.json({ places: await loadTourismDirectory() }); }
+  catch { return res.status(503).json({ error: 'The tourism directory is temporarily unavailable.' }); }
+});
+
+const httpsTourismUrl = (value: unknown) => {
+  if (typeof value !== 'string' || value.length > 2000) return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+};
+
 router.post('/admin/tourism', requireFirebaseUser, async (req, res) => {
   if (!isServerAdmin(res.locals.firebaseUser)) return res.status(403).json({ error: 'Administrator permission required.' });
-  const b = req.body || {};
-  if (!b.name || !b.category || !b.locality || !b.description) {
-    return res.status(400).json({ error: 'name, category, locality, and description are required.' });
+  const body = req.body || {};
+  const field = (key: string, limit = 220) => typeof body[key] === 'string' ? body[key].trim().slice(0, limit) : '';
+  const name = field('name'), locality = field('locality'), district = field('district'), description = field('description', 900);
+  const category = field('category'), status = field('status') || 'draft';
+  const sourceUrls = Array.isArray(body.sourceUrls) ? [...new Set(body.sourceUrls.slice(0, 12).map(httpsTourismUrl).filter(Boolean))] : [];
+  const sourceUrl = httpsTourismUrl(body.sourceUrl) || sourceUrls[0] || '';
+  if (!name || !locality || !district || !description || !tourismCategories.includes(category as any) ||
+      !['draft', 'published', 'archived'].includes(status) || (status === 'published' && !sourceUrl))
+    return res.status(400).json({ error: 'Name, category, district, locality and description are required. Published places need a public HTTPS source.' });
+  const identityKey = createHash('sha256').update(`${tourismQuery(name)}|${tourismQuery(district)}`).digest('hex').slice(0, 24);
+  const id = typeof body.id === 'string' && /^[a-zA-Z0-9_-]{3,80}$/.test(body.id) ? body.id : `tour-${identityKey}`;
+  const hasCoords = typeof body.lat === 'number' && typeof body.lng === 'number' &&
+    Number.isFinite(body.lat) && Number.isFinite(body.lng) && Math.abs(body.lat) <= 90 && Math.abs(body.lng) <= 180;
+  if ((!hasCoords && body.coordinatesVerified) || (body.lat != null || body.lng != null) && !hasCoords)
+    return res.status(400).json({ error: 'Enter a valid latitude and longitude, or clear both.' });
+  const photos = Array.isArray(body.photos) ? body.photos.slice(0, 20).filter(photo =>
+    typeof photo?.path === 'string' && photo.path.startsWith(`tourism/${id}/`) && httpsTourismUrl(photo.url)
+      && new URL(photo.url).hostname === 'firebasestorage.googleapis.com') : [];
+  const cover = photos.find(photo => photo.path === body.coverPhotoPath) || photos[0];
+  const scope = tourismQuery(district) !== 'jalpaiguri' ? 'regional' : body.scope === 'town' ? 'town' : 'district';
+  const verifiedOn = field('lastVerifiedAt', 10);
+  const record = {
+    identityKey, name, nameBn: field('nameBn'), locality, district, state: field('state') || 'West Bengal',
+    category, status, scope, description, descriptionBn: field('descriptionBn', 900), fullDescription: field('fullDescription', 3500),
+    address: field('address', 500), lat: hasCoords ? body.lat : null, lng: hasCoords ? body.lng : null,
+    coordinatesVerified: body.coordinatesVerified === true && hasCoords, visitorDetailsVerified: body.visitorDetailsVerified === true,
+    visitingHours: field('visitingHours'), seasonalRestrictions: field('seasonalRestrictions', 900),
+    visitorRestrictions: field('visitorRestrictions', 900), entryFeeNote: field('entryFeeNote'), sourceName: field('sourceName'),
+    sourceUrl, sourceUrls, officialBookingUrl: httpsTourismUrl(body.officialBookingUrl), featured: body.featured === true,
+    aliases: Array.isArray(body.aliases) ? [...new Set(body.aliases.filter(value => typeof value === 'string').slice(0, 15).map(value => value.trim().slice(0, 100)).filter(Boolean))] : [],
+    photos, coverPhotoPath: cover?.path || '', photoUrl: cover?.url || '',
+    lastVerifiedAt: /^\d{4}-\d{2}-\d{2}$/.test(verifiedOn) ? verifiedOn : '',
+  };
+  try {
+    const { db } = adminServices();
+    const collection = db.collection('tourism_places');
+    const ref = collection.doc(id);
+    const duplicate = tourismBaseline.find(place => place.id !== id && tourismQuery(place.name) === tourismQuery(name) &&
+      tourismQuery(place.district) === tourismQuery(district));
+    if (duplicate) return res.status(409).json({ error: 'This attraction already exists. Edit its existing record.' });
+    const saved = await db.runTransaction(async tx => {
+      const [existing, matching] = await Promise.all([tx.get(ref), tx.get(collection.where('identityKey', '==', identityKey).limit(2))]);
+      if (matching.docs.some(document => document.id !== id)) return false;
+      tx.set(ref, { ...record, id, updatedAt: FieldValue.serverTimestamp(), ...(!existing.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
+        ...(status === 'published' ? { approvedAt: FieldValue.serverTimestamp(), approvedBy: res.locals.firebaseUser.uid } : {}) }, { merge: true });
+      return true;
+    });
+    if (!saved) return res.status(409).json({ error: 'This attraction already exists.' });
+    return res.json({ success: true, item: { ...record, id } });
+  } catch {
+    return res.status(503).json({ error: 'The attraction could not be saved. Try again.' });
   }
-  const id = typeof b.id === 'string' && /^[a-zA-Z0-9_-]{3,80}$/.test(b.id) ? b.id : `tour-${Date.now()}`;
-  const { db } = adminServices();
-  const record = { ...b, id, lastVerifiedAt: new Date().toISOString().slice(0, 10) };
-  await db.collection('tourism_places').doc(id).set(record, { merge: true });
-  return res.json({ success: true, item: record });
 });
 
 router.get('/admin/dining-update-requests', requireFirebaseUser, async (_req, res) => {

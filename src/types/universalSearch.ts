@@ -90,7 +90,7 @@ export interface UniversalSearchItem {
   romanizedAliases?: string[];
   abbreviations?: string[];
   priority?: number; // higher ranks earlier (0-100)
-  source: 'registry' | 'firestore' | 'google_places' | 'gov_data' | 'local_landmark' | 'admin';
+  source: 'registry' | 'firestore' | 'google_places' | 'gov_data' | 'local_landmark' | 'admin' | 'openstreetmap';
   placeId?: string;
   lat?: number;
   lng?: number;

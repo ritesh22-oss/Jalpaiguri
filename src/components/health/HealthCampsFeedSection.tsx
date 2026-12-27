@@ -12,7 +12,7 @@ import {
   Users
 } from 'lucide-react';
 import type { HealthCamp, HealthCampRegistration } from '../../types/healthConnect';
-import { DEFAULT_HEALTH_POSTER } from '../../services/healthConnectService';
+import { HealthServiceIllustration } from './HealthServiceIllustration';
 import { getDistance } from '../../utils/location';
 
 export type HealthCampFilter = 'all' | 'vaccination' | 'checkup' | 'diagnostic' | 'nearby' | 'upcoming';
@@ -23,6 +23,8 @@ interface HealthCampsFeedSectionProps {
   registrationsMap: Record<string, HealthCampRegistration>;
   isBengali: boolean;
   compactStrip?: boolean;
+  initialFilter?: HealthCampFilter;
+  dataState?: 'loading' | 'ready' | 'error';
   onSelectCamp: (camp: HealthCamp) => void;
   onExploreAll?: () => void;
   onOrganizeCamp: () => void;
@@ -44,11 +46,13 @@ export const HealthCampsFeedSection: React.FC<HealthCampsFeedSectionProps> = ({
   registrationsMap,
   isBengali,
   compactStrip = false,
+  initialFilter = 'all',
+  dataState = 'ready',
   onSelectCamp,
   onExploreAll,
   onOrganizeCamp
 }) => {
-  const [filter, setFilter] = useState<HealthCampFilter>('all');
+  const [filter, setFilter] = useState<HealthCampFilter>(initialFilter);
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const enriched = useMemo(() => {
@@ -68,7 +72,7 @@ export const HealthCampsFeedSection: React.FC<HealthCampsFeedSectionProps> = ({
       if (filter === 'diagnostic') return camp.category === 'Diabetes Screening' || camp.category === 'Cardiac Health';
       if (filter === 'nearby') return (distanceKm === null || distanceKm <= 15) && camp.status !== 'cancelled' && camp.status !== 'completed';
       if (filter === 'upcoming') return camp.eventDate >= todayStr && (camp.status === 'published' || camp.status === 'ongoing');
-      return compactStrip ? camp.status !== 'cancelled' && (camp.eventDate >= todayStr || camp.status === 'ongoing') : true;
+      return compactStrip ? (camp.status === 'published' && camp.eventDate >= todayStr) || camp.status === 'ongoing' : true;
     });
 
     return list.sort((a, b) => {
@@ -100,12 +104,8 @@ export const HealthCampsFeedSection: React.FC<HealthCampsFeedSectionProps> = ({
           className="text-left flex-1 flex flex-col cursor-pointer group"
         >
           <div className="relative aspect-[16/9] bg-sky-50 dark:bg-white/5 overflow-hidden w-full">
-            <img
-              src={camp.bannerUrl || DEFAULT_HEALTH_POSTER}
-              alt={camp.title}
-              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-              loading="lazy"
-            />
+            {camp.bannerUrl ? <img src={camp.bannerUrl} alt={camp.title} className="h-full w-full object-cover" loading="lazy" />
+              : <HealthServiceIllustration kind="camps" className="mx-auto mt-8 h-20 w-20 text-sky-600" />}
             <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
               <span
                 className={`px-2 py-0.5 rounded-md border text-[11px] font-bold capitalize shadow-xs ${
@@ -247,22 +247,15 @@ export const HealthCampsFeedSection: React.FC<HealthCampsFeedSectionProps> = ({
         </div>
       )}
 
-      {filtered.length === 0 ? (
-        <div className="rounded-[24px] bg-white dark:bg-[#0F1E3A] border border-sky-100 dark:border-white/10 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-4">
-          <img
-            src={DEFAULT_HEALTH_POSTER}
-            alt="Health camp illustration"
-            className="w-full sm:w-44 aspect-[16/9] object-cover rounded-2xl border border-sky-100 dark:border-white/10 shrink-0"
-          />
-          <div className="space-y-2 text-center sm:text-left flex-1">
+      {dataState !== 'ready' ? <p role="status" className="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700">
+        {dataState === 'loading' ? 'Loading verified health camps…' : 'Unable to load verified health camps.'}
+      </p> : filtered.length === 0 ? (
+        <div className="rounded-[24px] bg-white dark:bg-[#0F1E3A] border border-sky-100 dark:border-white/10 p-3 flex items-center gap-3">
+          <HealthServiceIllustration kind="camps" className="h-18 w-18 shrink-0 text-sky-600" />
+          <div className="space-y-1 flex-1">
             <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              {isBengali ? 'বর্তমানে এই ফিল্টারে কোনো স্বাস্থ্য শিবির নেই' : 'No health camps listed for this filter'}
+              {isBengali ? 'বর্তমানে এই ফিল্টারে কোনো স্বাস্থ্য শিবির নেই' : filter === 'all' || filter === 'upcoming' ? 'No upcoming verified health camps' : 'No verified health camps match this filter'}
             </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {isBengali
-                ? 'আপনার হাসপাতাল, ক্লাব বা সংস্থার স্বাস্থ্য শিবির বা টিকাদান ক্যাম্প জমা দিন।'
-                : 'Organizing a health check-up or vaccination camp in Jalpaiguri? Submit your event details for verification.'}
-            </p>
             <button
               type="button"
               onClick={onOrganizeCamp}

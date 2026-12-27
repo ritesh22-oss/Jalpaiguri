@@ -15,7 +15,7 @@ test('Jalpaiguri is inside and all outside presets are excluded in both coverage
 });
 test('test mode blocks production operations immediately and reset restores operations', () => {
   setDeveloperTestMode(true);
-  assert.throws(assertProductionOperation, /Public sandbox/);
+  assert.throws(assertProductionOperation, /Developer test mode/);
   setDeveloperTestMode(false);
   assert.doesNotThrow(assertProductionOperation);
 });
@@ -66,7 +66,7 @@ test('simulated contact actions and Firestore writes stay local without contacti
     assert.equal(contacts, 0);
     assert.equal(sandboxRecords.length - before, 5);
     setDeveloperTestMode(true, false);
-    assert.throws(assertProductionOperation, /Public sandbox/);
+    assert.throws(assertProductionOperation, /Developer test mode/);
     // Auth-service uncertainty cannot take national telephone resources offline.
     openResidentContact('tel:112');
     assert.equal(contacts, 1); // Stub only; never opens a real dialer.

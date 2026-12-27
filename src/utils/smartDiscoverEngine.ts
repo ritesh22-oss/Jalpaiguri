@@ -1,3 +1,6 @@
+import { hasProviderFoodType } from './foodIdentity';
+import { readableAddress } from './placeAddress';
+import { calculateHaversineDistance } from './serviceArea';
 import {
   ALL_DISCOVER_CATEGORIES,
   CATEGORY_LABELS,
@@ -426,14 +429,7 @@ export function getTimeContextScore(category: DiscoverCategoryId, istHour: numbe
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return calculateHaversineDistance(lat1, lng1, lat2, lng2);
 }
 
 function pickRealPhotoUrl(item: Record<string, any>): string | undefined {
@@ -514,7 +510,7 @@ function hasValidCoords(lat?: number, lng?: number): boolean {
 }
 
 function pickCleanLocality(item: Record<string, any>): string | undefined {
-  const raw = item.locality || item.area || item.shortFormattedAddress || item.address;
+  const raw = [item.locality, item.area, item.shortFormattedAddress, item.address].map(readableAddress).find(Boolean);
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
@@ -580,6 +576,7 @@ export function pickDiscoverIllustrationAssetId(
   istHour: number
 ): string {
   const text = `${candidate.title || ''} ${candidate.subtitle || ''}`.toLowerCase();
+  if (candidate.category === 'government' && /certificate|সনদ/.test(text)) return 'government_certificate';
   const isMorning = istHour >= 6 && istHour < 11;
   const isAfternoon = istHour >= 11 && istHour < 16;
   const isEvening = istHour >= 16 && istHour < 21;
@@ -741,7 +738,7 @@ export function resolveDiscoverDeepLink(rawDeepLink?: string | null): { view: st
   if (queryPart) {
     const sp = new URLSearchParams(queryPart);
     sp.forEach((v, k) => {
-      if (['id', 'restaurantId', 'shopId', 'workerId', 'postId', 'jobId', 'rentalId', 'category', 'newsId', 'locality'].includes(k)) {
+      if (['id', 'restaurantId', 'shopId', 'workerId', 'postId', 'jobId', 'rentalId', 'category', 'newsId', 'locality', 'schemeId', 'campId'].includes(k)) {
         params[k] = v.slice(0, 120);
       }
     });
@@ -906,7 +903,8 @@ export function buildDiscoverCandidates(
     const addFoodCandidate = (r: Restaurant, isOwnerEntry: boolean) => {
       if (!r?.id || !isValidSpecificListingName(r.name)) return;
       if (!isListingActive(r as any, nowMs)) return;
-      if ((r as any).isClosed === true) return;
+      if (r.isClosed || ['CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY'].includes(r.businessStatus || '')) return;
+      if (r.source === 'gemini_search' || (r.source === 'google_places' || r.placeId?.startsWith('ChIJ')) && !hasProviderFoodType(r.primaryType, r.types)) return;
 
       const cleanPlaceId = (r as any).placeId ? String((r as any).placeId).replace(/^gp_/, '') : '';
       const normName = r.name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -921,7 +919,7 @@ export function buildDiscoverCandidates(
       if (normName) seenNameCoords.add(coordKey);
 
       const multiCats = Array.isArray((r as any).categories) ? (r as any).categories.join(' ') : '';
-      const catText = `${r.category || ''} ${multiCats} ${r.name}`.toLowerCase();
+      const catText = `${r.category || ''} ${multiCats}`.toLowerCase();
       const isStreet = /(street|bakery|bake|cake|pastry|snack|sweet|mishti|mithai|tea|chai|\bcha\b|cafe|café|coffee|momo|roll|fast food|ice cream|dessert|fuchka|phuchka|tiffin|breakfast)/.test(catText);
       const category: DiscoverCategoryId = isStreet ? 'street_food' : 'dining';
       if (!allowed.has(category)) return;
@@ -1217,7 +1215,7 @@ export function buildDiscoverCandidates(
         sourceLabel: 'Verified Public Guide',
         verifiedFresh: true,
         route: 'government',
-        routeParams: isScholarship ? { category: 'Scholarships' } : undefined,
+        routeParams: { schemeId: sc.id },
         illustrationUrl: config.approvedIllustrations[category]
       });
       populatedCategories.add(category);
@@ -1318,7 +1316,7 @@ function getDecayedInterestScore(
 
 function formatDistanceBadge(distanceKm?: number): string | undefined {
   if (typeof distanceKm !== 'number' || !Number.isFinite(distanceKm)) return undefined;
-  if (distanceKm < 1) return `${Math.max(50, Math.round(distanceKm * 1000))} m`;
+  if (distanceKm < 1) return `${Math.round(distanceKm * 1000)} m`;
   return `${distanceKm.toFixed(1)} km`;
 }
 
@@ -1503,7 +1501,7 @@ function buildCatchyHeadlines(
     ],
     government: [
       'আপনার জন্য কোনো সরকারি Scheme আছে কি?',
-      'সরকারি Certificate বা Service Guide Check করুন!'
+      'সরকারি পরিষেবা ও প্রকল্পের তথ্য দেখুন।'
     ],
     scholarships: [
       'পড়াশোনার জন্য সরকারি Scholarship আছে কিনা দেখুন!',
@@ -1597,9 +1595,10 @@ export function buildMultilingualCopy(
   }
 
   const catchy = buildCatchyHeadlines(candidate, opts.istHour, loc);
-  const headlineEn = pickNonRepeating(catchy.en, recent);
-  const headlineBn = pickNonRepeating(catchy.bn, recent);
-  const headlineBanglish = pickNonRepeating(catchy.banglish, recent);
+  const namedService = candidate.kind === 'listing' && (candidate.category === 'government' || candidate.category === 'scholarships');
+  const headlineEn = namedService ? candidate.title : pickNonRepeating(catchy.en, recent);
+  const headlineBn = namedService ? (candidate.titleBn || candidate.title) : pickNonRepeating(catchy.bn, recent);
+  const headlineBanglish = namedService ? candidate.title : pickNonRepeating(catchy.banglish, recent);
 
   if (candidate.kind === 'listing') {
     const partsEn = [candidate.subtitle || meta.en];

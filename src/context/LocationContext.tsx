@@ -1,20 +1,24 @@
-import { startForegroundGps } from '../services/foregroundGps';
+import { hasNativeGpsPermission, startForegroundGps } from '../services/foregroundGps';
 import { apiBaseUrl } from '../lib/apiUrl';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { setDeveloperTestMode } from '../lib/developerTestMode';
 import { clearLegacySandbox, type SandboxSession } from '../lib/publicSandbox';
+import { browserDeviceFix, describeDeviceFix, isFreshDeviceFix, type DeviceFix, type LocationPoint } from '../services/locationSelection';
 import { resolveDeviceAddress } from '../services/deviceAddress';
 import { UserLocation, LocationStatus } from '../types';
-import { SERVICE_AREA_MODE, overlapsCityBoundary, validateServiceArea, calculateHaversineDistance, formatDistanceString, ServiceAreaMode, ServiceAreaValidationResult } from '../utils/serviceArea';
+import { SERVICE_AREA_MODE, JALPAIGURI_CITY_BOUNDARY, overlapsCityBoundary, validateServiceArea, calculateHaversineDistance, formatDistanceString, ServiceAreaMode, ServiceAreaValidationResult } from '../utils/serviceArea';
 import { JALPAIGURI_LOCALITIES, LocalityInfo } from '../data/jalpaiguriLocalities';
 
 export interface ExtendedUserLocation extends UserLocation {
+  selectedAt?: string; userConfirmed?: boolean; confidence?: LocationPoint['confidence'];
+  precision?: LocationPoint['precision']; source?: LocationPoint['source']; providerId?: string;
   city?: string; district?: string; state?: string; country?: string; pincode?: string; road?: string;
   accuracy?: number; altitude?: number | null; speed?: number | null; heading?: number | null;
   locationSource?: 'gps' | 'manual' | 'simulated'; isLowAccuracy?: boolean; accuracyWarning?: string | null;
   serviceAreaStatus?: 'inside' | 'outside';
+  houseNumber?: string; premise?: string; subpremise?: string; neighbourhood?: string; sublocality?: string; confirmed?: boolean;
   addressDetails?: { road?: string; neighbourhood?: string; suburb?: string; city?: string; district?: string; state?: string; postcode?: string; country?: string };
 }
 interface LocationContextType {
@@ -24,6 +28,10 @@ interface LocationContextType {
   simulatedCoverageStatus: 'INSIDE' | 'OUTSIDE' | null;
   locationPermission: PermissionState | 'unknown';
   selectedMapLocation: ExtendedUserLocation | null;
+  deviceFix: DeviceFix | null;
+  acquireSelectorFix: () => Promise<DeviceFix>;
+  confirmLocation: (point: LocationPoint) => void;
+  clearLocationSelection: () => void;
   location: ExtendedUserLocation | null;
   effectiveLocation: ExtendedUserLocation | null;
   activeMapLocation: ExtendedUserLocation | null;
@@ -35,7 +43,6 @@ interface LocationContextType {
   addressStatus: 'idle' | 'loading' | 'resolved' | 'failed'; addressError: string | null;
   retryRealAddress: () => Promise<void>;
   serviceAreaMode: ServiceAreaMode; testCoverageMode: ServiceAreaMode;
-  setServiceAreaMode: (mode: ServiceAreaMode) => void;
   serviceAreaStatus: 'inside' | 'outside' | 'pending';
   serviceAreaValidation: ServiceAreaValidationResult | null; isWithinServiceRegion: boolean; distanceToServiceRegionKm: number;
   isLocationSelectorOpen: boolean; setIsLocationSelectorOpen: (open: boolean) => void;
@@ -44,9 +51,8 @@ interface LocationContextType {
   requestRealDeviceLocation: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
   returnToRealGps: () => Promise<{ success: boolean; locality?: string; location?: ExtendedUserLocation; error?: string }>;
   refreshLocation: () => Promise<{ success: boolean; locality?: string; error?: string }>;
-  setManualLocation: (loc: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string }) => void;
-  setSimulatedLocation: (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => Promise<void>;
-  setCustomSimulatedLocation: (lat: number, lng: number) => Promise<void>;
+  setManualLocation: (loc: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string; confirmed?: boolean }) => void;
+  setSimulatedLocation: (preset: 'JALPAIGURI' | 'RESET') => Promise<void>;
   developerAuthPending: boolean; canUseDevSimulation: boolean; isSimulating: boolean; sandboxMode: boolean;
   sandboxError: string | null; serverSandboxLocked: boolean;
   getDistanceTo: (lat: number, lng: number) => { distanceKm: number; distanceText: string };
@@ -96,10 +102,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [addressStatus, setAddressStatus] = useState<'idle' | 'loading' | 'resolved' | 'failed'>('idle');
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [pendingMode, setPendingMode] = useState<ServiceAreaMode>(sandbox?.mode || SERVICE_AREA_MODE);
-  const modeRef = useRef(pendingMode); modeRef.current = pendingMode;
   const [sandboxError, setSandboxError] = useState<string | null>(null);
   const [serverSandboxLocked, setServerSandboxLocked] = useState(Boolean(sandbox));
+  const [authorizedDeveloper, setAuthorizedDeveloper] = useState<string | null>(null);
   const [developerAuthPending, setSandboxAuthPending] = useState(false);
   const [transitionState, setTransitionState] = useState<'IDLE' | 'TEST_INITIALIZING' | 'TEST_EXITING'>('IDLE');
   const [isLocationSelectorOpen, setIsLocationSelectorOpen] = useState(false);
@@ -109,6 +114,8 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const selection = useRef(0);
   const activating = useRef(false);
   const gpsGeneration = useRef(0);
+  const nativeSelectorFix = useRef<((fix: DeviceFix | Error) => void) | null>(null);
+  const denied = useRef(false);
   const addressGeneration = useRef(0);
   const lastAddressLookup = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const revalidate = useRef<() => void>(() => {});
@@ -127,7 +134,6 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     sandboxRef.current = session;
     setSandbox(session);
     setDeveloperTestMode(Boolean(session));
-    if (session) setManualLocationState(null);
   }, []);
 
   // Authentication changes bind safety to a verified UID, never clear simulation
@@ -143,38 +149,51 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (shouldRevalidate && !sandboxRef.current && !globalThis.document?.hidden) revalidate.current();
       uid = user?.uid;
       const current = ++generation;
-      if (sandboxRef.current) {
-        setDeveloperTestMode(true);
-        setSandboxAuthPending(Boolean(user));
-        try {
-          await syncSession(true, user);
-          if (alive && current === generation) { setServerSandboxLocked(Boolean(user)); setSandboxError(null); }
-        } catch (error) {
-          if (alive && current === generation) setSandboxError((error as Error).message);
-        } finally {
-          if (alive && current === generation) setSandboxAuthPending(false);
+      const currentUid = user?.uid || null;
+      if (shouldRevalidate) {
+        selection.current++;
+        setAuthorizedDeveloper(null);
+        if (sandboxRef.current || activating.current) {
+          activating.current = false;
+          updateSandbox(null);
+          setTransitionState('IDLE');
         }
-      } else {
-        setSandboxAuthPending(false);
-        const intent = selection.current;
-        try {
-          const base = apiBaseUrl();
-          const response = await fetch(`${base}/api/sandbox/status`, { headers: user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {}, cache: 'no-store', signal: AbortSignal.timeout(10000) });
-          const data = await response.json();
-          if (alive && current === generation && !sandboxRef.current && intent === selection.current && response.ok) {
-            // A server-side lock from an earlier app session must not reactivate
-            // simulation. Clear it and start this app session in real GPS mode.
-            if (data.active === true) await syncSession(false, user);
-            if (alive && current === generation && intent === selection.current && !sandboxRef.current) {
-              setServerSandboxLocked(false);
-              setDeveloperTestMode(false);
-            }
+      }
+      setSandboxAuthPending(Boolean(user));
+      try {
+        const base = apiBaseUrl();
+        const response = await fetch(`${base}/api/sandbox/status`, {
+          headers: user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {},
+          cache: 'no-store', signal: AbortSignal.timeout(10000),
+        });
+        const data = await response.json();
+        if (!alive || current !== generation || !response.ok) return;
+        setAuthorizedDeveloper(data.authorized === true ? currentUid : null);
+        if (sandboxRef.current && data.authorized !== true) {
+          selection.current++;
+          updateSandbox(null);
+        }
+        if (!sandboxRef.current && !activating.current && data.active === true) await syncSession(false, user);
+        if (alive && current === generation && !sandboxRef.current && !activating.current) {
+          setServerSandboxLocked(false);
+          setDeveloperTestMode(false);
+        }
+      } catch {
+        if (alive && current === generation && user) {
+          setAuthorizedDeveloper(null);
+          if (sandboxRef.current) {
+            selection.current++;
+            updateSandbox(null);
+            setServerSandboxLocked(true);
+            setDeveloperTestMode(true, false);
           }
-        } catch { /* Normal location detection never depends on this status lookup. */ }
+        }
+      } finally {
+        if (alive && current === generation) setSandboxAuthPending(false);
       }
     });
     return () => { alive = false; unsubscribe(); };
-  }, [syncSession]);
+  }, [syncSession, updateSandbox]);
 
   const resolveAddress = useCallback(async (point: ExtendedUserLocation, gpsVersion: number) => {
     const version = ++addressGeneration.current;
@@ -193,7 +212,10 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (version !== addressGeneration.current || gpsVersion !== gpsGeneration.current) return;
       // This updates ONLY the real GPS record. Active simulation is independent.
       if (!realRef.current) return;
-      const resolved = { ...realRef.current, ...address, locationSource: 'gps' as const };
+      const fix = { lat: point.lat, lng: point.lng, accuracyM: point.accuracy!, timestamp: Date.parse(point.updatedAt || '') };
+      const description = describeDeviceFix(fix, address, overlapsCityBoundary(point.lat, point.lng, fix.accuracyM));
+      const resolved = { ...realRef.current, ...address, name: description.point.name, locality: description.point.locality,
+        road: description.point.road, source: 'gps' as const, confidence: description.point.confidence, precision: description.point.precision, locationSource: 'gps' as const };
       realRef.current = resolved;
       setRealLocation(resolved);
       if (import.meta.env?.DEV) console.debug('[location] address resolved', { source: address.source });
@@ -213,15 +235,18 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (version !== gpsGeneration.current) return null;
     const { latitude: lat, longitude: lng, accuracy, altitude, speed, heading } = position.coords;
     const age = Date.now() - position.timestamp;
+    const fix = { lat, lng, accuracyM: accuracy, timestamp: position.timestamp };
+    if (isFreshDeviceFix(fix)) nativeSelectorFix.current?.(fix);
     if (!validPoint(lat, lng) || !Number.isFinite(age) || age < -1000 || age >= 60000 ||
         !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 150) return null;
     if (overlapsCityBoundary(lat, lng, accuracy)) return null;
     const previous = realRef.current;
+    if (previous?.updatedAt && position.timestamp < Date.parse(previous.updatedAt)) return previous;
     const reuseAddress = previous && previous.name !== coordinateName(previous.lat, previous.lng) && calculateHaversineDistance(previous.lat, previous.lng, lat, lng) <= 0.05;
     const point: ExtendedUserLocation = { lat, lng, accuracy, altitude, speed, heading, name: coordinateName(lat, lng), locality: '',
-      city: '', district: '', state: '', country: '', locationSource: 'gps', isApproximate: false,
-      isLowAccuracy: accuracy > 1000, serviceAreaStatus: validateServiceArea(lat, lng, SERVICE_AREA_MODE).serviceAreaStatus, updatedAt: new Date(position.timestamp).toISOString() };
-    if (reuseAddress) Object.assign(point, { name: previous.name, locality: previous.locality, city: previous.city, district: previous.district, state: previous.state, country: previous.country, pincode: previous.pincode, road: previous.road });
+      city: '', district: '', state: '', country: '', locationSource: 'gps', isApproximate: accuracy > 30,
+      isLowAccuracy: accuracy > 30, serviceAreaStatus: validateServiceArea(lat, lng, SERVICE_AREA_MODE).serviceAreaStatus, updatedAt: new Date(position.timestamp).toISOString() };
+    if (reuseAddress) Object.assign(point, { name: previous.name, locality: previous.locality, city: previous.city, district: previous.district, state: previous.state, country: previous.country, pincode: previous.pincode, road: previous.road, houseNumber: previous.houseNumber, premise: previous.premise, subpremise: previous.subpremise, neighbourhood: previous.neighbourhood, sublocality: previous.sublocality });
     realRef.current = point;
     setRealLocation(point); setRealStatus('found'); setErrorMessage(null);
     const last = lastAddressLookup.current;
@@ -248,22 +273,27 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const requestRealDeviceLocation = useCallback(() => {
     stopLiveTracking();
     const version = gpsGeneration.current;
-    setManualLocationState(null);
     return new Promise<{ success: boolean; location?: ExtendedUserLocation; locality?: string; error?: string }>(resolve => {
       const fail = (code: number, message: string) => {
         if (version !== gpsGeneration.current) return;
-        if (code === 1) setPermissionState('denied');
+        if (code === 1) {
+          denied.current = true;
+          setPermissionState('denied');
+          stopLiveTracking();
+          nativeSelectorFix.current?.(Object.assign(new Error(message), { code }));
+        }
         invalidate(code === 1 ? 'permission_denied' : code === 3 ? 'timeout' : 'unavailable', message);
         if (import.meta.env?.DEV) console.debug('[location] acquisition error', { code });
         resolve({ success: false, error: message });
       };
-      const initialTimeout = setTimeout(() => fail(3, 'Location timed out. Check device location settings and retry.'), 20000);
+      const initialTimeout = setTimeout(() => fail(3, 'Location timed out. Check device location settings and retry.'), 12000);
       let latestTimestamp = 0;
       const unsubscribe = startForegroundGps(position => {
         if (version !== gpsGeneration.current || position.timestamp < latestTimestamp) return;
         clearTimeout(initialTimeout);
         const point = applyGps(position, version);
         if (!point) return fail(2, 'A fresh precise location is required. Enable precise location and retry.');
+        denied.current = false;
         setPermissionState('granted');
         latestTimestamp = position.timestamp;
         clearTimeout(expire.current);
@@ -275,39 +305,80 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       stopProvider.current = () => { clearTimeout(initialTimeout); unsubscribe(); resolve({ success: false }); };
     });
   }, [applyGps, invalidate, stopLiveTracking]);
-  revalidate.current = requestRealDeviceLocation;
+  revalidate.current = () => { if (!denied.current && realRef.current) void requestRealDeviceLocation(); };
+  const acquireSelectorFix = useCallback(() => {
+    if (!(window as Window & { MYJPGGps?: unknown }).MYJPGGps) return browserDeviceFix();
+    nativeSelectorFix.current?.(new Error('A newer location request started.'));
+    return new Promise<DeviceFix>((resolve, reject) => {
+      const timeout = setTimeout(() => finish(new Error('Location timed out. Try again or choose on the map.')), 12000);
+      const finish = (fix: DeviceFix | Error) => {
+        clearTimeout(timeout);
+        nativeSelectorFix.current = null;
+        if (fix instanceof Error) reject(fix);
+        else resolve(fix);
+      };
+      nativeSelectorFix.current = finish;
+      if (!stopProvider.current) void requestRealDeviceLocation();
+    });
+  }, [requestRealDeviceLocation]);
   useEffect(() => {
     const visible = () => typeof document === 'undefined' || !document.hidden;
-    const resume = () => { if (visible()) void requestRealDeviceLocation(); else stopLiveTracking(); };
-    resume();
     let alive = true;
     let permission: PermissionStatus | undefined;
-    void navigator.permissions?.query({name: 'geolocation'}).then(result => {
-      if (alive) { permission = result; result.addEventListener('change', resume); }
-    }).catch(() => {});
+    const native = Boolean((window as Window & { MYJPGGps?: unknown }).MYJPGGps);
+    const resume = () => {
+      if (!visible()) { stopLiveTracking(); return; }
+      if (denied.current || stopProvider.current) return;
+      if (native) {
+        void hasNativeGpsPermission().then(granted => {
+          if (!alive || !visible() || stopProvider.current || denied.current) return;
+          if (granted) void requestRealDeviceLocation();
+          else setRealStatus('permission_request');
+        });
+      } else if (permission?.state === 'granted') void requestRealDeviceLocation();
+      else setRealStatus('permission_request');
+    };
+    const permissionChanged = () => {
+      if (native) return;
+      denied.current = permission?.state === 'denied';
+      if (denied.current) {
+        stopLiveTracking();
+        setPermissionState('denied');
+        invalidate('permission_denied', 'Location permission is turned off.');
+      } else if (permission?.state === 'granted' && !stopProvider.current) resume();
+    };
+    if (native || !navigator.permissions) resume();
+    else void navigator.permissions.query({ name: 'geolocation' }).then(result => {
+      if (!alive) return;
+      permission = result;
+      result.addEventListener('change', permissionChanged);
+      if (result.state === 'denied') permissionChanged();
+      else resume();
+    }).catch(() => { if (alive) resume(); });
     globalThis.document?.addEventListener('visibilitychange', resume);
     window.addEventListener?.('pagehide', stopLiveTracking);
     window.addEventListener?.('pageshow', resume);
     return () => {
       alive = false; stopLiveTracking();
-      permission?.removeEventListener('change', resume);
+      nativeSelectorFix.current?.(new Error('Location request was closed.'));
+      permission?.removeEventListener('change', permissionChanged);
       globalThis.document?.removeEventListener('visibilitychange', resume);
       window.removeEventListener?.('pagehide', stopLiveTracking);
       window.removeEventListener?.('pageshow', resume);
     };
-  }, [requestRealDeviceLocation, stopLiveTracking]);
+  }, [requestRealDeviceLocation, stopLiveTracking, invalidate]);
   const retryRealAddress = useCallback(async () => {
     if (realRef.current) await resolveAddress(realRef.current, gpsGeneration.current);
     else await requestRealDeviceLocation();
   }, [resolveAddress, requestRealDeviceLocation]);
   const returnToRealGps = useCallback(async () => {
     selection.current++;
+    const intent = selection.current;
     if (sandboxRef.current || serverSandboxLocked || activating.current) {
       console.info('[LOCATION SIM] state transition -> TEST_EXITING');
       setTransitionState('TEST_EXITING');
       activating.current = false;
       updateSandbox(null);
-      setPendingMode(SERVICE_AREA_MODE);
       setServerSandboxLocked(true);
       setDeveloperTestMode(true, false);
       const current = selection.current;
@@ -322,7 +393,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSandboxError(error.message);
       });
     }
-    return requestRealDeviceLocation();
+    const result = await requestRealDeviceLocation();
+    if (result.success && intent === selection.current) setManualLocationState(null);
+    return result;
   }, [requestRealDeviceLocation, syncSession, updateSandbox, serverSandboxLocked]);
   useEffect(() => {
     const reset = () => { void returnToRealGps(); };
@@ -336,77 +409,73 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.info('[LOCATION SIM] Ignoring duplicate test mode activation while initializing.');
       return;
     }
+    const user = auth.currentUser;
+    if (!user || user.uid !== authorizedDeveloper) throw new Error('Administrator permission required.');
     const current = ++selection.current;
     activating.current = true;
     setTransitionState('TEST_INITIALIZING');
     setSandboxError(null);
-    console.info('[LOCATION SIM] state transition -> TEST_INITIALIZING', { source, mode: modeRef.current });
+    console.info('[LOCATION SIM] state transition -> TEST_INITIALIZING', { source, mode: SERVICE_AREA_MODE });
 
-    // Local read-only sandbox activation is strictly decoupled from remote network
-    // requests so testing works even if the Vercel backend, Firebase, or geocoding
-    // endpoints are temporarily unavailable. Production writes stay blocked locally.
-    const validation = validateServiceArea(target.lat, target.lng, modeRef.current);
-    const session: SandboxSession = {
-      mode: modeRef.current,
-      location: { ...target, locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() },
-    };
-    updateSandbox(session);
-    setTransitionState('IDLE');
-    activating.current = false;
-    console.info('[LOCATION SIM] state transition -> DEVELOPER_TEST', {
-      source,
-      mode: modeRef.current,
-      simulatedCoverage: validation.serviceAreaStatus.toUpperCase(),
-    });
-
-    // Best-effort background sync of the server-side write lock. Never blocks or
-    // reverts local read-only sandbox exploration if the backend is unavailable.
-    void syncSession(true).then(() => {
-      if (current !== selection.current) return;
-      setServerSandboxLocked(Boolean(auth.currentUser));
-      setSandboxError(null);
-    }).catch((error: any) => {
-      if (current !== selection.current) return;
-      console.warn('[LOCATION SIM] background sandbox write-lock sync unavailable; staying in local read-only test mode', {
-        source,
-        httpStatus: error?.httpStatus ?? null,
-        backendCode: error?.backendCode ?? error?.message ?? 'UNAVAILABLE',
+    try {
+      await syncSession(true, user);
+      if (current !== selection.current || auth.currentUser?.uid !== user.uid) return;
+      setServerSandboxLocked(true);
+      updateSandbox({
+        mode: SERVICE_AREA_MODE,
+        location: { ...target, locationSource: 'simulated', isApproximate: false, updatedAt: new Date().toISOString() },
       });
-      setSandboxError('Local read-only test mode active. Production operations remain disabled.');
-    });
-  }, [updateSandbox, syncSession]);
-  const setSimulatedLocation = useCallback(async (preset: 'JALPAIGURI' | 'CHENNAI' | 'KOLKATA' | 'SILIGURI' | 'RESET') => {
+    } catch (error) {
+      if (current === selection.current) setSandboxError((error as Error).message);
+      throw error;
+    } finally {
+      if (current === selection.current) {
+        activating.current = false;
+        setTransitionState('IDLE');
+      }
+    }
+  }, [authorizedDeveloper, updateSandbox, syncSession]);
+  const setSimulatedLocation = useCallback(async (preset: 'JALPAIGURI' | 'RESET') => {
     if (preset === 'RESET') {
       const result = await returnToRealGps();
       if (!result.success) throw new Error(result.error || 'Unable to detect the real device location.');
       return;
     }
-    const presets = {
-      JALPAIGURI: { locality: 'Jalpaiguri', city: 'Jalpaiguri', district: 'Jalpaiguri', state: 'West Bengal', lat: 26.5265, lng: 88.7230 },
-      CHENNAI: { locality: 'Chennai', city: 'Chennai', district: 'Chennai', state: 'Tamil Nadu', lat: 13.0827, lng: 80.2707 },
-      KOLKATA: { locality: 'Kolkata', city: 'Kolkata', district: 'Kolkata', state: 'West Bengal', lat: 22.5726, lng: 88.3639 },
-      SILIGURI: { locality: 'Siliguri', city: 'Siliguri', district: 'Darjeeling', state: 'West Bengal', lat: 26.7271, lng: 88.3953 }
-    };
-    const target = presets[preset];
-    await activate({ ...target, name: `${target.locality} (Test location)`, country: 'India' });
+    if (preset !== 'JALPAIGURI') throw new Error('Choose the predefined Jalpaiguri test location.');
+    await activate({ ...JALPAIGURI_CITY_BOUNDARY.center, name: 'Jalpaiguri (Test location)', locality: 'Jalpaiguri',
+      city: 'Jalpaiguri', district: 'Jalpaiguri', state: 'West Bengal', country: 'India' });
   }, [activate, returnToRealGps]);
-  const setCustomSimulatedLocation = useCallback(async (lat: number, lng: number) => activate({ lat, lng, name: 'Custom test location', locality: 'Custom' }), [activate]);
-  const setServiceAreaMode = useCallback((mode: ServiceAreaMode) => {
-    if (!['JALPAIGURI_CITY', 'JALPAIGURI_DISTRICT'].includes(mode)) return;
-    setPendingMode(mode); modeRef.current = mode;
-    if (sandboxRef.current) updateSandbox({ ...sandboxRef.current, mode });
-  }, [updateSandbox]);
-  const setManualLocation = useCallback((point: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string }) => {
+  const setManualLocation = useCallback((point: LocalityInfo | { name: string; locality: string; lat: number; lng: number; city?: string; state?: string; confirmed?: boolean }) => {
     if (sandboxRef.current || !validPoint(point.lat, point.lng)) return;
     setManualLocationState({ ...point, locality: 'shortName' in point ? point.shortName : point.locality, locationSource: 'manual', isApproximate: true, updatedAt: new Date().toISOString() });
     setIsLocationSelectorOpen(false);
   }, []);
 
+  const confirmLocation = useCallback((point: LocationPoint) => {
+    if (sandboxRef.current || !validPoint(point.lat, point.lng)) return;
+    selection.current++;
+    const selectedAt = new Date().toISOString();
+    setManualLocationState({
+      ...point, confirmed: true, userConfirmed: true, selectedAt, updatedAt: selectedAt,
+      locationSource: point.source === 'gps' ? 'gps' : 'manual',
+      isApproximate: point.precision === 'approximate',
+    });
+    setIsLocationSelectorOpen(false);
+  }, []);
+  const clearLocationSelection = useCallback(() => {
+    selection.current++;
+    setManualLocationState(null);
+  }, []);
+  const deviceFix = realLocation?.updatedAt && typeof realLocation.accuracy === 'number' ? {
+    lat: realLocation.lat, lng: realLocation.lng, accuracyM: realLocation.accuracy, timestamp: Date.parse(realLocation.updatedAt),
+  } : null;
   const isSimulating = Boolean(sandbox);
-  const activeMapLocation: ExtendedUserLocation | null = sandbox?.location || realLocation;
-  const location = activeMapLocation;
+  const location: ExtendedUserLocation | null = sandbox?.location || (manualLocation?.confirmed ? manualLocation : realLocation);
+  const activeMapLocation = location;
   const serviceAreaMode = sandbox?.mode || SERVICE_AREA_MODE;
-  const serviceAreaValidation = activeMapLocation ? validateServiceArea(activeMapLocation.lat, activeMapLocation.lng, serviceAreaMode) : null;
+  // Availability of resident services is determined independently of the browsing origin.
+  const coverageOrigin = sandbox?.location || realLocation;
+  const serviceAreaValidation = coverageOrigin ? validateServiceArea(coverageOrigin.lat, coverageOrigin.lng, serviceAreaMode) : null;
   const serviceAreaStatus = !sandbox && realStatus !== 'found' ? (realStatus === 'detecting' ? 'pending' : 'outside') : serviceAreaValidation?.serviceAreaStatus || 'outside';
   const realValidation = realLocation ? validateServiceArea(realLocation.lat, realLocation.lng, SERVICE_AREA_MODE) : null;
   const realCoverageStatus: 'CHECKING' | 'INSIDE' | 'OUTSIDE' | 'UNKNOWN' = realStatus === 'detecting' ? 'CHECKING' : realStatus !== 'found' || !realValidation ? 'UNKNOWN' : realValidation.serviceAreaStatus === 'inside' ? 'INSIDE' : 'OUTSIDE';
@@ -420,17 +489,17 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? 'DEVELOPER_TEST'
           : 'REAL_GPS';
   const getDistanceTo = useCallback((lat: number, lng: number) => {
-    if (!activeMapLocation) return { distanceKm: Number.NaN, distanceText: 'Location unavailable' };
-    const distanceKm = calculateHaversineDistance(activeMapLocation.lat, activeMapLocation.lng, lat, lng);
+    if (!location) return { distanceKm: Number.NaN, distanceText: 'Location unavailable' };
+    const distanceKm = calculateHaversineDistance(location.lat, location.lng, lat, lng);
     return { distanceKm, distanceText: formatDistanceString(distanceKm) };
-  }, [activeMapLocation]);
-  return <LocationContext.Provider value={{ locationPermission: permissionState, locationMode, selectedMapLocation: manualLocation, coverageStatus: serviceAreaStatus === 'pending' ? 'CHECKING' : !sandbox && realStatus !== 'found' ? 'UNKNOWN' : serviceAreaStatus === 'inside' ? 'INSIDE' : 'OUTSIDE', realCoverageStatus, simulatedCoverageStatus, location, effectiveLocation: activeMapLocation, activeMapLocation, realDeviceLocation: realLocation, simulatedLocation: sandbox?.location || null, sandboxSession: sandbox,
+  }, [location]);
+  return <LocationContext.Provider value={{ locationPermission: permissionState, locationMode, selectedMapLocation: manualLocation, deviceFix, acquireSelectorFix, confirmLocation, clearLocationSelection, coverageStatus: serviceAreaStatus === 'pending' ? 'CHECKING' : !sandbox && realStatus !== 'found' ? 'UNKNOWN' : serviceAreaStatus === 'inside' ? 'INSIDE' : 'OUTSIDE', realCoverageStatus, simulatedCoverageStatus, location, effectiveLocation: location, activeMapLocation, realDeviceLocation: realLocation, simulatedLocation: sandbox?.location || null, sandboxSession: sandbox,
     verifiedGpsLocation: realStatus === 'found' ? realLocation : null, status: sandbox ? 'found' : realStatus, realLocationStatus: realStatus,
-    errorMessage, addressStatus, addressError, retryRealAddress, serviceAreaMode, testCoverageMode: sandbox?.mode || pendingMode, setServiceAreaMode,
+    errorMessage, addressStatus, addressError, retryRealAddress, serviceAreaMode, testCoverageMode: SERVICE_AREA_MODE,
     serviceAreaStatus, serviceAreaValidation, isWithinServiceRegion: serviceAreaStatus === 'inside', distanceToServiceRegionKm: serviceAreaValidation?.centerDistanceKm || 0,
     isLocationSelectorOpen, setIsLocationSelectorOpen, isLiveTracking, startLiveTracking: () => { if (!stopProvider.current) void requestRealDeviceLocation(); }, stopLiveTracking,
-    requestCurrentLocation: returnToRealGps, requestRealDeviceLocation: returnToRealGps, returnToRealGps, refreshLocation: returnToRealGps, setManualLocation, setSimulatedLocation, setCustomSimulatedLocation,
-    developerAuthPending, canUseDevSimulation: true, isSimulating, sandboxMode: isSimulating, sandboxError, serverSandboxLocked, getDistanceTo, localities: JALPAIGURI_LOCALITIES }}>{children}</LocationContext.Provider>;
+    requestCurrentLocation: returnToRealGps, requestRealDeviceLocation, returnToRealGps, refreshLocation: returnToRealGps, setManualLocation, setSimulatedLocation,
+    developerAuthPending, canUseDevSimulation: Boolean(authorizedDeveloper && auth.currentUser?.uid === authorizedDeveloper), isSimulating, sandboxMode: isSimulating, sandboxError, serverSandboxLocked, getDistanceTo, localities: JALPAIGURI_LOCALITIES }}>{children}</LocationContext.Provider>;
 };
 export function useLocation() {
   const context = useContext(LocationContext);

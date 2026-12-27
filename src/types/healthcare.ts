@@ -71,7 +71,7 @@ export const DAYS_OF_WEEK: { key: DayOfWeekKey; label: string; short: string; bn
 ];
 
 export interface HealthcareSourceMeta {
-  sourceType: 'admin_manual' | 'doctor_submission' | 'official_website' | 'google_places' | 'gemini_search';
+  sourceType: 'admin_manual' | 'doctor_submission' | 'official_website' | 'google_places' | 'gemini_search' | 'openstreetmap';
   sourceName: string;
   sourceUrl?: string;
   retrievedAt: string;

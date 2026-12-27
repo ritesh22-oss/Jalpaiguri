@@ -1,3 +1,4 @@
+import { AdminPlaceCorrections } from '../admin/AdminPlaceCorrections';
 import { assertProductionOperation } from '../../lib/developerTestMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -2722,7 +2723,10 @@ export const AdminDashboardView: React.FC = () => {
     ),
     'Cafés & Dining': () => (
       <Shell title="Cafés & Dining Moderation" description="Manage Jalpaiguri food listings, owner claims, menu requests, reports, and discovery cache.">
-        <AdminDiningModerationPanel adminUser={firebaseUser} />
+        <>
+          {firebaseUser && <AdminPlaceCorrections moderatorUid={firebaseUser.uid} />}
+          <AdminDiningModerationPanel adminUser={firebaseUser} />
+        </>
       </Shell>
     ),
     Healthcare: () => (

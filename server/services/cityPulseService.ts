@@ -1,3 +1,5 @@
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { notificationText } from '../../src/utils/notificationText';
 import { createNotificationOnce } from '../notificationRecord';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -569,39 +571,29 @@ export function parseRssFeedXml(
   meta: { sourceChannel: string; defaultLanguage: 'en' | 'bn'; defaultPublisher?: string }
 ): RawDiscoveredItem[] {
   const results: RawDiscoveredItem[] = [];
-  const itemMatches = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)];
-
-  for (const match of itemMatches) {
-    const block = match[1];
-    const rawTitle = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '';
-    const rawLink = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i)?.[1] || '';
-    const rawPubDate =
-      block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1] ||
-      block.match(/<dc:date\b[^>]*>([\s\S]*?)<\/dc:date>/i)?.[1] ||
-      '';
-    const rawDesc = block.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i)?.[1] || '';
-    const sourceMatch = block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i);
-    const bingSource = block.match(/<News:Source\b[^>]*>([\s\S]*?)<\/News:Source>/i)?.[1];
-    const bingImage = block.match(/<News:Image\b[^>]*>([\s\S]*?)<\/News:Image>/i)?.[1];
-    const mediaImage =
-      block.match(/<media:content\b[^>]*url=["']([^"']+)["']/i)?.[1] ||
-      block.match(/<media:thumbnail\b[^>]*url=["']([^"']+)["']/i)?.[1] ||
-      block.match(/<enclosure\b[^>]*url=["']([^"']+)["'][^>]*type=["']image\//i)?.[1];
-
-    const publisher =
-      stripHtmlTags(sourceMatch?.[1] || bingSource || '') ||
-      meta.defaultPublisher ||
-      'Verified News Source';
-
-    const decodedTitle = stripHtmlTags(rawTitle);
-    const title = cleanHeadlinePublisherSuffix(decodedTitle, publisher);
+  if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) return results;
+  const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false, processEntities: false, cdataPropName: '#cdata' });
+  let parsed: any;
+  try { parsed = parser.parse(xml); } catch { return results; }
+  const rawItems = parsed?.rss?.channel?.item;
+  const items = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+  const value = (input: any): string => typeof input === 'string' ? input : input?.['#cdata'] || input?.['#text'] || '';
+  for (const item of items) {
+    const rawTitle = value(item.title);
+    const rawLink = value(item.link);
+    const rawPubDate = value(item.pubDate || item['dc:date']);
+    const rawDesc = value(item.description);
+    const media = item['media:content'] || item['media:thumbnail'] || item.enclosure;
+    const image = (Array.isArray(media) ? media[0] : media)?.['@_url'];
+    const publisher = notificationText(value(item.source || item['News:Source'])) || meta.defaultPublisher || 'News source';
+    const title = cleanHeadlinePublisherSuffix(notificationText(rawTitle), publisher);
     const rawUrl = unwrapBingRedirectUrl(decodeHtmlEntities(rawLink));
     if (!title || !isValidPublicArticleUrl(rawUrl)) continue;
 
     // Google News RSS descriptions often repeat the headline + link; clean cleanly
-    let summary = stripHtmlTags(rawDesc);
+    let summary = notificationText(rawDesc);
     if (!summary || summary.toLowerCase().startsWith(title.slice(0, 30).toLowerCase())) {
-      summary = `${title} — reported by ${publisher}.`;
+      summary = 'Read the full article.';
     }
     if (summary.length > 360) {
       summary = `${summary.slice(0, 357).trim()}...`;
@@ -611,7 +603,7 @@ export function parseRssFeedXml(
     const isBengaliText = /[\u0980-\u09ff]/.test(`${title} ${summary}`);
     const languageOriginal: 'en' | 'bn' = isBengaliText ? 'bn' : meta.defaultLanguage;
 
-    const imageCandidateRaw = decodeHtmlEntities(mediaImage || bingImage || '');
+    const imageCandidateRaw = decodeHtmlEntities(image || value(item['News:Image']) || '');
     const imageUrlCandidate =
       imageCandidateRaw && isValidPublicArticleUrl(imageCandidateRaw) ? imageCandidateRaw : undefined;
 
@@ -1998,6 +1990,12 @@ Return ONLY a JSON array:
         let queued = 0;
         const deepLink = `/city-pulse/news/${item.id}`;
         const publisher = item.sources[0]?.publisher || 'MYJPG City Pulse';
+        const official = item.sources.some(source => {
+          try { return new URL(source.url).hostname === 'jalpaiguri.gov.in'; }
+          catch { return false; }
+        });
+        const emergency = official && item.category === 'Safety' && item.priority === 'urgent';
+        const pushCategory = emergency ? 'emergency' : official && item.category === 'Government' ? 'government' : 'news';
 
         for (const userDoc of usersSnap.docs) {
           const userData = userDoc.data() || {};
@@ -2014,13 +2012,14 @@ Return ONLY a JSON array:
               id: `news_${item.id}`,
               userId: userDoc.id,
               type: 'CITY_PULSE_NEWS',
-              category: item.category === 'Safety' ? 'emergency' : 'government',
+              category: pushCategory,
               subcategory: item.category,
-              priority: item.priority === 'urgent' ? 'high' : 'normal',
-              title: item.title,
-              message: item.summary,
-              previewMessage: item.summary.slice(0, 110),
-              detailedMessage: item.summary,
+              priority: emergency ? 'high' : 'normal',
+              title: notificationText(item.title),
+              sourceUrl: item.sources.find(source => isValidPublicArticleUrl(source.url))?.url || '',
+              message: notificationText(item.summary),
+              previewMessage: notificationText(item.summary).slice(0, 110),
+              detailedMessage: notificationText(item.summary),
               senderName: publisher,
               issuingAuthority: publisher,
               locality: item.locality,

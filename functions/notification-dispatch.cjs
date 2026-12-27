@@ -3,7 +3,8 @@ const { getMessaging } = require('firebase-admin/messaging');
 
 function categoryFor(record) {
   const type = String(record.type || '').toUpperCase();
-  if (type === 'CITY_PULSE_NEWS') return 'news';
+  if (type === 'CITY_PULSE_NEWS') return record.sourceUrl && ['emergency','government'].includes(record.category) ? record.category : 'news';
+  if (record.category === 'government' || /GOVERNMENT|OFFICIAL_NOTICE/i.test(type)) return 'government';
   if (type.includes('BLOOD')) return 'blood';
   if (type.includes('HEALTH')) return 'health';
   if (type.includes('COMMUNITY')) return 'community';
@@ -11,21 +12,23 @@ function categoryFor(record) {
   if (type.includes('RECOMMEND')) return 'recommendations';
   if (/WEATHER|FLOOD/.test(type)) return 'weather';
   if (type.includes('DISASTER') || record.category === 'emergency') return 'emergency';
-  return 'general';
+  return /SYSTEM|PUSH_TEST/.test(type) ? 'system' : 'personal';
 }
 
 function compose(record, uid, id, created, expires) {
   const category = categoryFor(record);
   const urgent = ['blood', 'emergency', 'weather'].includes(category) && ['critical', 'high'].includes(record.priority);
   let route = record.deepLink || record.actionType || '/notifications';
+  if (typeof route !== 'string' || !/^(?:\/?)(?:home|notifications|alerts|emergency|medical|blood|connect|connect-post-detail|jobs|job-detail|my-applications|government|profile|city-pulse|city-pulse-detail|worker-detail|workers|shop-detail|shop-marketplace|dining-marketplace|restaurant-detail|krishi-connect|education|lost-found|banks-atms|rentals|rental-detail|vehicle-services|animal-care)(?:\/[a-zA-Z0-9_.-]+){0,2}(?:\?[a-zA-Z0-9%=&_.+\-]+)?$/.test(route)) route = '/notifications';
   if (route === 'job-detail' && record.actionData?.jobId) route += '?jobId=' + encodeURIComponent(record.actionData.jobId);
-  const sensitive = ['blood', 'health', 'jobs', 'general'].includes(category) && record.type !== 'PUSH_TEST';
+  const sensitive = ['blood', 'health', 'jobs', 'personal', 'community', 'recommendations'].includes(category) && record.type !== 'PUSH_TEST';
   return {
     data: { notificationId: id, recipientUid: uid, category, channelId: 'myjpg_' + category,
       title: sensitive ? 'MYJPG ' + (category === 'general' ? 'update' : category + ' update') : String(record.title).slice(0, 120),
       body: sensitive ? 'Open MYJPG to view your update.' : String(record.message || '').slice(0, 240),
       deepLink: String(route).slice(0, 300), type: String(record.type || 'UPDATE').slice(0, 80),
       ...(category === 'news' && record.hasVerifiedImage && typeof record.imageUrl === 'string' && record.imageUrl.length <= 800 ? {imageUrl:record.imageUrl} : {}),
+      entityId: String(record.entityId || record.actionData?.newsId || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 120),
       createdAt: String(created), expiresAt: String(expires), urgent: String(urgent) },
     android: { priority: urgent ? 'high' : 'normal', ttl: Math.max(0, expires - Date.now()) }
   };
@@ -52,10 +55,23 @@ async function dispatchEvent(event, send) {
     const [account, settings, devices] = await Promise.all([user.get(),
       user.collection('pushSettings').doc('preferences').get(), user.collection('fcmDevices').where('platform','==','android').get()]);
     const prefs = settings.data() || {};
-    if (account.get('status') === 'suspended' || prefs[payload.data.category] === false ||
-        payload.data.urgent !== 'true' && isQuiet(prefs, Date.now())) return;
+    const test = record.type === 'PUSH_TEST' && Boolean(record.testDeviceId);
+    if (!account.exists || account.get('status') === 'suspended') return;
+    if (!test && (prefs.enabled === false || prefs[payload.data.category] === false ||
+        payload.data.urgent !== 'true' && isQuiet(prefs, Date.now()))) return;
     for (const device of devices.docs) {
       if (record.testDeviceId && record.testDeviceId !== device.id) continue;
+      if (device.get('lastSeenMs') && Date.now() - device.get('lastSeenMs') > 90 * 86400000) {
+        await db.runTransaction(async tx => {
+          const ownerRef = db.collection('_pushDeviceOwners').doc(device.id);
+          const [current, owner] = await tx.getAll(device.ref, ownerRef);
+          if (current.exists && current.get('lastSeenMs') === device.get('lastSeenMs')) {
+            tx.delete(device.ref);
+            if (owner.get('uid') === uid) tx.delete(ownerRef);
+          }
+        });
+        continue;
+      }
       const attempt = user.collection('_pushEvents').doc(id).collection('attempts').doc(device.id);
       const token = await db.runTransaction(async tx => {
         const [state, owner, current, notice] = await tx.getAll(attempt, db.collection('_pushDeviceOwners').doc(device.id), device.ref, snapshot.ref);

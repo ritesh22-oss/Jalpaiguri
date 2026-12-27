@@ -36,12 +36,6 @@ import {
   Leaf,
   IndianRupee
 } from 'lucide-react';
-import {
-  AdvancedMarker,
-  Map as GoogleMapCanvas,
-  Pin,
-  useMap
-} from '@vis.gl/react-google-maps';
 import { setDoc, doc, deleteDoc, collection, query, where, onSnapshot } from '../../lib/firestore';
 import { db } from '../../lib/firebase';
 import { useNav } from '../../context/NavigationContext';
@@ -53,7 +47,6 @@ import { useTheme } from '../../context/ThemeContext';
 import { Restaurant } from '../../types';
 import {
   DINING_CATEGORIES,
-  getPrimaryCategoryMeta,
   matchesDiningCategory
 } from '../../utils/diningCategories';
 import {
@@ -69,14 +62,12 @@ import {
   setLocalSavedRestaurantIds
 } from '../../utils/diningDiscoveryClient';
 import {
-  DEFAULT_GOOGLE_MAP_ID,
-  GMP_SOLUTION_CHANNEL,
-  JALPAIGURI_CORE_CENTER,
-  MyJpgMapsProvider,
-  useGoogleMapsApiKey
+  JALPAIGURI_CORE_CENTER
 } from '../../utils/googleMapsHelpers';
 import { DiningEditorialOverride, applyDiningOverride } from '../../utils/diningOverrides';
 import { DiningPhoto } from './DiningPhoto';
+import { MapLibreLocalMap } from '../map/MapLibreLocalMap';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/googleMapsUrls';
 
 function getCategoryIcon(key: string) {
   switch (key) {
@@ -121,35 +112,6 @@ function getCategoryIcon(key: string) {
   }
 }
 
-const DiningMapBoundsFitter: React.FC<{
-  spots: Restaurant[];
-  userLat: number;
-  userLng: number;
-  selectedSpot: Restaurant | null;
-}> = ({ spots, userLat, userLng, selectedSpot }) => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map || typeof google === 'undefined' || !google.maps?.LatLngBounds) return;
-    if (selectedSpot) {
-      map.panTo({ lat: selectedSpot.lat, lng: selectedSpot.lng });
-      if ((map.getZoom() || 13) < 15) map.setZoom(15);
-      return;
-    }
-    if (spots.length === 0) {
-      map.panTo({ lat: userLat, lng: userLng });
-      map.setZoom(14);
-      return;
-    }
-    const bounds = new google.maps.LatLngBounds();
-    bounds.extend({ lat: userLat, lng: userLng });
-    spots.slice(0, 40).forEach((s) => bounds.extend({ lat: s.lat, lng: s.lng }));
-    map.fitBounds(bounds, { top: 44, right: 40, bottom: 56, left: 40 });
-  }, [map, spots, userLat, userLng, selectedSpot]);
-
-  return null;
-};
-
 export const DiningMarketplaceView: React.FC = () => {
   const { navigate, goBack, navParams } = useNav();
   const { firebaseUser } = useAuth();
@@ -158,7 +120,6 @@ export const DiningMarketplaceView: React.FC = () => {
   const { restaurants: firestoreRestaurants } = useApp();
   const { location, setIsLocationSelectorOpen } = useLocation();
   const { isDarkMode } = useTheme();
-  const { apiKey: mapsApiKey, isLoading: isMapsKeyLoading } = useGoogleMapsApiKey();
   const isSandbox = isDeveloperTestMode() || isActiveDeveloperTestSession();
 
   // Separate real GPS from simulated location (handled via useLocation mode)
@@ -318,10 +279,10 @@ export const DiningMarketplaceView: React.FC = () => {
   // Combined, deduplicated directory with admin editorial overrides applied
   const allBusinesses = useMemo(() => {
     const localItems = isSandbox ? [...sandboxItems, ...(firestoreRestaurants || [])] : firestoreRestaurants || [];
-    return mergeAndDedupeRestaurants(localItems, discovered, userLat, userLng)
+    return mergeAndDedupeRestaurants(localItems, discovered, location?.lat ?? NaN, location?.lng ?? NaN)
       .map((item) => applyDiningOverride(item, overridesMap[item.id]))
       .filter((item) => !item._isHidden && !item._isArchived);
-  }, [firestoreRestaurants, discovered, sandboxItems, isSandbox, userLat, userLng, overridesMap]);
+  }, [firestoreRestaurants, discovered, sandboxItems, isSandbox, location?.lat, location?.lng, overridesMap]);
 
   // Category counts for chips
   const categoryCounts = useMemo(() => {
@@ -468,22 +429,7 @@ export const DiningMarketplaceView: React.FC = () => {
 
   const handleDirections = (item: Restaurant, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    navigate('maps-explorer', {
-      viewMode: 'map',
-      autoRoute: true,
-      targetPlace: {
-        id: item.id,
-        placeId: item.placeId || item.id,
-        name: item.name,
-        category: 'Cafés & Dining',
-        subcategory: item.category,
-        formattedAddress: item.address || item.locality,
-        lat: item.lat,
-        lng: item.lng,
-        phone: item.phone,
-        distanceText: item.distanceText
-      }
-    });
+    window.location.assign(buildGoogleMapsDirectionsUrl(item.lat, item.lng));
   };
 
   const handleShare = (item: Restaurant, e: React.MouseEvent) => {
@@ -853,62 +799,25 @@ export const DiningMarketplaceView: React.FC = () => {
             </div>
 
             <div className="relative w-full h-96 rounded-2xl overflow-hidden border border-sky-200/80 dark:border-sky-800/50 bg-sky-50 dark:bg-[#0B162C]">
-              {isMapsKeyLoading ? (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-300">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Loading Google Maps...</span>
-                </div>
-              ) : !mapsApiKey ? (
-                <div className="w-full h-full flex items-center justify-center p-4 text-center text-xs font-bold text-slate-600 dark:text-sky-200">
-                  Google Maps API key is required for the live food map.
-                </div>
-              ) : (
-                <MyJpgMapsProvider apiKey={mapsApiKey}>
-                  <GoogleMapCanvas
-                    mapId={DEFAULT_GOOGLE_MAP_ID}
-                    defaultCenter={{ lat: userLat, lng: userLng }}
-                    defaultZoom={14}
-                    colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
-                    gestureHandling="greedy"
-                    streetViewControl={false}
-                    mapTypeControl={false}
-                    internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
-                    className="w-full h-full"
-                  >
-                    <DiningMapBoundsFitter
-                      spots={filteredBusinesses}
-                      userLat={userLat}
-                      userLng={userLng}
-                      selectedSpot={selectedMapSpot}
-                    />
-                    <AdvancedMarker position={{ lat: userLat, lng: userLng }} title="Your Location">
-                      <div className="relative flex items-center justify-center">
-                        <span className="absolute w-7 h-7 rounded-full bg-sky-500/35 animate-ping-slow" />
-                        <span className="w-4 h-4 rounded-full bg-[#0284C7] border-[2.5px] border-white shadow-md" />
-                      </div>
-                    </AdvancedMarker>
-                    {filteredBusinesses.map((item) => {
-                      const meta = getPrimaryCategoryMeta(item.category);
-                      const isSel = selectedMapSpot?.id === item.id;
-                      return (
-                        <AdvancedMarker
-                          key={item.id}
-                          position={{ lat: item.lat, lng: item.lng }}
-                          title={`${item.name} (${item.distanceText})`}
-                          onClick={() => setSelectedMapSpot(item)}
-                        >
-                          <Pin
-                            background={isSel ? '#0F172A' : meta.markerColor}
-                            borderColor="#FFFFFF"
-                            glyphColor="#FFFFFF"
-                            scale={isSel ? 1.25 : 0.92}
-                          />
-                        </AdvancedMarker>
-                      );
-                    })}
-                  </GoogleMapCanvas>
-                </MyJpgMapsProvider>
-              )}
+              <MapLibreLocalMap
+                places={filteredBusinesses.filter(item => item.source !== "google_places" && !item.placeId?.startsWith("ChIJ")).map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  lat: item.lat,
+                  lng: item.lng,
+                  category: item.category,
+                  locality: item.locality,
+                }))}
+                center={{ lat: userLat, lng: userLng }}
+                userLocation={location ? { lat: userLat, lng: userLng } : null}
+                isDarkMode={isDarkMode}
+                language={language}
+                selectedPlaceId={selectedMapSpot?.id}
+                onSelectPlace={(place) => {
+                  const selected = filteredBusinesses.find((item) => item.id === place.id);
+                  if (selected) setSelectedMapSpot(selected);
+                }}
+              />
             </div>
 
             {selectedMapSpot && (
@@ -942,7 +851,7 @@ export const DiningMarketplaceView: React.FC = () => {
                           {selectedMapSpot.rating.toFixed(1)}
                         </span>
                       )}
-                      <span className="text-sky-700 dark:text-sky-300">{selectedMapSpot.distanceText}</span>
+                      <span className="text-sky-700 dark:text-sky-300">{selectedMapSpot.distanceText && `Approx. ${selectedMapSpot.distanceText}`}</span>
                     </div>
                   </div>
                 </div>
@@ -1061,7 +970,7 @@ export const DiningMarketplaceView: React.FC = () => {
                               {item.reviewCount > 0 ? ` (${item.reviewCount})` : ''}
                             </span>
                           </span>
-                          <span className="text-sky-700 dark:text-sky-300">{item.distanceText}</span>
+                          <span className="text-sky-700 dark:text-sky-300">{item.distanceText && `Approx. ${item.distanceText}`}</span>
                         </div>
                       </div>
 
@@ -1123,7 +1032,7 @@ export const DiningMarketplaceView: React.FC = () => {
                     {item.name}
                   </p>
                   <p className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
-                    {item.distanceText}
+                    {item.distanceText && `Approx. ${item.distanceText}`}
                   </p>
                 </button>
               ))}
@@ -1312,7 +1221,7 @@ export const DiningMarketplaceView: React.FC = () => {
                               <span className="text-[10px] font-bold text-slate-400">No ratings yet</span>
                             )}
                             <p className="mt-1 text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
-                              {item.distanceText} away
+                              {item.distanceText && `Approx. ${item.distanceText}`}
                             </p>
                           </div>
                         </div>
@@ -1671,7 +1580,7 @@ export const DiningMarketplaceView: React.FC = () => {
                   </tr>
                   <tr>
                     <td className="py-2 pr-2 text-slate-400">Distance</td>
-                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.distanceText}</td>)}
+                    {compareBusinesses.map((b) => <td key={b.id} className="py-2 px-2">{b.distanceText && `Approx. ${b.distanceText}`}</td>)}
                   </tr>
                   <tr>
                     <td className="py-2 pr-2 text-slate-400">Locality</td>

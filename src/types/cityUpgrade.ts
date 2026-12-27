@@ -301,7 +301,12 @@ export type TourismCategory =
   | 'Parks & Recreation'
   | 'Weekend Destinations'
   | 'Family-friendly'
-  | 'Upcoming Events';
+  | 'Upcoming Events'
+  | 'Religious Places'
+  | 'Nature & Wildlife'
+  | 'Rivers & Bridges'
+  | 'Photography Spots'
+  | 'Wellness & Spa';
 
 export interface TourismPlaceRecord {
   id: string;
@@ -311,8 +316,8 @@ export interface TourismPlaceRecord {
   locality: string;
   district: string;
   address: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   distanceFromCityNote: string;
   description: string;
   descriptionBn?: string;
@@ -324,6 +329,20 @@ export interface TourismPlaceRecord {
   sourceName: string;
   sourceUrl: string;
   lastVerifiedAt: string;
+  aliases?: string[];
+  coordinatesVerified?: boolean;
+  visitorDetailsVerified?: boolean;
+  scope?: 'town' | 'district' | 'regional';
+  state?: string;
+  status?: 'draft' | 'published' | 'archived';
+  featured?: boolean;
+  fullDescription?: string;
+  visitorRestrictions?: string;
+  sourceUrls?: string[];
+  photos?: { url: string; path: string }[];
+  coverPhotoPath?: string;
+  approvedBy?: string;
+  approvedAt?: unknown;
 }
 
 export interface DiningUpdateRequestRecord {

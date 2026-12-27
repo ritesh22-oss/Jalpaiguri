@@ -21,7 +21,7 @@ import { useLocation } from '../../context/LocationContext';
 import { EmptyState } from '../common/EmptyState';
 import { NearbyItem, Worker as AppWorker } from '../../types';
 import { NearbyGoogleMapPanel } from '../nearby/NearbyGoogleMapPanel';
-import { getWorkerDistance, isWorkerActive, isWorkerAvailable } from '../../utils/workerLocation';
+import { getWorkerDistance, isWorkerActive, isWorkerAvailable, isVerifiedPublishedWorker } from '../../utils/workerLocation';
 
 export const WorkersView: React.FC = () => {
   const { goBack, navigate, setIsFilterOpen, activeParams } = useNav();
@@ -69,7 +69,7 @@ export const WorkersView: React.FC = () => {
   // Enrich active registered workers with live Haversine distance & coordinates
   const liveWorkersWithDistance = useMemo(() => {
     return workers
-      .filter(isWorkerActive)
+      .filter(activeParams?.verifiedListings ? isVerifiedPublishedWorker : isWorkerActive)
       .map((w) => {
         const geo = getWorkerDistance(w, location.lat, location.lng);
         return {
@@ -84,7 +84,7 @@ export const WorkersView: React.FC = () => {
         const bAvail = b.worker.availability === 'Available Now' ? 0 : 1;
         return aAvail - bAvail;
       });
-  }, [workers, location.lat, location.lng]);
+  }, [workers, location.lat, location.lng, activeParams?.verifiedListings]);
 
   // Apply filters
   const filteredWorkers = useMemo(() => {
@@ -126,7 +126,7 @@ export const WorkersView: React.FC = () => {
       if (workerFilters.distance === '< 5 km' && distanceKm > 5.0) return false;
       if (workerFilters.distance === '< 10 km' && distanceKm > 10.0) return false;
 
-      if (workerFilters.availableNowOnly && !isWorkerAvailable(w.availability)) {
+      if (workerFilters.availableNowOnly && w.availability !== 'Available Now') {
         return false;
       }
       if (
@@ -192,7 +192,7 @@ export const WorkersView: React.FC = () => {
   };
 
   const activeWorkerCount = workers.filter(isWorkerActive).length;
-  const availableWorkerCount = filteredWorkers.filter(({ worker: w }) => isWorkerAvailable(w.availability)).length;
+  const availableWorkerCount = filteredWorkers.filter(({ worker: w }) => w.availability === 'Available Now').length;
 
   return (
     <div className="w-full min-h-screen bg-[#FAF8F5] dark:bg-[#0B1224] pb-28 select-none transition-colors">

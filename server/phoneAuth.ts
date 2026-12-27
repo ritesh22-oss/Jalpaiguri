@@ -43,7 +43,10 @@ async function verifiedBearer(req: Request): Promise<DecodedIdToken> {
 // Reusable middleware: protected routes must derive ownership from the verified uid.
 export function requireFirebaseUser(req: Request, res: Response, next: NextFunction) {
   verifiedBearer(req).then(decoded => { res.locals.firebaseUser = decoded; next(); })
-    .catch(() => res.status(401).json({ error: 'Valid Firebase authentication required.' }));
+    .catch(error => {
+      if (error?.code === 'auth/id-token-expired') res.setHeader('X-MYJPG-Auth-Error', 'token-expired');
+      return res.status(401).json({ error: 'Valid Firebase authentication required.' });
+    });
 }
 // Reusable middleware for sensitive operations requiring recent authentication.
 export function requireRecentFirebaseAuth(maxAgeSeconds = 300) {

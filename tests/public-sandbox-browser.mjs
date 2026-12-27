@@ -27,65 +27,41 @@ try {
     }
   });
   const errors = [];
+  const headers = { 'access-control-allow-origin': base, 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-allow-methods': 'GET, OPTIONS' };
   page.on('pageerror', error => errors.push(error.message));
   // Device and geocoding fixtures exercise the real production UI without
   // sending Google, Firebase, SMS, emergency or billing requests.
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin !== base && !url.protocol.startsWith('data')) return route.abort();
-    if (url.pathname === '/api/location/reverse-geocode') return route.fulfill({ json: {
+    if (url.pathname.startsWith('/api/') && route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (url.pathname === '/api/location/reverse-geocode') return route.fulfill({ headers, json: {
       success: true, name: 'Chennai, Tamil Nadu, India', locality: 'Chennai', city: 'Chennai', district: 'Chennai', state: 'Tamil Nadu', country: 'India', lat: 13.0827, lng: 80.2707
     } });
+    if (url.origin !== base && !url.protocol.startsWith('data')) return route.abort();
     return route.continue();
   });
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.getByText('Service Area Restricted', { exact: true }).waitFor();
-  console.log('Restricted view verified');
+  const restricted = page.getByRole('heading', { name: 'Outside the MYJPG service area' });
+  await restricted.waitFor();
   await page.getByText('Chennai', { exact: true }).first().waitFor();
-  await page.getByText(/GPS accuracy ±12 m/).waitFor();
-  await page.getByRole('button', { name: /Developer Test Mode/ }).click();
-  assert.equal(await page.getByRole('button', { name: /Sign in as Developer/ }).count(), 0);
-  await page.screenshot({ path: '/tmp/myjpg-public-sandbox.png', fullPage: true });
-  await page.getByRole('button', { name: /Jalpaiguri \(Inside\)/ }).click();
-  await page.getByRole('button', { name: 'Explore App & Local Shops as Guest' }).waitFor();
+  assert.equal(await page.getByText('Developer Test Mode', { exact: true }).count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem('myjpg_public_sandbox_v1')), null);
-  await page.getByRole('button', { name: 'Explore App & Local Shops as Guest' }).click();
-  await page.waitForURL('**/home');
-  await page.locator('nav.app-bottom-nav').waitFor();
-  await page.getByRole('button', {name: 'Developer Test Mode'}).click();
-  await page.getByRole('button', {name: 'Use Real GPS'}).click();
-  await page.getByText('Service Area Restricted', {exact: true}).waitFor();
-  await page.getByRole('button', {name: 'Developer Test Mode'}).click();
-  await page.getByRole('button', {name: /Jalpaiguri \(Inside\)/}).click();
+  await page.getByRole('button', { name: 'Browse or select a location' }).click();
+  await page.getByRole('dialog', { name: 'Select location' }).waitFor();
+  await page.keyboard.press('Escape');
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByText('Service Area Restricted', { exact: true }).waitFor();
-  console.log('Restricted view verified');
-  await page.getByText('Chennai', { exact: true }).first().waitFor();
-  assert.equal(await page.evaluate(() => localStorage.getItem('myjpg_public_sandbox_v1')), null);
-  await page.getByRole('button', { name: /Developer Test Mode/ }).click();
-  await page.getByRole('button', { name: /Jalpaiguri \(Inside\)/ }).click();
-  await page.getByRole('button', { name: 'Get Started (Sign In)', exact: true }).click();
-  await page.waitForURL('**/auth');
-  await page.getByRole('button', { name: 'Sign in with Google', exact: true }).waitFor();
-  assert.match(await page.locator('body').innerText(), /Google/);
-  assert.deepEqual(errors, []);
-  await page.goto(base, {waitUntil: 'domcontentloaded'});
-  await page.getByText('Service Area Restricted', {exact: true}).waitFor();
-  await context.setGeolocation({ latitude: 26.5265, longitude: 88.723, accuracy: 10 });
-  // This context already chose guest exploration, so the home deep link resumes after verification.
-  await page.goto(base + '/home', {waitUntil: 'domcontentloaded'});
-  await page.locator('nav.app-bottom-nav').waitFor();
-  await context.setGeolocation({latitude: 51.5074, longitude: -0.1278, accuracy: 12});
-  await page.getByText('Service Area Restricted', {exact: true}).waitFor().catch(async error => {console.error((await page.locator('body').innerText()).slice(0,350)); throw error;});
+  await restricted.waitFor();
   for (const path of ['home', 'shops', 'blood', 'discover', 'profile', 'auth']) {
     await page.goto(base + '/' + path, {waitUntil:'domcontentloaded'});
-    await page.getByText('Service Area Restricted', {exact: true}).waitFor();
+    await restricted.waitFor();
   }
   const cdp = await context.newCDPSession(page);
   await cdp.send('Browser.setPermission', {permission: {name: 'geolocation'}, setting: 'denied', origin: base, browserContextId: (await cdp.send('Target.getTargetInfo')).targetInfo.browserContextId});
-  await page.getByText('Location Access Required', {exact: true}).waitFor();
+  await page.getByRole('heading', { name: 'Allow location access' }).waitFor();
+  await page.getByRole('button', { name: 'Open settings' }).waitFor();
   await context.grantPermissions(['geolocation'], {origin:base});
-  await page.getByText('Service Area Restricted', {exact: true}).waitFor();
+  await restricted.waitFor();
+  assert.deepEqual(errors, []);
   // Verify the actual script-loader + browser Geocoder fallback in a fresh
   // browser context with a failed REST proxy, still without live Google calls.
   const fallbackContext = await browser.newContext({ geolocation: { latitude: 13.0827, longitude: 80.2707, accuracy: 12 }, permissions: ['geolocation'], serviceWorkers: 'block' });
@@ -94,17 +70,17 @@ try {
   await fallbackPage.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'maps.googleapis.com' && url.pathname === '/maps/api/js') return route.fulfill({ contentType: 'text/javascript', body: `window.google={maps:{Geocoder:class {geocode(request,callback){callback([{formatted_address:'Chennai, Tamil Nadu, India',address_components:[{long_name:'Chennai',types:['locality']},{long_name:'Tamil Nadu',types:['administrative_area_level_1']},{long_name:'India',types:['country']}]}],'OK');}},importLibrary:async function(){return {Geocoder:this.Geocoder}}}};` });
+    if (url.pathname.startsWith('/api/') && route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (url.pathname === '/api/location/reverse-geocode') return route.fulfill({ status: 503, headers, json: { error: 'REST proxy unavailable in test' } });
+    if (url.pathname === '/api/config/maps-key') return route.fulfill({ headers, json: { apiKey: 'browser-test-key' } });
     if (url.origin !== base) return route.abort();
-    if (url.pathname === '/api/location/reverse-geocode') return route.fulfill({ status: 503, json: { error: 'REST proxy unavailable in test' } });
-    if (url.pathname === '/api/config/maps-key') return route.fulfill({ json: { apiKey: 'browser-test-key' } });
     return route.continue();
   });
   await fallbackPage.goto(base, { waitUntil: 'domcontentloaded' });
-  await fallbackPage.getByText('Service Area Restricted', { exact: true }).waitFor();
+  await fallbackPage.getByRole('heading', { name: 'Outside the MYJPG service area' }).waitFor();
   await fallbackPage.getByText('Chennai', { exact: true }).first().waitFor();
-  await fallbackPage.getByText('Tamil Nadu, India', { exact: true }).waitFor();
   await fallbackContext.close();
-  console.log('PASS: local production Chrome flow: outside GPS → public sandbox → onboarding → guest home → refresh → reset/outside → normal authentication screen.');
+  console.log('PASS: outside GPS stays restricted across reloads and direct routes, and guest accounts cannot activate developer mode.');
   console.log('PASS: failed REST proxy resolved through the browser Geocoder script-loader fallback with provider fixtures.');
   console.log('Live OAuth, physical GPS and interactive Google map rendering were deliberately not exercised.');
 } finally {

@@ -64,8 +64,8 @@ android {
         applicationId = "com.myjpg.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 115
-        versionName = "1.1.5"
+        versionCode = 119
+        versionName = "1.1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

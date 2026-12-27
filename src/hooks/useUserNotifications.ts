@@ -13,7 +13,7 @@ export function useUserNotifications(userId?: string) {
     setNotifications([]); setError(null); setIsLoading(Boolean(userId));
     if (!userId) return;
     return onSnapshot(collection(db, 'users', userId, 'notifications'), snapshot => {
-      setNotifications(snapshot.docs.filter(item => !isLegacySampleNotification(item.data()))
+      setNotifications(snapshot.docs.filter(item => item.get('type') !== 'PUSH_TEST' && !isLegacySampleNotification(item.data()))
         .map(item => normalizeNotification(item.id, item.data()))
         .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)));
       setIsLoading(false); setError(null);

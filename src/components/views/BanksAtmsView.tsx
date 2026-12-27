@@ -1,3 +1,4 @@
+import { placeMarkerStyle } from '../map/placeMarkerStyle';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Landmark,
@@ -98,14 +99,14 @@ export const BanksAtmsView: React.FC = () => {
   // Calculate distances & filter items
   const processedData = useMemo(() => {
     return VERIFIED_JALPAIGURI_BANKS_AND_ATMS.map((item) => {
-      const dist = calculateHaversineDistance(location.lat, location.lng, item.latitude, item.longitude);
+      const dist = calculateHaversineDistance(location?.lat ?? NaN, location?.lng ?? NaN, item.latitude, item.longitude);
       return {
         ...item,
         distanceKm: dist,
-        distanceText: formatDistanceString(dist)
+        distanceText: Number.isFinite(dist) ? `Approx. ${formatDistanceString(dist)}` : ''
       };
     });
-  }, [location.lat, location.lng]);
+  }, [location?.lat, location?.lng]);
 
   const filteredItems = useMemo(() => {
     let result = processedData;
@@ -444,21 +445,18 @@ export const BanksAtmsView: React.FC = () => {
                       <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#38BDF8" />
                     </AdvancedMarker>
 
-                    {filteredItems.map((item) => (
-                      <AdvancedMarker
-                        key={item.id}
-                        position={{ lat: item.latitude, lng: item.longitude }}
-                        title={`${item.bankName} - ${item.branchName}`}
-                        onClick={() => setSelectedEntity(item)}
-                      >
-                        <Pin
-                          background={item.type === 'BANK' ? '#007AFF' : '#0284C7'}
-                          borderColor="#FFFFFF"
-                          glyphColor="#FFFFFF"
-                          scale={selectedEntity?.id === item.id ? 1.2 : 0.95}
-                        />
-                      </AdvancedMarker>
-                    ))}
+                    {filteredItems.map(item => {
+                      const { Icon, brand, color, label } = placeMarkerStyle(item.type === 'BANK' ? 'bank' : 'atm', item.bankName);
+                      return <AdvancedMarker key={item.id} position={{ lat: item.latitude, lng: item.longitude }}
+                        title={`${label} · ${item.bankName} · ${item.branchName}`}
+                        onClick={() => setSelectedEntity(item)}>
+                        <div className="flex items-center gap-1 rounded-full border-2 border-white px-2 py-1 text-white shadow"
+                          style={{ backgroundColor: color, outline: selectedEntity?.id === item.id ? '3px solid #67e8f9' : undefined }}>
+                          <Icon className="size-4" aria-hidden />
+                          <span className="text-xs font-bold">{brand || label}</span>
+                        </div>
+                      </AdvancedMarker>;
+                    })}
                   </GoogleMapCanvas>
                 </MyJpgMapsProvider>
               )}

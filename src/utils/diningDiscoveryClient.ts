@@ -1,7 +1,9 @@
+import { readableAddress } from './placeAddress';
 import { Restaurant } from '../types';
 import { apiUrl } from '../lib/apiUrl';
 import { calculateHaversineDistance, formatDistanceString } from '../data/jalpaiguriLocalities';
 import { classifyDiningCategories, matchesDiningCategory } from './diningCategories';
+import { getOpenStreetMapDining } from '../services/localPlacesEngine';
 
 export interface DiningSyncState {
   lastRefreshedAt: string | null;
@@ -27,6 +29,11 @@ const SANDBOX_RESTAURANTS_KEY = 'myjpg_dining_sandbox_v1';
 
 let memCache: { businesses: Restaurant[]; syncState: DiningSyncState; fetchedAt: number } | null = null;
 const MEMORY_TTL_MS = 3 * 60 * 1000;
+
+async function withOpenStreetMapDining(businesses: Restaurant[]): Promise<Restaurant[]> {
+  const openStreetMap = await getOpenStreetMapDining();
+  return [...openStreetMap, ...businesses];
+}
 
 export function readPersistedDiningCache(): Restaurant[] {
   if (typeof window === 'undefined') return [];
@@ -63,7 +70,7 @@ export async function fetchDiscoveredDining(options?: {
   signal?: AbortSignal;
 }): Promise<DiningDiscoveryResponse> {
   if (!options?.force && memCache && memCache.businesses.length > 0 && Date.now() - memCache.fetchedAt < MEMORY_TTL_MS) {
-    return { businesses: memCache.businesses, syncState: memCache.syncState };
+    return { businesses: await withOpenStreetMapDining(memCache.businesses), syncState: memCache.syncState };
   }
 
   if (!options?.force && (!memCache || memCache.businesses.length === 0)) {
@@ -77,7 +84,7 @@ export async function fetchDiscoveredDining(options?: {
           Date.now() - (parsed.fetchedAt || 0) < 10 * 60 * 1000
         ) {
           memCache = parsed;
-          return { businesses: parsed.businesses, syncState: parsed.syncState };
+          return { businesses: await withOpenStreetMapDining(parsed.businesses), syncState: parsed.syncState };
         }
       }
     } catch {}
@@ -114,18 +121,19 @@ export async function fetchDiscoveredDining(options?: {
     memCache = payload;
     if (businesses.length > 0) {
       try {
-        const serialized = JSON.stringify(payload);
+        const persistentPayload = { ...payload, businesses: businesses.filter((business) => business.source !== 'google_places') };
+        const serialized = JSON.stringify(persistentPayload);
         sessionStorage.setItem(SESSION_CACHE_KEY, serialized);
         localStorage.setItem(PERSIST_CACHE_KEY, serialized);
       } catch {}
     }
-    return { businesses: payload.businesses, syncState: payload.syncState };
+    return { businesses: await withOpenStreetMapDining(payload.businesses), syncState: payload.syncState };
   } catch (err) {
     // Graceful outage recovery: Firestore cache doc -> persistent local cache -> rethrow only if nothing exists
     const fsBusinesses = await readFirestoreDiningCacheDoc();
     if (fsBusinesses.length > 0) {
       return {
-        businesses: fsBusinesses,
+        businesses: await withOpenStreetMapDining(fsBusinesses.filter((business) => business.source !== 'google_places')),
         syncState: {
           lastRefreshedAt: null,
           totalBusinesses: fsBusinesses.length,
@@ -139,7 +147,7 @@ export async function fetchDiscoveredDining(options?: {
     const persisted = readPersistedDiningCache();
     if (persisted.length > 0) {
       return {
-        businesses: persisted,
+        businesses: await withOpenStreetMapDining(persisted.filter((business) => business.source !== 'google_places')),
         syncState: {
           lastRefreshedAt: null,
           totalBusinesses: persisted.length,
@@ -150,7 +158,15 @@ export async function fetchDiscoveredDining(options?: {
         }
       };
     }
-    throw err;
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+    const places = await getOpenStreetMapDining();
+    if (!places.length) throw err;
+    return {
+      businesses: places,
+      syncState: { lastRefreshedAt: null, totalBusinesses: places.length,
+        sourcesUsed: ['OpenStreetMap'], failedRequests: 1,
+        lastError: 'Live dining updates are temporarily unavailable.', isRefreshing: false },
+    };
   }
 }
 
@@ -202,7 +218,7 @@ export function mergeAndDedupeRestaurants(
     if (cleanPlaceId) byPlaceId.add(cleanPlaceId);
     if (coordKey) byNameAndCoord.add(coordKey);
 
-    const distanceKm = hasCoordinates ? calculateHaversineDistance(userLat, userLng, rLat!, rLng!) : undefined;
+    const distanceKm = hasCoordinates ? calculateHaversineDistance(userLat, userLng, rLat!, rLng!) : NaN;
     const categories =
       Array.isArray(r.categories) && r.categories.length > 0
         ? r.categories
@@ -215,10 +231,12 @@ export function mergeAndDedupeRestaurants(
 
     merged.push({
       ...r,
+      address: readableAddress(r.address) || readableAddress(r.locality) || "Detailed address unavailable",
+      locality: readableAddress(r.locality),
       ...(hasCoordinates ? { lat: rLat, lng: rLng } : {}),
       categories,
       category: categories[0] || r.category || 'Restaurants',
-      ...(distanceKm !== undefined ? { distanceKm, distanceText: formatDistanceString(distanceKm) } : { distanceKm: undefined, distanceText: undefined })
+      ...(Number.isFinite(distanceKm) ? { distanceKm, distanceText: formatDistanceString(distanceKm) } : { distanceKm: undefined, distanceText: undefined })
     });
   };
 

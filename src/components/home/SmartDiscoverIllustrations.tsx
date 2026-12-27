@@ -62,7 +62,7 @@ export const CATEGORY_ILLUSTRATION_POOLS: Record<DiscoverCategoryId, DiscoverIll
   jobs: ['jobs_work_desk', 'jobs_briefcase_office'],
   transport: ['transport_bus_highway', 'transport_toto_avenue'],
   medical: ['medical_pharmacy_shelves', 'medical_consultation_desk'],
-  government: ['government_service_desk', 'government_civic_hall'],
+  government: ['government_service_desk', 'government_civic_hall', 'government_certificate'],
   scholarships: ['scholarships_study_desk'],
   civic_report: ['civic_street_lights', 'civic_road_care'],
   workers: ['workers_workbench', 'workers_toolbox'],

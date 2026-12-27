@@ -174,15 +174,10 @@ export function decodeHtmlEntities(value: string): string {
 }
 
 export function stripHtmlTags(raw: string): string {
-  return decodeHtmlEntities(
-    raw
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-      .replace(/<[^>]+>/g, ' ')
-  )
-    .replace(/\s+/g, ' ')
-    .trim();
+  return decodeHtmlEntities(decodeHtmlEntities(raw))
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<(?:[^"'<>]|"[^"]*"|'[^']*')*>/g, ' ')
+    .replace(/\s+/g, ' ').trim();
 }
 
 function extractMetaTags(html: string): Map<string, string> {

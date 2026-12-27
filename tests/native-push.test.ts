@@ -25,6 +25,7 @@ test('isolated Firestore transaction deduplicates events after delete and remove
   const user = db.collection('users').doc('push-owner');
   const notice = user.collection('notifications').doc('case');
   try {
+    await user.set({ status: 'active' });
     const fields = {type:'PUSH_TEST',title:'Isolated test',message:'Dispatch contract'};
     const results = await Promise.all([createNotificationOnce(notice,fields),createNotificationOnce(notice,fields)]);
     assert.equal(results.filter(Boolean).length,1);
@@ -46,4 +47,14 @@ test('isolated Firestore transaction deduplicates events after delete and remove
     await notice.delete();
     assert.equal(await createNotificationOnce(notice,fields),false);
   } finally {await deleteApp(app);}
+});
+
+test('legacy news stays on the news channel and uses normal priority', () => {
+  const now = Date.now();
+  const legacy = compose({ type: 'CITY_PULSE_NEWS', category: 'government', priority: 'high', deepLink: 'https://untrusted.example' }, 'owner', 'news', now, now + 60000);
+  assert.equal(legacy.data.channelId, 'myjpg_news');
+  assert.equal(legacy.android.priority, 'normal');
+  assert.equal(legacy.data.deepLink, '/notifications');
+  const official = compose({ type: 'CITY_PULSE_NEWS', category: 'government', sourceUrl: 'https://jalpaiguri.gov.in/notice/', deepLink: '/city-pulse/news/official' }, 'owner', 'news', now, now + 60000);
+  assert.equal(official.data.channelId, 'myjpg_government');
 });

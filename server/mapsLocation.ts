@@ -1,33 +1,9 @@
 import { Router } from 'express';
+import { selectGeocodedAddress } from '../src/utils/placeAddress';
 import { apiKeyService } from './apiKeyService';
 
 class MapsError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
-}
-const component = (items: any[], type: string) => {
-  const item = (items || []).find(value => value.types?.includes(type));
-  return item?.longText || item?.long_name || item?.shortText || item?.short_name || '';
-};
-const NEIGHBOURHOOD_TYPES = [
-  'neighborhood',
-  'sublocality_level_3',
-  'sublocality_level_2',
-  'sublocality_level_1',
-  'sublocality',
-];
-function pickBestNeighbourhood(results: any[], city: string, district: string): string {
-  const cityLower = city.trim().toLowerCase();
-  const districtLower = district.trim().toLowerCase();
-  for (const type of NEIGHBOURHOOD_TYPES) {
-    for (const r of results) {
-      const val = component(r?.addressComponents || r?.address_components || [], type).trim();
-      const lower = val.toLowerCase();
-      if (val && lower !== cityLower && lower !== districtLower) {
-        return val;
-      }
-    }
-  }
-  return '';
 }
 function upstreamError(status: number, body: any): never {
   const code = String(body.error?.status || body.status || 'UPSTREAM_ERROR');
@@ -47,20 +23,14 @@ async function googleJson(url: string, headers: Record<string, string> = {}, fet
   if (!response.ok || (body.status && body.status !== 'OK')) upstreamError(response.status, body);
   return body;
 }
-const REVERSE_GEOCODE_CACHE_TTL_MS = 5 * 60 * 1000;
-const REVERSE_GEOCODE_CACHE_MAX = 200;
 const REVERSE_GEOCODE_429_COOLDOWN_MS = 60 * 1000;
-function reverseGeocodeCacheKey(lat: number, lng: number, language: string, placeId?: string): string {
-  return `${lat.toFixed(3)},${lng.toFixed(3)}|${language}|${placeId || ''}`;
-}
 export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
   const router = Router();
-  const reverseCache = new Map<string, { expiresAt: number; payload: any }>();
   const reverseInFlight = new Map<string, Promise<any>>();
   const rateLimitCooldownMs = fetcher === fetch ? REVERSE_GEOCODE_429_COOLDOWN_MS : 0;
   let rateLimitedUntil = 0;
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
-  const details = async (placeId: string, language: string, sessionToken?: string) => {
+  const details = async (placeId: string, language: string, sessionToken?: string, locationOnly = false) => {
     const key = apiKeyService.getGoogleMapsApiKey();
     if (!key) throw new MapsError(503, 'NOT_CONFIGURED', 'Place lookup is unavailable: GOOGLE_MAPS_API_KEY is not configured on the server.');
     if (!placeId || placeId.length > 512 || !/^[a-zA-Z0-9_-]+$/.test(placeId)) throw new MapsError(400, 'INVALID_PLACE_ID', 'A valid Google place ID is required.');
@@ -68,7 +38,8 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
     if (sessionToken) params.set('sessionToken', sessionToken);
     const data = await googleJson(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?${params}`, {
       'X-Goog-Api-Key': key,
-      'X-Goog-FieldMask': 'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,primaryType,primaryTypeDisplayName,types,rating,userRatingCount,currentOpeningHours,googleMapsUri,nationalPhoneNumber,internationalPhoneNumber,websiteUri,photos',
+      'X-Goog-FieldMask': locationOnly ? 'id,formattedAddress,addressComponents,location,types'
+        : 'id,displayName,formattedAddress,shortFormattedAddress,addressComponents,location,primaryType,primaryTypeDisplayName,types,rating,userRatingCount,currentOpeningHours,googleMapsUri,nationalPhoneNumber,internationalPhoneNumber,websiteUri,photos',
       'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
     }, fetcher);
     if (!Number.isFinite(data.location?.latitude) || !Number.isFinite(data.location?.longitude)) throw new MapsError(404, 'NOT_FOUND', 'Google returned no coordinates for this place. Select another result.');
@@ -83,7 +54,7 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
       return res.status(failure.status).json({ success: false, error: failure.message, code: failure.code });
     }
   };
-  router.get('/places/details/:placeId', endpoint((req: any) => details(req.params.placeId, req.query.language === 'bn' ? 'bn' : 'en', typeof req.query.sessionToken === 'string' ? req.query.sessionToken : undefined)));
+  router.get('/places/details/:placeId', endpoint((req: any) => details(req.params.placeId, req.query.language === 'bn' ? 'bn' : 'en', typeof req.query.sessionToken === 'string' ? req.query.sessionToken : undefined, req.query.fields === 'location')));
   router.get('/location/reverse-geocode', endpoint(async (req: any) => {
     const lat = Number(req.query.lat), lng = Number(req.query.lng);
     if (typeof req.query.lat !== 'string' || !req.query.lat.trim() || typeof req.query.lng !== 'string' || !req.query.lng.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new MapsError(400, 'INVALID_COORDINATES', 'Valid latitude and longitude are required.');
@@ -91,11 +62,7 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
     if (!key) throw new MapsError(503, 'NOT_CONFIGURED', 'Address lookup is unavailable: GOOGLE_MAPS_API_KEY is not configured on the server.');
     const language = req.query.language === 'bn' ? 'bn' : 'en';
     const placeIdParam = typeof req.query.placeId === 'string' && req.query.placeId ? req.query.placeId : undefined;
-    const cacheKey = reverseGeocodeCacheKey(lat, lng, language, placeIdParam);
-    const cached = reverseCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return { ...cached.payload, lat, lng };
-    }
+    const cacheKey = `${lat},${lng}|${language}|${placeIdParam || ''}`;
     if (rateLimitCooldownMs > 0 && Date.now() < rateLimitedUntil) {
       throw new MapsError(429, 'RESOURCE_EXHAUSTED', 'Google Maps quota is temporarily busy. Please retry shortly.');
     }
@@ -112,41 +79,24 @@ export function createMapsLocationRouter(fetcher: typeof fetch = fetch) {
             `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=${language}`,
             {
               'X-Goog-Api-Key': key,
-              'X-Goog-FieldMask': 'results.placeId,results.formattedAddress,results.addressComponents',
+              'X-Goog-FieldMask': 'results.placeId,results.formattedAddress,results.addressComponents,results.types,results.granularity,results.location',
               'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
             }, fetcher
           )).results || []);
-      const result = allResults[0];
-      if (!result) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
-      const comps = result.addressComponents || result.address_components || [];
-      const road = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'route')).find(Boolean) || '';
-      const district = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_2')).find(Boolean) || component(comps, 'administrative_area_level_2');
-      const state = allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_1')).find(Boolean) || component(comps, 'administrative_area_level_1');
-      const city =
-        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'locality')).find(Boolean) ||
-        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'postal_town')).find(Boolean) ||
-        allResults.map(r => component(r?.addressComponents || r?.address_components || [], 'administrative_area_level_3')).find(Boolean) ||
-        district ||
-        state;
-      const neighbourhood = pickBestNeighbourhood(allResults, city, district);
-      const locality = neighbourhood || component(comps, 'administrative_area_level_3') || city;
-      const address = result.formattedAddress || result.formatted_address || '';
+      const parsed = selectGeocodedAddress(allResults, selected ? undefined : { lat, lng });
+      if (!parsed) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
+      const { result, name: address, locality, neighbourhood, sublocality, city, district, state,
+        country, pincode, road, houseNumber, premise, subpremise, sublocalityLevels, areaChoices, addressEvidence } = parsed;
       const title = selected?.displayName?.text || neighbourhood || road || locality || address;
-      if (!title) throw new MapsError(404, 'NOT_FOUND', 'Google has no named address for these coordinates.');
       const payload = { success: true, lat: selected?.location.latitude ?? lat, lng: selected?.location.longitude ?? lng,
         kind: selected ? 'poi' : neighbourhood ? 'locality' : road ? 'road' : 'locality', title,
         category: selected?.primaryTypeDisplayName?.text || (neighbourhood ? 'Neighbourhood / Area' : road ? 'Road / Street' : 'Locality / Area'),
         name: address, locality, neighbourhood, city, district,
-        state, country: component(comps, 'country'), pincode: component(comps, 'postal_code'), road,
+        state, country, pincode, road, houseNumber, premise, subpremise, sublocality, sublocalityLevels, areaChoices, addressEvidence,
         placeId: result.id || result.placeId || result.place_id,
         primaryPlace: selected ? { placeId: selected.id, name: title, category: selected.primaryTypeDisplayName?.text || 'Place', address,
           rating: selected.rating, userRatingCount: selected.userRatingCount, googleMapsUri: selected.googleMapsUri, openNow: selected.currentOpeningHours?.openNow } : null,
         nearbyPlaces: [], landmarks: [], source: selected ? 'google-places' : 'google-geocoding' };
-      if (reverseCache.size >= REVERSE_GEOCODE_CACHE_MAX) {
-        const oldestKey = reverseCache.keys().next().value;
-        if (oldestKey) reverseCache.delete(oldestKey);
-      }
-      reverseCache.set(cacheKey, { expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS, payload });
       return payload;
     })().catch((error) => {
       if (rateLimitCooldownMs > 0 && error instanceof MapsError && error.status === 429) {

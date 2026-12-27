@@ -66,14 +66,21 @@ test('deployed rules enforce notification ownership, read-only fields, tombstone
     assert.equal((await getDocs(collection(alice, 'users/alice/notifications'))).empty, true);
     await adminDb.doc('users/alice/notifications/real').set({ title: 'Actual event', read: false });
     await assert.rejects(() => setDoc(doc(guest, 'pandal_reports/anonymous-production'), { description: 'Sandbox visitor must not create production records' }), /permission/i);
+    await adminDb.doc('tourism_places/draft').set({ name: 'Review candidate', status: 'draft' });
+    await adminDb.doc('tourism_places/published').set({ name: 'Published attraction', status: 'published' });
+    await assert.rejects(() => getDoc(doc(alice, 'tourism_places/draft')), /permission/i);
+    assert.equal((await getDoc(doc(alice, 'tourism_places/published'))).exists(), true);
+    await assert.rejects(() => setDoc(doc(alice, 'tourism_places/unapproved'), { status: 'published' }), /permission/i);
     const publicApp = express(); publicApp.use(express.json());
-    publicApp.use('/api/sandbox', createPublicSandboxRouter(() => ({ auth: { verifyIdToken: async () => ({ uid: 'alice' }) }, db: adminDb }) as any));
+    publicApp.use('/api/sandbox', createPublicSandboxRouter(() => ({ auth: { verifyIdToken: async (token: string) => ({ uid: 'alice', admin: token === 'verified-admin' }) }, db: adminDb }) as any));
     const listener = publicApp.listen(0, '127.0.0.1');
     await new Promise<void>(resolve => listener.once('listening', resolve));
     const sessionUrl = `http://127.0.0.1:${(listener.address() as any).port}/api/sandbox/session`;
     try {
       const bind = await fetch(sessionUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ordinary-user' }, body: JSON.stringify({ active: true }) });
-      assert.equal(bind.status, 200);
+      assert.equal(bind.status, 403);
+      const authorized = await fetch(sessionUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer verified-admin' }, body: JSON.stringify({ active: true }) });
+      assert.equal(authorized.status, 200);
       assert.equal((await adminDb.doc('_developerSessions/alice').get()).data()?.active, true);
     await assert.rejects(() => deleteDoc(doc(alice, 'users/alice/notifications/real')), /permission/i);
     await assert.rejects(() => updateDoc(doc(alice, 'users/alice/notifications/real'), { read: true }), /permission/i);

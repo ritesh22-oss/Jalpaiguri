@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { WifiOff, RefreshCw, MessageSquare, AlertCircle } from 'lucide-react';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppLogo } from './BrandLogo';
 
 export const OfflineView: React.FC = () => {
   const { refreshStatus } = useOnlineStatus();
   const { isBengali } = useLanguage();
+  const { setIsLocationSelectorOpen } = useLocation();
   const [isChecking, setIsChecking] = useState(false);
   const [showError, setShowError] = useState(false);
 
@@ -64,6 +66,11 @@ export const OfflineView: React.FC = () => {
             <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
           </motion.div>
         </div>
+
+        <button type="button" onClick={() => setIsLocationSelectorOpen(true)}
+          className="min-h-11 font-semibold text-blue-700 underline dark:text-blue-300">
+          {isBengali ? 'এলাকা খুঁজুন' : 'Browse locations'}
+        </button>
 
         {/* Typography */}
         <h1 className="text-2xl font-black text-[#11241C] dark:text-white tracking-tight mb-3">

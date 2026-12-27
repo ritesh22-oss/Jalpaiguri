@@ -127,6 +127,7 @@ export function isPointInPolygon(lat: number, lng: number, polygon: [number, num
  * Haversine formula to compute great-circle distance between two points in km.
  */
 export function calculateHaversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite) || Math.abs(lat1) > 90 || Math.abs(lat2) > 90 || Math.abs(lon1) > 180 || Math.abs(lon2) > 180) return Number.NaN;
   const R = 6371; // Earth's radius in km
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
@@ -134,7 +135,7 @@ export function calculateHaversineDistance(lat1: number, lon1: number, lat2: num
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
     Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
   return R * c;
 }
 
@@ -206,6 +207,7 @@ export function overlapsCityBoundary(lat: number, lng: number, accuracy: number)
 }
 
 export function formatDistanceString(distanceKm: number): string {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return "Distance unavailable";
   if (distanceKm < 1) {
     const meters = Math.round(distanceKm * 1000);
     return `${meters} m`;

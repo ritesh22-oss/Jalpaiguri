@@ -14,6 +14,7 @@ import {
   Utensils,
   Wrench
 } from 'lucide-react';
+import { AdminTourismManagement } from './AdminTourismManagement';
 import { apiUrl } from '../../lib/apiUrl';
 import {
   BloodBankRecord,
@@ -26,8 +27,6 @@ import {
   KrishiServiceCenter,
   LocalHaatRecord,
   SourceRecordMetadata,
-  TourismCategory,
-  TourismPlaceRecord,
   WaterSupplierRecord
 } from '../../types/cityUpgrade';
 
@@ -94,7 +93,6 @@ export const AdminCityOperationsPanel: React.FC<PanelProps> = ({ adminUser }) =>
   const [alerts, setAlerts] = useState<DisasterAlertRecord[]>([]);
   const [waterSuppliers, setWaterSuppliers] = useState<WaterSupplierRecord[]>([]);
   const [haats, setHaats] = useState<LocalHaatRecord[]>([]);
-  const [tourismPlaces, setTourismPlaces] = useState<TourismPlaceRecord[]>([]);
 
   // Krishi forms
   const [advForm, setAdvForm] = useState<{
@@ -183,39 +181,15 @@ export const AdminCityOperationsPanel: React.FC<PanelProps> = ({ adminUser }) =>
     commodities: 'Fresh Vegetables, Rice, Spices, Fish'
   });
 
-  // Tourism form
-  const [tourForm, setTourForm] = useState<{
-    name: string;
-    category: TourismCategory;
-    locality: string;
-    distanceFromTown: string;
-    visitingHours: string;
-    entryFeeNote: string;
-    seasonalRestrictions: string;
-    officialBookingUrl: string;
-    description: string;
-  }>({
-    name: '',
-    category: 'Nature & Tourism',
-    locality: '',
-    distanceFromTown: '',
-    visitingHours: '6:00 AM - 5:00 PM',
-    entryFeeNote: '',
-    seasonalRestrictions: '',
-    officialBookingUrl: 'https://www.wbtourism.gov.in/',
-    description: ''
-  });
-
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [advRes, prRes, ctrRes, alRes, comRes, tourRes]: any[] = await Promise.all([
+      const [advRes, prRes, ctrRes, alRes, comRes]: any[] = await Promise.all([
         fetch(apiUrl('/api/krishi/advisories')).then((r) => (r.ok ? r.json() : { items: [] })),
         fetch(apiUrl('/api/krishi/prices')).then((r) => (r.ok ? r.json() : { items: [] })),
         fetch(apiUrl('/api/krishi/centers')).then((r) => (r.ok ? r.json() : { items: [] })),
         fetch(apiUrl('/api/city/alerts/disaster')).then((r) => (r.ok ? r.json() : { items: [] })),
-        fetch(apiUrl('/api/city/commerce-extras')).then((r) => (r.ok ? r.json() : {})),
-        fetch(apiUrl('/api/city/tourism')).then((r) => (r.ok ? r.json() : { places: [] }))
+        fetch(apiUrl('/api/city/commerce-extras')).then((r) => (r.ok ? r.json() : {}))
       ]);
       setAdvisories(Array.isArray(advRes?.items) ? advRes.items : []);
       setPrices(Array.isArray(prRes?.items) ? prRes.items : []);
@@ -223,7 +197,6 @@ export const AdminCityOperationsPanel: React.FC<PanelProps> = ({ adminUser }) =>
       setAlerts(Array.isArray(alRes?.items) ? alRes.items : []);
       setWaterSuppliers(Array.isArray(comRes?.waterSuppliers) ? comRes.waterSuppliers : []);
       setHaats(Array.isArray(comRes?.localHaats) ? comRes.localHaats : []);
-      setTourismPlaces(Array.isArray(tourRes?.places) ? tourRes.places : []);
     } catch {
       // non-fatal
     } finally {
@@ -746,102 +719,7 @@ export const AdminCityOperationsPanel: React.FC<PanelProps> = ({ adminUser }) =>
         </div>
       )}
 
-      {tab === 'tourism' && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="rounded-3xl border border-[#E8E4DA] bg-white p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-[#11241C]">Add Tourism / Heritage Spot</h3>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <input
-                className="field"
-                placeholder="Spot Name *"
-                value={tourForm.name}
-                onChange={(e) => setTourForm({ ...tourForm, name: e.target.value })}
-              />
-              <select
-                className="field"
-                value={tourForm.category}
-                onChange={(e) => setTourForm({ ...tourForm, category: e.target.value as TourismCategory })}
-              >
-                <option value="Nature & Tourism">Nature &amp; Tourism</option>
-                <option value="Local Heritage">Local Heritage</option>
-                <option value="Parks & Recreation">Parks &amp; Recreation</option>
-                <option value="Family-friendly">Family-friendly</option>
-                <option value="Weekend Destinations">Weekend Destinations</option>
-                <option value="Upcoming Events">Upcoming Events</option>
-              </select>
-              <input
-                className="field"
-                placeholder="Locality *"
-                value={tourForm.locality}
-                onChange={(e) => setTourForm({ ...tourForm, locality: e.target.value })}
-              />
-              <input
-                className="field"
-                placeholder="Distance from town (e.g. 28 km)"
-                value={tourForm.distanceFromTown}
-                onChange={(e) => setTourForm({ ...tourForm, distanceFromTown: e.target.value })}
-              />
-              <input
-                className="field"
-                placeholder="Visiting Hours"
-                value={tourForm.visitingHours}
-                onChange={(e) => setTourForm({ ...tourForm, visitingHours: e.target.value })}
-              />
-              <input
-                className="field"
-                placeholder="Entry Fee Note"
-                value={tourForm.entryFeeNote}
-                onChange={(e) => setTourForm({ ...tourForm, entryFeeNote: e.target.value })}
-              />
-              <input
-                className="field sm:col-span-2"
-                placeholder="Seasonal Restrictions / Permit Note"
-                value={tourForm.seasonalRestrictions}
-                onChange={(e) => setTourForm({ ...tourForm, seasonalRestrictions: e.target.value })}
-              />
-              <textarea
-                className="field min-h-20 sm:col-span-2"
-                placeholder="Description *"
-                value={tourForm.description}
-                onChange={(e) => setTourForm({ ...tourForm, description: e.target.value })}
-              />
-            </div>
-            <button
-              type="button"
-              disabled={loading || !tourForm.name.trim() || !tourForm.locality.trim() || !tourForm.description.trim()}
-              onClick={() =>
-                void submitAction(async () => {
-                  await authedJson(adminUser, '/api/city/admin/tourism', 'POST', tourForm);
-                  setTourForm((p) => ({ ...p, name: '', locality: '', description: '' }));
-                  setNotice('Tourism spot published.');
-                })
-              }
-              className="rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
-            >
-              Publish Tourism Spot
-            </button>
-          </div>
-
-          <div className="rounded-3xl border border-[#E8E4DA] bg-white p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-[#11241C]">Listed Tourism &amp; Heritage ({tourismPlaces.length})</h3>
-            <div className="space-y-2 max-h-[380px] overflow-y-auto">
-              {tourismPlaces.map((p) => (
-                <div key={p.id} className="rounded-2xl border border-[#E8E4DA] bg-[#FAF8F5] p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <b className="text-[#11241C]">{p.name}</b>
-                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
-                      {p.category}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
-                    {p.locality} · {p.visitingHours || 'Daytime'}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {tab === 'tourism' && <AdminTourismManagement adminUser={adminUser} />}
     </div>
   );
 };

@@ -727,6 +727,7 @@ export interface AppNotification {
   icon?: string;
   imageUrl?: string;
   attachmentUrl?: string;
+  sourceUrl?: string;
   referenceId?: string;
   currentStatus?: string;
   previousStatus?: string;
@@ -847,6 +848,7 @@ export type ShopCategory =
 
 export interface Shop {
   id: string;
+  source?: 'myjpg' | 'user_submitted' | 'openstreetmap';
   ownerId: string;
   ownerName: string;
   ownerPhone: string;
@@ -969,6 +971,9 @@ export interface RestaurantFacilities {
 }
 
 export interface Restaurant {
+  types?: string[];
+  primaryType?: string;
+  businessStatus?: string;
   id: string;
   placeId?: string;
   ownerId: string;
@@ -1023,7 +1028,7 @@ export interface Restaurant {
   isVerified: boolean;
   status: 'pending' | 'verified' | 'rejected' | 'suspended' | 'closed';
   verificationStatus?: 'verified' | 'pending' | 'needs_review';
-  source?: 'myjpg' | 'google_places' | 'gemini_search' | 'user_submitted';
+  source?: 'myjpg' | 'google_places' | 'gemini_search' | 'user_submitted' | 'openstreetmap';
   sourceAttribution?: string;
   lastVerifiedAt?: string;
   claimStatus?: 'unclaimed' | 'pending' | 'claimed';

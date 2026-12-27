@@ -152,6 +152,7 @@ const formatHistoryUrl = (view: ViewType, params?: Record<string, any>): string 
 
 interface NavigationContextType {
   currentView: ViewType;
+  startupRoute: NavigationStackItem | null;
   params: Record<string, any>;
   navParams: Record<string, any>;
   activeParams: Record<string, any>;
@@ -172,6 +173,7 @@ interface NavigationContextType {
 const NavigationContext = createContext<NavigationContextType | undefined>(undefined);
 
 export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const startupRoute = React.useRef(itemFromLocation());
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [history, setHistory] = useState<NavigationStackItem[]>(() => {
     // A new webview/document means a cold launch. Always show the startup animation;
@@ -256,6 +258,7 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     <NavigationContext.Provider
       value={{
         currentView,
+        startupRoute: startupRoute.current,
         params,
         navParams: params,
         activeParams: params,

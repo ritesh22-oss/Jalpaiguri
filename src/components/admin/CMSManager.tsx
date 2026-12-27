@@ -593,7 +593,7 @@ export const CMSManager: React.FC = () => {
         payload.userId = editingItem?.userId || uid;
         payload.category = payload.profession || 'Other';
         payload.serviceArea = payload.locality || 'Jalpaiguri';
-        payload.availability = payload.timing || 'Available Now';
+        if (payload.timing) payload.availability = payload.timing;
         payload.verified = editingItem ? editingItem.verified ?? true : true;
         payload.isVerified = payload.verified;
         if (typeof payload.skills === 'string') {

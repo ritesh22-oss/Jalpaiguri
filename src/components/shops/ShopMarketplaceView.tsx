@@ -29,6 +29,7 @@ import { apiFetch } from '../../lib/firebase';
 import { Shop } from '../../types';
 import { LocalHaatRecord, WaterSupplierRecord } from '../../types/cityUpgrade';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
+import { getOpenStreetMapShops } from '../../services/localPlacesEngine';
 
 const CATEGORIES: { key: string; labelEn: string; labelBn: string; icon: string }[] = [
   { key: 'All', labelEn: 'All Stores', labelBn: 'সব দোকান', icon: '🏬' },
@@ -55,6 +56,7 @@ export const ShopMarketplaceView: React.FC = () => {
 
   const [waterSuppliers, setWaterSuppliers] = useState<WaterSupplierRecord[]>([]);
   const [localHaats, setLocalHaats] = useState<LocalHaatRecord[]>([]);
+  const [openStreetMapShops, setOpenStreetMapShops] = useState<Shop[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -72,6 +74,12 @@ export const ShopMarketplaceView: React.FC = () => {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getOpenStreetMapShops().then((items) => { if (active) setOpenStreetMapShops(items); });
+    return () => { active = false; };
   }, []);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -137,17 +145,30 @@ export const ShopMarketplaceView: React.FC = () => {
     return localHaats
       .map((h) => ({
         ...h,
-        distanceKm: calculateHaversineDistance(location.lat, location.lng, h.lat, h.lng)
+        distanceKm: calculateHaversineDistance(location?.lat ?? NaN, location?.lng ?? NaN, h.lat, h.lng)
       }))
       .filter((h) => {
         if (!q) return true;
         return `${h.name} ${h.nameBn || ''} ${h.locality} ${(h.operatingDays || []).join(' ')} ${(h.specialties || []).join(' ')}`.toLowerCase().includes(q);
       })
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [localHaats, selectedCategory, searchQuery, location.lat, location.lng]);
+  }, [localHaats, selectedCategory, searchQuery, location?.lat, location?.lng]);
 
-  // Filter logic: match shop name, bengali name, category, products, locality, address, landmark, pincode
-  const filteredShops = (shops || []).filter((shop) => {
+  const allShops = useMemo(() => [...(shops || []), ...openStreetMapShops], [shops, openStreetMapShops]);
+
+  const openShop = (shop: Shop) => {
+    if (shop.source === 'openstreetmap') {
+      navigate('maps-explorer', {
+        viewMode: 'map',
+        targetPlace: { id: shop.id, name: shop.name, category: 'Commercial & Markets', subcategory: shop.category, formattedAddress: shop.address, lat: shop.lat, lng: shop.lng }
+      });
+      return;
+    }
+    navigate('shop-detail', { shopId: shop.id });
+  };
+
+  // Filter the shared MYJPG + public OpenStreetMap directory with the same query and category rules.
+  const filteredShops = allShops.filter((shop) => {
     if (selectedCategory === 'Drinking Water & Water Jar Suppliers' || selectedCategory === 'Local Haats & Markets') {
       return shop.category === selectedCategory;
     }
@@ -196,14 +217,14 @@ export const ShopMarketplaceView: React.FC = () => {
 
   // Calculate shop count per category
   const getCategoryCount = (categoryKey: string) => {
-    if (categoryKey === 'All') return (shops || []).length + waterSuppliers.length + localHaats.length;
+    if (categoryKey === 'All') return allShops.length + waterSuppliers.length + localHaats.length;
     if (categoryKey === 'Drinking Water & Water Jar Suppliers') {
-      return waterSuppliers.length + (shops || []).filter((s) => s.category === categoryKey).length;
+      return waterSuppliers.length + allShops.filter((s) => s.category === categoryKey).length;
     }
     if (categoryKey === 'Local Haats & Markets') {
-      return localHaats.length + (shops || []).filter((s) => s.category === categoryKey).length;
+      return localHaats.length + allShops.filter((s) => s.category === categoryKey).length;
     }
-    return (shops || []).filter(s => s.category === categoryKey).length;
+    return allShops.filter(s => s.category === categoryKey).length;
   };
 
   const handleResetFilters = () => {
@@ -542,7 +563,7 @@ export const ShopMarketplaceView: React.FC = () => {
                 {filteredShops.slice(0, 6).map((shop) => (
                   <button
                     key={shop.id}
-                    onClick={() => navigate('shop-detail', { shopId: shop.id })}
+                    onClick={() => openShop(shop)}
                     className="bg-white/95 dark:bg-[#1E293B]/95 border border-[#007AFF]/30 dark:border-blue-500/40 rounded-xl p-2 text-left shadow-sm hover:border-[#007AFF] transition-colors cursor-pointer min-w-0"
                   >
                     <div className="flex items-center gap-1 text-[10px] font-extrabold text-[#007AFF] dark:text-blue-300 min-w-0">
@@ -591,7 +612,7 @@ export const ShopMarketplaceView: React.FC = () => {
                       </p>
                     </div>
                     <span className="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-900/50 text-sky-700 dark:text-sky-200">
-                      {formatDistanceString(calculateHaversineDistance(location.lat, location.lng, haat.lat, haat.lng))}
+                      {Number.isFinite(haat.distanceKm) && `Approx. ${formatDistanceString(haat.distanceKm)}`}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300">
@@ -740,7 +761,7 @@ export const ShopMarketplaceView: React.FC = () => {
             {filteredShops.map((shop) => (
               <div
                 key={shop.id}
-                onClick={() => navigate('shop-detail', { shopId: shop.id })}
+                onClick={() => openShop(shop)}
                 className="bg-white dark:bg-[#1E293B] border border-[#E8E4DA] dark:border-white/10 rounded-3xl overflow-hidden shadow-xs hover:border-[#007AFF] dark:hover:border-blue-500 transition-colors cursor-pointer group flex flex-col min-w-0"
               >
                 {/* Shop Cover & Status Badges */}
@@ -855,16 +876,16 @@ export const ShopMarketplaceView: React.FC = () => {
                   <div className="pt-2.5 border-t border-[#F0ECE1] dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                     {/* Rating */}
                     <div className="flex items-center gap-1 shrink-0">
-                      <div className="flex items-center gap-0.5 bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 px-2 py-1 rounded-lg">
+                      {shop.rating > 0 ? <div className="flex items-center gap-0.5 bg-[#FAF8F5] dark:bg-white/5 border border-[#E8E4DA] dark:border-white/10 px-2 py-1 rounded-lg">
                         <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
-                        <span className="text-xs font-black text-[#11241C] dark:text-white">{shop.rating || 4.8}</span>
-                        <span className="text-[10px] text-[#73827B] dark:text-[#A2B3AA]">({shop.reviewCount || 20})</span>
-                      </div>
+                        <span className="text-xs font-black text-[#11241C] dark:text-white">{shop.rating}</span>
+                        <span className="text-[10px] text-[#73827B] dark:text-[#A2B3AA]">({shop.reviewCount || 0})</span>
+                      </div> : <span className="text-[10px] text-slate-500">{language === 'bn' ? 'রেটিং নেই' : 'Not rated'}</span>}
                     </div>
 
                     {/* Action Buttons: Call & WhatsApp & View Store */}
                     <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-                      <button
+                      {shop.source !== 'openstreetmap' && <button
                         onClick={(e) => {
                           e.stopPropagation();
                           const ph = shop.phone || (shop as any).ownerPhone || '+919832011094';
@@ -875,9 +896,9 @@ export const ShopMarketplaceView: React.FC = () => {
                         aria-label={`Call ${shop.name}`}
                       >
                         <Phone className="w-4 h-4" />
-                      </button>
+                      </button>}
 
-                      <button
+                      {shop.source !== 'openstreetmap' && <button
                         onClick={(e) => {
                           e.stopPropagation();
                           const msg = encodeURIComponent(`Nomoshkar! I found your shop ${shop.name} on MYJPG. Are you open right now?`);
@@ -889,16 +910,16 @@ export const ShopMarketplaceView: React.FC = () => {
                         aria-label={`WhatsApp ${shop.name}`}
                       >
                         <MessageSquare className="w-4 h-4" />
-                      </button>
+                      </button>}
 
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigate('shop-detail', { shopId: shop.id });
+                          openShop(shop);
                         }}
                         className="h-9 px-3 rounded-xl bg-[#007AFF] dark:bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 active:bg-[#38BDF8] active:border-[#38BDF8] transition-all shrink-0 whitespace-nowrap"
                       >
-                        <span>{language === 'bn' ? 'পণ্য দেখুন' : 'View Store'}</span>
+                        <span>{language === 'bn' ? (shop.source === 'openstreetmap' ? 'তালিকা দেখুন' : 'পণ্য দেখুন') : (shop.source === 'openstreetmap' ? 'View Listing' : 'View Store')}</span>
                         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
                     </div>

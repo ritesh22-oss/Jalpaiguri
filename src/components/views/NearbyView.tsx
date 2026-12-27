@@ -30,7 +30,7 @@ import { useApp } from '../../context/AppContext';
 import { NearbyCategoryType, DistanceFilterType, NearbyItem } from '../../types';
 import { calculateHaversineDistance, formatDistanceString } from '../../data/jalpaiguriLocalities';
 import { NearbyGoogleMapPanel } from '../nearby/NearbyGoogleMapPanel';
-import { isWorkerActive, isWorkerAvailable, resolveLocalityCoordinates, resolveWorkerCoordinates } from '../../utils/workerLocation';
+import { isWorkerActive, isWorkerAvailable } from '../../utils/workerLocation';
 import { openResidentContact } from '../../lib/developerTestMode';
 
 export const NearbyView: React.FC = () => {
@@ -84,10 +84,15 @@ export const NearbyView: React.FC = () => {
   // Build real-time directory purely from live Firestore collections (no mock workers/services)
   const nearbyItemsWithDistance = useMemo(() => {
     const items: NearbyItem[] = [];
+    const coordinates = (record: object, locality?: string) => {
+      const { lat: latitude, lng: longitude, latitude: oldLat, longitude: oldLng } = record as Record<string, unknown>;
+      const lat = latitude ?? oldLat, lng = longitude ?? oldLng;
+      return { locality: locality || '', lat: typeof lat === 'number' ? lat : NaN, lng: typeof lng === 'number' ? lng : NaN };
+    };
 
     // 1. Live Registered Workers
     workers.filter(isWorkerActive).forEach((w) => {
-      const coords = resolveWorkerCoordinates(w);
+      const coords = coordinates(w, w.locality || w.location);
       items.push({
         id: `worker-${w.id}`,
         name: w.name,
@@ -97,7 +102,7 @@ export const NearbyView: React.FC = () => {
         lat: coords.lat,
         lng: coords.lng,
         verified: w.verified,
-        availability: w.availability || 'Available Now',
+        availability: w.availability,
         rating: w.rating,
         reviewCount: w.reviewCount,
         startingPrice: w.startingPrice,
@@ -115,7 +120,7 @@ export const NearbyView: React.FC = () => {
     // 2. Live Registered Doctors
     doctors.forEach((d) => {
       if (((d as any).verificationStatus || '').toLowerCase() === 'rejected') return;
-      const coords = resolveLocalityCoordinates(d.address || d.medicalCentre || d.clinic);
+      const coords = coordinates(d, d.address || d.medicalCentre || d.clinic);
       items.push({
         id: `doctor-${d.id}`,
         name: d.name,
@@ -139,7 +144,7 @@ export const NearbyView: React.FC = () => {
 
     // 3. Live Registered Hospitals
     hospitals.forEach((h) => {
-      const coords = resolveLocalityCoordinates(h.address);
+      const coords = coordinates(h, h.address);
       items.push({
         id: `hospital-${h.id}`,
         name: h.name,
@@ -149,7 +154,7 @@ export const NearbyView: React.FC = () => {
         lat: coords.lat,
         lng: coords.lng,
         verified: true,
-        availability: h.is24x7 ? '24x7 Open' : h.openHours || 'Open',
+        availability: h.is24x7 ? '24x7 Open' : h.openHours,
         phone: h.phone,
         description: h.address,
         primaryActionLabel: 'View Hospital',
@@ -161,10 +166,7 @@ export const NearbyView: React.FC = () => {
     // 4. Live Registered Blood Donors
     bloodDonors.forEach((b) => {
       if (b.isVisible === false || b.agreedToSearch === false) return;
-      const coords =
-        typeof b.lat === 'number' && typeof b.lng === 'number' && b.lat !== 0 && b.lng !== 0
-          ? { lat: b.lat, lng: b.lng, locality: b.approximateArea || 'Jalpaiguri' }
-          : resolveLocalityCoordinates(b.approximateArea);
+      const coords = coordinates(b, b.approximateArea);
       items.push({
         id: `donor-${b.id}`,
         name: b.name,
@@ -187,10 +189,7 @@ export const NearbyView: React.FC = () => {
     // 5. Live Registered Shops
     shops.forEach((s) => {
       if (s.status === 'rejected' || s.status === 'suspended') return;
-      const coords =
-        typeof s.lat === 'number' && typeof s.lng === 'number' && s.lat !== 0 && s.lng !== 0
-          ? { lat: s.lat, lng: s.lng, locality: s.locality || s.address }
-          : resolveLocalityCoordinates(s.locality || s.address);
+      const coords = coordinates(s, s.locality || s.address);
       items.push({
         id: `shop-${s.id}`,
         name: s.name,
@@ -215,10 +214,7 @@ export const NearbyView: React.FC = () => {
     // 6. Live Registered Restaurants
     restaurants.forEach((r) => {
       if (r.status === 'rejected' || r.status === 'suspended') return;
-      const coords =
-        typeof r.lat === 'number' && typeof r.lng === 'number' && r.lat !== 0 && r.lng !== 0
-          ? { lat: r.lat, lng: r.lng, locality: r.locality || r.address }
-          : resolveLocalityCoordinates(r.locality || r.address);
+      const coords = coordinates(r, r.locality || r.address);
       items.push({
         id: `restaurant-${r.id}`,
         name: r.name,
@@ -242,7 +238,7 @@ export const NearbyView: React.FC = () => {
 
     // 7. Live Jobs
     jobs.forEach((j) => {
-      const coords = resolveLocalityCoordinates(j.location);
+      const coords = coordinates(j, j.location);
       items.push({
         id: `job-${j.id}`,
         name: j.title,
@@ -262,7 +258,7 @@ export const NearbyView: React.FC = () => {
 
     // 8. Live Rentals
     rentals.forEach((r) => {
-      const coords = resolveLocalityCoordinates(r.area);
+      const coords = coordinates(r, r.area);
       items.push({
         id: `rental-${r.id}`,
         name: r.title,
@@ -282,15 +278,15 @@ export const NearbyView: React.FC = () => {
 
     return items
       .map((item) => {
-        const dist = calculateHaversineDistance(location.lat, location.lng, item.lat, item.lng);
+        const dist = calculateHaversineDistance(location?.lat ?? NaN, location?.lng ?? NaN, item.lat, item.lng);
         return {
           ...item,
-          distanceKm: dist,
-          distanceText: `${formatDistanceString(dist)} away`
+          distanceKm: Number.isFinite(dist) ? dist : undefined,
+          distanceText: Number.isFinite(dist) ? `Approx. ${formatDistanceString(dist)}` : undefined
         };
       })
-      .sort((a, b) => (a.distanceKm || 0) - (b.distanceKm || 0));
-  }, [workers, doctors, hospitals, bloodDonors, jobs, rentals, shops, restaurants, location.lat, location.lng]);
+      .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  }, [workers, doctors, hospitals, bloodDonors, jobs, rentals, shops, restaurants, location?.lat, location?.lng]);
 
   // Filter items by category, distance limit, availability, and search query
   const filteredItems = useMemo(() => {
@@ -303,7 +299,7 @@ export const NearbyView: React.FC = () => {
         return false;
       }
 
-      const dist = item.distanceKm || 0;
+      const dist = item.distanceKm ?? Infinity;
       if (distanceFilter === 'Within 1 km' && dist > 1.0) return false;
       if (distanceFilter === 'Within 3 km' && dist > 3.0) return false;
       if (distanceFilter === 'Within 5 km' && dist > 5.0) return false;
@@ -686,7 +682,7 @@ export const NearbyView: React.FC = () => {
         {/* MAP VIEW (always renders real-time map even when 0 registered items) */}
         {activeTab === 'map' && (
           <NearbyGoogleMapPanel
-            items={filteredItems}
+            items={filteredItems.filter(item => Number.isFinite(item.lat) && Number.isFinite(item.lng) && Math.abs(item.lat) <= 90 && Math.abs(item.lng) <= 180)}
             userLat={location?.lat ?? 26.5265}
             userLng={location?.lng ?? 88.723}
             selectedMarkerItem={selectedMarkerItem}

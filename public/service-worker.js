@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
+          if (cache.startsWith('myjpg-static-cache-') && cache !== CACHE_NAME) {
             console.log('[Service Worker] Deleting old cache:', cache);
             return caches.delete(cache);
           }

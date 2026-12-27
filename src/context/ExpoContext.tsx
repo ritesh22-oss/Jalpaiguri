@@ -71,6 +71,7 @@ export const ExpoProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Real-time sync: use SSE in persistent dev/Node environments and lightweight polling on Vercel serverless
   React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net') return;
     const isLocalHost =
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');

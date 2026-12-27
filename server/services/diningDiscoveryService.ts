@@ -1,3 +1,5 @@
+import { hasProviderFoodType } from '../../src/utils/foodIdentity';
+import { readableAddress } from '../../src/utils/placeAddress';
 import { FieldValue } from 'firebase-admin/firestore';
 import { apiKeyService } from '../apiKeyService';
 import { adminServices, isFirestorePermissionError } from '../firebaseAdmin';
@@ -57,6 +59,8 @@ export interface DiscoveredFoodBusiness {
   updatedAt: string;
   createdAt: string;
   types?: string[];
+  primaryType?: string;
+  businessStatus?: string;
 }
 
 export interface DiningDiscoverySyncState {
@@ -105,6 +109,7 @@ const FIELD_MASK = [
   'places.shortFormattedAddress',
   'places.location',
   'places.primaryType',
+  'places.businessStatus',
   'places.primaryTypeDisplayName',
   'places.types',
   'places.rating',
@@ -186,9 +191,10 @@ function normalizePlace(raw: any, fallbackLocality: string, nowIso: string): Dis
   const placeId = String(raw?.id || '').trim();
   if (!placeId || !name || typeof lat !== 'number' || typeof lng !== 'number') return null;
   if (!isInsideJalpaiguriArea(lat, lng)) return null;
+  if (!hasProviderFoodType(raw?.primaryType, Array.isArray(raw?.types) ? raw.types : []) || raw?.businessStatus === "CLOSED_PERMANENTLY") return null;
 
-  const address = String(raw?.formattedAddress || raw?.shortFormattedAddress || `${fallbackLocality}, Jalpaiguri`).trim();
-  const locality = extractLocality(raw?.shortFormattedAddress || address, fallbackLocality);
+  const address = readableAddress(raw?.formattedAddress) || readableAddress(raw?.shortFormattedAddress) || 'Jalpaiguri';
+  const locality = extractLocality(readableAddress(raw?.shortFormattedAddress) || address, 'Jalpaiguri');
   const categories = classifyDiningCategories({
     name,
     primaryType: raw?.primaryType,
@@ -248,6 +254,8 @@ function normalizePlace(raw: any, fallbackLocality: string, nowIso: string): Dis
     lastVerifiedAt: nowIso,
     updatedAt: nowIso,
     createdAt: nowIso,
+    primaryType: raw?.primaryType,
+    businessStatus: raw?.businessStatus,
     types: Array.isArray(raw?.types) ? raw.types : []
   };
 }
@@ -285,11 +293,12 @@ class DiningDiscoveryService {
       if (snap.exists) {
         const data = snap.data();
         if (Array.isArray(data?.businesses) && data.businesses.length > 0) {
-          this.memoryCache = data.businesses;
+          const allowedCachedBusinesses = data.businesses.filter((business: DiscoveredFoodBusiness) => business?.source !== 'google_places');
+          this.memoryCache = allowedCachedBusinesses;
           this.syncState = {
             ...this.syncState,
             lastRefreshedAt: data.lastRefreshedAt || null,
-            totalBusinesses: data.businesses.length,
+            totalBusinesses: allowedCachedBusinesses.length,
             sourcesUsed: Array.isArray(data.sourcesUsed) ? data.sourcesUsed : ['Google Places API (New)'],
             failedRequests: Number(data.failedRequests || 0),
             isRefreshing: false
@@ -660,13 +669,14 @@ Items: ${JSON.stringify(ambiguous.map((b) => ({ id: b.id, name: b.name, address:
         note: 'Covers online-discoverable businesses within Jalpaiguri municipal service area; add missing local stalls anytime.'
       };
 
-      if (db && this.firestoreAvailable && discovered.length > 0) {
+      const persistentBusinesses = discovered.filter((business) => business.source !== 'google_places');
+      if (db && this.firestoreAvailable && persistentBusinesses.length > 0) {
         try {
           await db.collection('dining_discovery_cache').doc(CACHE_DOC_ID).set(
             {
-              businesses: discovered,
+              businesses: persistentBusinesses,
               lastRefreshedAt: nowIso,
-              totalBusinesses: discovered.length,
+              totalBusinesses: persistentBusinesses.length,
               sourcesUsed: this.syncState.sourcesUsed,
               failedRequests,
               updatedAt: FieldValue.serverTimestamp()

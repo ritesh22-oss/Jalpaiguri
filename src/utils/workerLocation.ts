@@ -8,13 +8,17 @@ import {
 
 export function isWorkerActive(worker: Worker): boolean {
   const status = (worker.status || '').trim().toLowerCase();
-  return status !== 'rejected' && status !== 'suspended' && status !== 'deleted';
+  return !status || ['approved', 'active', 'verified', 'published'].includes(status);
+}
+
+export function isVerifiedPublishedWorker(worker: Worker): boolean {
+  return worker.verified === true && isWorkerActive(worker);
 }
 
 export function isWorkerAvailable(availability?: string): boolean {
   if (!availability) return false;
   const normalized = availability.trim().toLowerCase();
-  return normalized !== 'busy' && normalized !== 'unavailable' && normalized !== 'offline';
+  return ['available now', 'available today', 'available morning', 'available evening', 'full day'].includes(normalized);
 }
 
 export function resolveLocalityCoordinates(areaText?: string): {

@@ -1,11 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AdvancedMarker,
-  Map as GoogleMapCanvas,
-  Pin,
-  useMap
-} from '@vis.gl/react-google-maps';
-import {
   Navigation,
   Phone,
   X,
@@ -18,13 +12,8 @@ import {
   MapPin,
   ExternalLink
 } from 'lucide-react';
-import {
-  DEFAULT_GOOGLE_MAP_ID,
-  GMP_SOLUTION_CHANNEL,
-  JALPAIGURI_CORE_CENTER,
-  MyJpgMapsProvider,
-  useGoogleMapsApiKey
-} from '../../utils/googleMapsHelpers';
+import { JALPAIGURI_CORE_CENTER } from '../../utils/googleMapsHelpers';
+import { MapLibreLocalMap } from '../map/MapLibreLocalMap';
 import { HealthcareFacilityType } from '../../types/healthcare';
 
 export interface HealthcareMapMarkerItem {
@@ -43,66 +32,6 @@ export interface HealthcareMapMarkerItem {
   payloadType: 'doctor' | 'establishment';
   payloadId: string;
 }
-
-function getMarkerColors(item: HealthcareMapMarkerItem): { bg: string; border: string; glyph: string } {
-  if (item.hasEmergency && (item.kind === 'government_hospital' || item.kind === 'hospital')) {
-    return { bg: '#DC2626', border: '#FFFFFF', glyph: '#FFFFFF' }; // Red strictly for verified emergency
-  }
-  switch (item.kind) {
-    case 'doctor_chamber':
-      return { bg: '#0284C7', border: '#FFFFFF', glyph: '#FFFFFF' };
-    case 'pharmacy':
-      return { bg: '#0891B2', border: '#FFFFFF', glyph: '#FFFFFF' };
-    case 'government_hospital':
-    case 'hospital':
-    case 'nursing_home':
-      return { bg: '#1D4ED8', border: '#FFFFFF', glyph: '#FFFFFF' };
-    case 'diagnostic_centre':
-      return { bg: '#4338CA', border: '#FFFFFF', glyph: '#FFFFFF' };
-    case 'private_clinic':
-    case 'polyclinic':
-    case 'chamber':
-    default:
-      return { bg: '#0EA5E9', border: '#FFFFFF', glyph: '#FFFFFF' };
-  }
-}
-
-const BoundsAndFocusController: React.FC<{
-  markers: HealthcareMapMarkerItem[];
-  userLat: number;
-  userLng: number;
-  focusedId?: string | null;
-}> = ({ markers, userLat, userLng, focusedId }) => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-    if (focusedId) {
-      const target = markers.find((m) => m.id === focusedId || m.payloadId === focusedId);
-      if (target) {
-        map.panTo({ lat: target.lat, lng: target.lng });
-        map.setZoom(16);
-        return;
-      }
-    }
-    if (typeof google === 'undefined' || !google.maps?.LatLngBounds) return;
-    if (markers.length === 0) {
-      map.panTo({ lat: userLat, lng: userLng });
-      map.setZoom(14);
-      return;
-    }
-    const bounds = new google.maps.LatLngBounds();
-    bounds.extend({ lat: userLat, lng: userLng });
-    markers.slice(0, 60).forEach((m) => {
-      if (Number.isFinite(m.lat) && Number.isFinite(m.lng)) {
-        bounds.extend({ lat: m.lat, lng: m.lng });
-      }
-    });
-    map.fitBounds(bounds, { top: 44, right: 32, bottom: 96, left: 32 });
-  }, [map, markers, userLat, userLng, focusedId]);
-
-  return null;
-};
 
 interface HealthcareMapPanelProps {
   markers: HealthcareMapMarkerItem[];
@@ -127,7 +56,6 @@ export const HealthcareMapPanel: React.FC<HealthcareMapPanelProps> = ({
   onGetDirections,
   onCall
 }) => {
-  const { apiKey } = useGoogleMapsApiKey();
   const [selected, setSelected] = useState<HealthcareMapMarkerItem | null>(null);
 
   useEffect(() => {
@@ -167,63 +95,19 @@ export const HealthcareMapPanel: React.FC<HealthcareMapPanelProps> = ({
 
       {/* Explicit-height Map Container for zero collapse on mobile/Android WebView */}
       <div className="relative w-full h-[62vh] min-h-[380px] max-h-[600px] rounded-3xl overflow-hidden border border-sky-200/90 dark:border-sky-800/60 shadow-md bg-sky-50 dark:bg-[#0B172E]">
-        <MyJpgMapsProvider apiKey={apiKey}>
-          <GoogleMapCanvas
-            mapId={DEFAULT_GOOGLE_MAP_ID}
-            defaultCenter={{
-              lat: Number.isFinite(userLat) ? userLat : JALPAIGURI_CORE_CENTER.lat,
-              lng: Number.isFinite(userLng) ? userLng : JALPAIGURI_CORE_CENTER.lng
-            }}
-            defaultZoom={14}
-            colorScheme={isDarkMode ? 'DARK' : 'LIGHT'}
-            gestureHandling="greedy"
-            streetViewControl={false}
-            mapTypeControl={false}
-            fullscreenControl={true}
-            internalUsageAttributionIds={[GMP_SOLUTION_CHANNEL]}
-            className="w-full h-full"
-          >
-            {/* User Location Marker */}
-            <AdvancedMarker
-              position={{ lat: userLat, lng: userLng }}
-              title={isBengali ? 'আপনার অবস্থান' : 'Your location'}
-              zIndex={90}
-            >
-              <div className="relative flex items-center justify-center">
-                <span className="w-7 h-7 rounded-full bg-sky-500/25 animate-ping absolute" />
-                <span className="w-4 h-4 rounded-full bg-sky-600 border-2 border-white shadow-md relative" />
-              </div>
-            </AdvancedMarker>
-
-            {validMarkers.map((item) => {
-              const colors = getMarkerColors(item);
-              const isSelected = selected?.id === item.id;
-              return (
-                <AdvancedMarker
-                  key={item.id}
-                  position={{ lat: item.lat, lng: item.lng }}
-                  title={item.title}
-                  onClick={() => setSelected(item)}
-                  zIndex={isSelected ? 80 : 20}
-                >
-                  <Pin
-                    background={colors.bg}
-                    borderColor={isSelected ? '#0F172A' : colors.border}
-                    glyphColor={colors.glyph}
-                    scale={isSelected ? 1.2 : 0.95}
-                  />
-                </AdvancedMarker>
-              );
-            })}
-
-            <BoundsAndFocusController
-              markers={validMarkers}
-              userLat={userLat}
-              userLng={userLng}
-              focusedId={focusedId || selected?.id}
-            />
-          </GoogleMapCanvas>
-        </MyJpgMapsProvider>
+        <MapLibreLocalMap
+          places={validMarkers.map((item) => ({ id: item.id, name: item.title, lat: item.lat, lng: item.lng, category: item.subtitle, locality: item.address }))}
+          center={{ lat: Number.isFinite(userLat) ? userLat : JALPAIGURI_CORE_CENTER.lat, lng: Number.isFinite(userLng) ? userLng : JALPAIGURI_CORE_CENTER.lng }}
+          userLocation={{ lat: userLat, lng: userLng }}
+          isDarkMode={isDarkMode}
+          language={isBengali ? 'bn' : 'en'}
+          selectedPlaceId={focusedId || selected?.id}
+          className="w-full h-full"
+          onSelectPlace={(place) => {
+            const item = validMarkers.find((marker) => marker.id === place.id);
+            if (item) setSelected(item);
+          }}
+        />
 
         {/* Floating Info Card on Marker Tap */}
         {selected && (

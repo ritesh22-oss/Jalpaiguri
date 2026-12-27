@@ -1,6 +1,5 @@
 import React from 'react';
 import { ExpoPushBanner } from './ExpoPushBanner';
-import { ExpoDevMenuModal } from './ExpoDevMenuModal';
 import { ExpoQrModal } from './ExpoQrModal';
 
 export const ExpoDeviceShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -15,7 +14,6 @@ export const ExpoDeviceShell: React.FC<{ children: React.ReactNode }> = ({ child
       </div>
 
       {/* Global Modals */}
-      <ExpoDevMenuModal />
       <ExpoQrModal />
     </div>
   );

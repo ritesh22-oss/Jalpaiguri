@@ -18,7 +18,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { BloodGroup } from '../../types';
 
 export const ProfileSetupView: React.FC = () => {
-  const { user, firebaseUser, completeUserProfile } = useAuth();
+  const { user, firebaseUser, completeUserProfile, deferProfileSetup } = useAuth();
   const { navigate, replaceView } = useNav();
   const { location, requestCurrentLocation, status, setIsLocationSelectorOpen } = useLocation();
   const { isBengali, language, setLanguage, formatNumber, tLocality } = useLanguage();
@@ -351,7 +351,7 @@ export const ProfileSetupView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                localStorage.setItem('jpg_has_dismissed_profile_setup', 'true');
+                deferProfileSetup();
                 replaceView('home');
               }}
               className="w-full h-[48px] rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-semibold text-[14px] flex items-center justify-center transition-all cursor-pointer"

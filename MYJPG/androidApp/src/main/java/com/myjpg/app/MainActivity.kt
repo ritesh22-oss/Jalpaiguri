@@ -67,12 +67,19 @@ class MainActivity : ComponentActivity() {
     // App surface color matching React warm background
     private val appSurfaceColor = Color.parseColor("#FAF8F5")
 
-    private val filePickerLauncher = registerForActivityResult(
-        ActivityResultContracts.GetMultipleContents()
-    ) { uris ->
-        filePathCallback?.onReceiveValue(uris.toTypedArray())
+    private fun finishFilePicker(uris: List<Uri>) {
+        filePathCallback?.onReceiveValue(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
         filePathCallback = null
     }
+
+    private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        finishFilePicker(listOfNotNull(uri))
+    }
+    private val documentsPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::finishFilePicker)
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        finishFilePicker(listOfNotNull(uri))
+    }
+    private val photosPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20), ::finishFilePicker)
 
     private val gps by lazy { ForegroundGps(this) }
     private var gpsId: String? = null
@@ -368,8 +375,20 @@ class MainActivity : ComponentActivity() {
                     filePathCallback: ValueCallback<Array<Uri>>?,
                     fileChooserParams: FileChooserParams?
                 ): Boolean {
+                    val trusted = webView?.url?.let { Uri.parse(it).host } == "appassets.androidplatform.net"
+                    if (!trusted || filePathCallback == null) return false
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
                     this@MainActivity.filePathCallback = filePathCallback
-                    filePickerLauncher.launch("*/*")
+                    val types = fileChooserParams?.acceptTypes.orEmpty().flatMap { it.split(",") }
+                        .map(String::trim).filter { it.contains("/") }.distinct()
+                    val multiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    if (types.isNotEmpty() && types.all { it.startsWith("image/") }) {
+                        val request = androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        if (multiple) photosPicker.launch(request) else photoPicker.launch(request)
+                    } else {
+                        val allowed = types.ifEmpty { listOf("*/*") }.toTypedArray()
+                        if (multiple) documentsPicker.launch(allowed) else documentPicker.launch(allowed)
+                    }
                     return true
                 }
             }
@@ -391,6 +410,8 @@ class MainActivity : ComponentActivity() {
                         settingsPending = true
                         locationSettings.launch(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                     }
+                    "appSettings" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    "permission" -> reply.postMessage(JSONObject().put("id", id).put("granted", granted()).toString())
                     "start" -> { gps.stop(); gpsId = id; gpsReply = reply; startGps() }
                     "stop" -> if (id == gpsId) { gps.stop(); gpsId = null; gpsReply = null }
                 }
@@ -554,7 +575,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         reply.postMessage(JSONObject().put("id", reqId).put("granted", hasNotificationPermission())
-                            .put("channels", channels).put("lastReceipt", prefs.getLong("lastReceipt", 0)).toString())
+                            .put("channels", channels).put("appVersion", BuildConfig.VERSION_NAME).put("lastReceipt", prefs.getLong("lastReceipt", 0)).toString())
                     }
                     "getToken" -> {
                         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
@@ -850,14 +871,15 @@ class MainActivity : ComponentActivity() {
             Log.w(TAG, "Native address lookup failed: ${error.javaClass.simpleName}")
             return JSONObject().put("success", false).put("error", "Native geocoder failed")
         }
-        val address = addresses.firstOrNull { !it.subLocality.isNullOrBlank() } ?: addresses.firstOrNull()
-            ?: return JSONObject().put("success", false).put("error", "No address found")
-        val city = addresses.firstNotNullOfOrNull { it.locality?.takeIf { v -> v.isNotBlank() } }
-            ?: address.subAdminArea.orEmpty().ifBlank { address.adminArea.orEmpty() }
-        val district = addresses.firstNotNullOfOrNull { it.subAdminArea?.takeIf { v -> v.isNotBlank() } }.orEmpty()
-        val subLocality = addresses.firstNotNullOfOrNull {
-            val sub = it.subLocality?.trim().orEmpty()
-            if (sub.isNotBlank() && !sub.equals(city, ignoreCase = true) && !sub.equals(district, ignoreCase = true)) sub else null
+        val address = addresses.maxByOrNull {
+            (if (it.thoroughfare.isNullOrBlank()) 0 else 4) +
+                (if (it.subThoroughfare.isNullOrBlank()) 0 else 2) +
+                (if (it.subLocality.isNullOrBlank()) 0 else 1)
+        } ?: return JSONObject().put("success", false).put("error", "No address found")
+        val city = address.locality.orEmpty()
+        val district = address.subAdminArea.orEmpty()
+        val subLocality = address.subLocality?.trim().orEmpty().takeUnless {
+            it.equals(city, ignoreCase = true) || it.equals(district, ignoreCase = true)
         }.orEmpty()
         val locality = subLocality.ifBlank { city }
         if (locality.isBlank() && city.isBlank()) return JSONObject().put("success", false).put("error", "No locality found")
@@ -870,6 +892,10 @@ class MainActivity : ComponentActivity() {
             .put("country", address.countryName.orEmpty())
             .put("postalCode", address.postalCode.orEmpty())
             .put("road", address.thoroughfare.orEmpty())
+            .put("neighbourhood", subLocality)
+            .put("houseNumber", address.subThoroughfare.orEmpty())
+            .put("premise", address.premises.orEmpty())
+            .put("name", if (address.maxAddressLineIndex >= 0) address.getAddressLine(0).orEmpty() else "")
     }
 
     private fun launchSafeDialer(uri: Uri) {

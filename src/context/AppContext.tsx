@@ -44,6 +44,7 @@ import { useAuth } from './AuthContext';
 
 interface AppContextType {
   workers: Worker[];
+  directoryStatus: Record<string, 'loading' | 'ready' | 'offline' | 'error'>;
   civicReports: CivicReport[];
   localAlerts: LocalAlert[];
   bloodDonors: BloodDonor[];
@@ -134,6 +135,7 @@ function sanitizeCachedList<T>(key: string): T[] {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [directoryStatus, setDirectoryStatus] = useState<AppContextType['directoryStatus']>({});
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [civicReports, setCivicReports] = useState<CivicReport[]>([]);
   const [localAlerts, setLocalAlerts] = useState<LocalAlert[]>([]);
@@ -451,6 +453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           unsubscribers.push(
             onSnapshot(
               collection(db, name),
+              { includeMetadataChanges: ['workers', 'doctors', 'hospitals', 'blood_donors'].includes(name) },
               (snap) => {
                 const loaded: any[] = [];
                 snap.forEach((d) => loaded.push({ ...d.data(), id: d.id }));
@@ -459,8 +462,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   setSelectedAlertId(prev => prev || loaded[0].id);
                 }
                 setter(loaded);
+                if (['workers', 'doctors', 'hospitals', 'blood_donors'].includes(name)) {
+                  const status = snap.metadata.fromCache ? navigator.onLine ? 'loading' : 'offline' : 'ready';
+                  setDirectoryStatus(value => value[name] === status ? value : { ...value, [name]: status });
+                }
               },
               (error) => {
+                if (['workers', 'doctors', 'hospitals', 'blood_donors'].includes(name)) {
+                  setDirectoryStatus(value => ({ ...value, [name]: 'error' }));
+                }
                 handleFirestoreError(error, 'list', name);
               }
             )
@@ -1123,6 +1133,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const contextValue = useMemo<AppContextType>(() => ({
     workers,
+    directoryStatus,
     civicReports,
     localAlerts,
     bloodDonors,
@@ -1190,7 +1201,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetchPandalReviews,
     deletePandalReview
   }), [
-    workers, civicReports, localAlerts, bloodDonors, bloodRequests, doctors, hospitals,
+    workers, directoryStatus, civicReports, localAlerts, bloodDonors, bloodRequests, doctors, hospitals,
     jobs, rentals, lostFound, notifications, serviceRequests, savedItemIds, chatMessages,
     workerFilters, selectedAlertId, toast, language, adminVerificationQueue,
     placePhotoSubmissions, placeThumbnails, isRealtimeConnected, shops, restaurants,

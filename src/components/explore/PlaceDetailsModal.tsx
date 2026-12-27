@@ -1,3 +1,4 @@
+import { PlaceCorrectionForm } from './PlaceCorrectionForm';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -362,6 +363,8 @@ export const PlaceDetailsModal: React.FC<PlaceDetailsModalProps> = ({
             </span>
           </div>
         </div>
+
+        <PlaceCorrectionForm key={place.id} place={place} />
 
         {/* Modal Action Buttons */}
         <div className="p-4 border-t border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-[#121E2C] flex flex-col sm:flex-row gap-2 shrink-0">

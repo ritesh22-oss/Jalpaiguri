@@ -29,6 +29,9 @@ object NotificationChannels {
     const val NEWS = "myjpg_news"
     const val JOBS = "myjpg_jobs"
     const val GENERAL = "myjpg_general"
+    const val GOVERNMENT = "myjpg_government"
+    const val PERSONAL = "myjpg_personal"
+    const val SYSTEM = "myjpg_system"
 
     fun createAll(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -48,6 +51,9 @@ object NotificationChannels {
             NotificationChannel(NEWS, "Jalpaiguri News", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(JOBS, "Jobs & Applications", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(GENERAL, "General Updates", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(GOVERNMENT, "Government Announcements", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(PERSONAL, "Personal Updates", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(SYSTEM, "System Updates", NotificationManager.IMPORTANCE_DEFAULT),
 
             NotificationChannel(
                 EMERGENCY_SAFETY,
@@ -153,7 +159,7 @@ object NotificationChannels {
     }
 
     fun resolveChannelId(raw: String?): String = when (raw?.trim()) {
-        EMERGENCY, WEATHER_UPDATES, BLOOD, COMMUNITY, HEALTH, NEWS, JOBS, GENERAL,
+        EMERGENCY, WEATHER_UPDATES, BLOOD, COMMUNITY, HEALTH, NEWS, JOBS, GENERAL, GOVERNMENT, PERSONAL, SYSTEM,
         EMERGENCY_SAFETY,
         DISASTER_ALERTS, WEATHER, FLOOD, QUAKES,
         BLOOD_REQUESTS,

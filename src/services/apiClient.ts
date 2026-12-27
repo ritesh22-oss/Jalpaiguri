@@ -2,7 +2,7 @@ import { nativePlaces } from './nativePlaces';
 import { apiBaseUrl } from '../lib/apiUrl';
 import { isReadOnlyApiRequest } from '../utils/apiOperations';
 import { assertProductionOperation, isDeveloperTestMode } from '../lib/developerTestMode';
-import { auth } from '../lib/firebase';
+import { auth, fetchWithFirebaseToken } from '../lib/firebase';
 
 /**
  * Centralized Client Utility for Making Authorized API Requests
@@ -104,6 +104,14 @@ export interface NearbyPoiSummary {
 }
 
 export interface ReverseGeocodeResponse {
+  areaChoices?: string[];
+  addressEvidence?: boolean;
+  sublocalityLevels?: string[];
+  neighbourhood?: string;
+  houseNumber?: string;
+  premise?: string;
+  subpremise?: string;
+  sublocality?: string;
   success: boolean;
   lat: number;
   lng: number;
@@ -253,21 +261,6 @@ class ApiClient {
   private defaultTimeoutMs = 20000;
 
   /**
-   * Automatically acquire current Firebase user token if available
-   */
-  private async getAuthToken(): Promise<string | null> {
-    try {
-      const currentUser = auth.currentUser;
-      if (currentUser) {
-        return await currentUser.getIdToken();
-      }
-    } catch {
-      // Non-blocking: continue without auth token if unavailable
-    }
-    return null;
-  }
-
-  /**
    * Resolve API base URL from Vite or Expo environment variables,
    * with automatic fallback to production backend for Android WebView / PWA.
    */
@@ -308,21 +301,13 @@ class ApiClient {
       ...(headers as Record<string, string>)
     };
 
-    if (!skipAuth) {
-      const token = await this.getAuthToken();
-      if (token) {
-        mergedHeaders['Authorization'] = `Bearer ${token}`;
-      }
-    }
-
+    const isOwnApi = !/^https?:/i.test(endpoint) || targetUrl.startsWith(`${baseUrl}/api/`) && Boolean(baseUrl);
+    const user = skipAuth || !isOwnApi ? null : auth.currentUser;
     if (isDeveloperTestMode()) mergedHeaders['X-MYJPG-Test-Mode'] = 'true';
     try {
       if (!isReadOnlyApiRequest(String(fetchOptions.method || 'GET'), targetUrl)) assertProductionOperation();
-      const response = await fetch(targetUrl, {
-        ...fetchOptions,
-        headers: mergedHeaders,
-        signal: controller.signal
-      });
+      const init = { ...fetchOptions, headers: mergedHeaders, signal: controller.signal };
+      const response = user ? await fetchWithFirebaseToken(targetUrl, init, user) : await fetch(targetUrl, init);
 
       clearTimeout(timeoutId);
       if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
@@ -470,12 +455,13 @@ class ApiClient {
    */
   public getPlaceDetails(
     placeId: string,
-    options?: { sessionToken?: string; language?: 'en' | 'bn'; signal?: AbortSignal }
+    options?: { sessionToken?: string; language?: 'en' | 'bn'; signal?: AbortSignal; locationOnly?: boolean }
   ): Promise<any> {
     const native = nativePlaces<any>('details', {placeId, sessionToken: options?.sessionToken, languageCode: options?.language}, options?.signal);
     if (native) return native;
     const sp = new URLSearchParams();
     if (options?.sessionToken) sp.set('sessionToken', options.sessionToken);
+    if (options?.locationOnly) sp.set('fields', 'location');
     if (options?.language) sp.set('language', options.language);
     const qs = sp.toString();
     return this.get<any>(`/api/places/details/${encodeURIComponent(placeId)}${qs ? `?${qs}` : ''}`, {
@@ -511,9 +497,9 @@ class ApiClient {
   public reverseGeocode(
     lat: number,
     lng: number,
-    options?: { placeId?: string; language?: 'en' | 'bn'; signal?: AbortSignal }
+    options?: { placeId?: string; language?: 'en' | 'bn'; signal?: AbortSignal; preferServer?: boolean }
   ): Promise<ReverseGeocodeResponse> {
-    const native = !options?.placeId && nativePlaces<ReverseGeocodeResponse>('reverse', {lat, lng, languageCode: options?.language}, options?.signal);
+    const native = !options?.preferServer && !options?.placeId && nativePlaces<ReverseGeocodeResponse>('reverse', {lat, lng, languageCode: options?.language}, options?.signal);
     if (native) return native;
     const sp = new URLSearchParams({ lat: String(lat), lng: String(lng) });
     if (options?.placeId) sp.set('placeId', options.placeId);

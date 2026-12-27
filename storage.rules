@@ -90,6 +90,13 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
+    match /tourism/{attractionId}/{fileName} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isAllowedHealthcareMedia() &&
+        attractionId.matches('^[a-zA-Z0-9_-]{3,80}$');
+      allow delete: if isAdmin();
+    }
+
     match /cms/{allPaths=**} {
       allow read: if true;
       allow write: if isAdmin();

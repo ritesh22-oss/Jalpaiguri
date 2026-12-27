@@ -21,6 +21,23 @@ import { LiveTrafficWaterlogging } from '../common/LiveTrafficWaterlogging';
 import { apiUrl } from '../../lib/apiUrl';
 import { DisasterAlertRecord } from '../../types/cityUpgrade';
 
+function sourceStatus(source: SafetySource): string {
+  if (source.state === 'requires access') return 'Source access pending';
+  if (!source.checkedAt) return 'Awaiting first update';
+  if (source.state === 'delayed') return 'Updates delayed';
+  if (source.state === 'available') return 'Updates available';
+  return 'Data currently unavailable';
+}
+function EvidenceCard({ item, historical = false }: { item: SafetyEvidence; historical?: boolean }) {
+  const time = item.observed || item.issued || item.published;
+  return <details className="rounded-lg border border-sky-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-800">
+    <summary className="cursor-pointer text-sm font-semibold">{historical ? 'Historical incident' : item.layer} · {item.title}</summary>
+    <p className="mt-2 text-xs">{[item.place, item.source, time && safetyTime(time)].filter(Boolean).join(' · ')}</p>
+    {item.detail && <p className="mt-1 text-sm">{item.detail}</p>}
+    {/^https?:\/\//i.test(item.url) && <a className="mt-2 inline-block text-sm font-semibold text-sky-800 underline dark:text-sky-300"
+      href={item.url} target="_blank" rel="noreferrer">Open source ↗</a>}
+  </details>;
+}
 export const AlertsMapView: React.FC = () => {
   const { navigate } = useNav();
   const { localAlerts, confirmLocalAlert } = useApp();
@@ -175,7 +192,7 @@ export const AlertsMapView: React.FC = () => {
 
         <section className="rounded-2xl border border-sky-200 bg-white p-4 space-y-3 dark:border-slate-700 dark:bg-slate-800">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Jalpaiguri monitoring sources</h2><button onClick={async()=>{const value=await safetyPushPreference(!pushEnabled);setPushEnabled(value===true)}} className="rounded-xl bg-sky-700 px-3 py-2 text-white">{pushEnabled?'Safety alerts on · turn off':'Turn on safety alerts'}</button></div>
-          <div className="flex flex-wrap gap-2">{[...(monitor?.sources||[]).map(s=>({id:s.id,label:s.name+' · '+s.state})),{id:'community',label:'Community reports'},{id:'history',label:'Historical events'},{id:'quakes',label:'USGS earthquakes'}].map(l=><button key={l.id} onClick={()=>setSourceLayers(v=>({...v,[l.id]:!v[l.id]}))} aria-pressed={!!sourceLayers[l.id]} className={'rounded-full border px-3 py-1 text-xs '+(sourceLayers[l.id]?'bg-sky-700 text-white':'bg-white text-slate-700')}>{l.label}</button>)}</div>
+          <div className="flex flex-wrap gap-2">{[...(monitor?.sources||[]).map(s=>({id:s.id,label:s.name+' · '+sourceStatus(s)})),{id:'community',label:'Community reports'},{id:'history',label:'Historical events'},{id:'quakes',label:'USGS earthquakes'}].map(l=><button key={l.id} onClick={()=>setSourceLayers(v=>({...v,[l.id]:!v[l.id]}))} aria-pressed={!!sourceLayers[l.id]} className={'rounded-full border px-3 py-1 text-xs '+(sourceLayers[l.id]?'bg-sky-700 text-white':'bg-white text-slate-700')}>{l.label}</button>)}</div>
           {pickMode&&<p className="text-sm">Tap the map to select an observation point.</p>}
         </section>
         <WaterReportForm
@@ -195,9 +212,18 @@ export const AlertsMapView: React.FC = () => {
         />
         <section className="space-y-2 rounded-xl bg-sky-50 p-3 dark:bg-slate-900">
           <h2 className="font-bold">Evidence and timestamps</h2>
-          {Array.isArray(monitor?.sources) && monitor.sources.map(s=><p key={s.id} className="text-xs">{s.name} · {s.detail} · checked {s.checkedAt?safetyTime(s.checkedAt):'not checked'}</p>)}
-          {Array.isArray(monitor?.reports) && monitor.reports.map(r=><p key={r.id} className="text-xs">{r.place} · {r.type} · {r.status} · observed {safetyTime(r.observed)} {r.verifiedAt&&'· reviewed '+safetyTime(r.verifiedAt)}</p>)}
-          {Array.isArray(monitor?.history) && monitor.history.map(h=><a className="block text-xs text-sky-700" key={h.id} href={h.url} target="_blank" rel="noreferrer">{h.published} · {h.place} · {h.source}</a>)}
+          {monitor?.sources.map(source => <div key={source.id} className="space-y-2">
+            <p className="text-sm"><strong>{source.name}</strong> · {sourceStatus(source)}
+              {source.fetchedAt && <> · Last updated {safetyTime(source.fetchedAt)}</>}
+            </p>
+            {source.items.map(item => <EvidenceCard key={item.id} item={item} />)}
+          </div>)}
+          {monitor?.reports.map(report => <details key={report.id} className="rounded-lg p-2 text-sm">
+            <summary>{report.status === 'pending' ? 'Unverified community report' : 'Community report'} · {report.place} · {report.type}</summary>
+            <p>{report.description}</p>
+            <p className="text-xs">Observed {safetyTime(report.observed)} · {report.status}</p>
+          </details>)}
+          {monitor?.history.map(item => <EvidenceCard key={item.id} item={item} historical />)}
           {!monitor && <p className="text-xs text-slate-500 dark:text-slate-400">Monitoring telemetry is temporarily unavailable. Official advisories and regional earthquake updates below continue to work independently.</p>}
         </section>
         {/* Official Disaster & Weather Advisories */}
@@ -225,7 +251,7 @@ export const AlertsMapView: React.FC = () => {
                   ? 'Checking NDMA SACHET CAP feed…'
                   : disasterSource.available
                   ? `NDMA SACHET feed checked ${disasterSource.checkedAt ? new Date(disasterSource.checkedAt).toLocaleString() : 'recently'}${disasterSource.capFetchFailures ? `; ${disasterSource.capFetchFailures} linked CAP item(s) could not be checked` : ''}. No matching alert does not confirm that conditions are safe.`
-                  : `NDMA SACHET status unavailable${disasterSource.error ? `: ${disasterSource.error}` : ''}. Check the official portal for current warnings.`}
+                  : 'NDMA SACHET status unavailable. Check the official portal for current warnings.'}
               </p>
             )}
             {disasterAlerts.length === 0 ? (

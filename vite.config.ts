@@ -26,6 +26,8 @@ export default defineConfig(({mode}) => {
     optimizeDeps: {
       // Android generated assets contain bundled production chunks; they are not Vite entrypoints.
       entries: ['index.html'],
+      // MapLibre 6's module worker must stay as a real Vite asset, not be flattened into the dependency prebundle.
+      exclude: ['maplibre-gl'],
     },
     define: {
       'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),

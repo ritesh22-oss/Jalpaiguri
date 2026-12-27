@@ -62,7 +62,7 @@ test('Gemini AI image generation is fully disabled with zero external SDK depend
   assert.equal(getCurrentTimeBucketIst(new Date('2026-12-25T16:30:00Z')), 'night');
 });
 
-test('local editorial SVG illustration library has 12 food, 4 education, 27 other scenes (43 total), zero <text>, zero external URLs, zero base64 rasters', () => {
+test('local editorial SVG illustration library has 12 food, 4 education, 28 other scenes (44 total), zero <text>, zero external URLs, zero base64 rasters', () => {
   const foodSrc = fs.readFileSync('src/components/home/illustrations/FoodIllustrations.tsx', 'utf8');
   const eduSrc = fs.readFileSync('src/components/home/illustrations/EducationIllustrations.tsx', 'utf8');
   const catSrc = fs.readFileSync('src/components/home/illustrations/CategoryIllustrations.tsx', 'utf8');
@@ -74,8 +74,8 @@ test('local editorial SVG illustration library has 12 food, 4 education, 27 othe
   const catCases = Array.from(catSrc.matchAll(/case '([a-z0-9_]+)':/g)).map((m) => m[1]);
   assert.equal(foodCases.length, 12);
   assert.equal(eduCases.length, 4);
-  assert.equal(catCases.length, 27);
-  assert.equal(foodCases.length + eduCases.length + catCases.length, 43);
+  assert.equal(catCases.length, 28);
+  assert.equal(foodCases.length + eduCases.length + catCases.length, 44);
 
   for (const [label, src] of [
     ['FoodIllustrations', foodSrc],
@@ -90,6 +90,8 @@ test('local editorial SVG illustration library has 12 food, 4 education, 27 othe
   }
   assert.doesNotMatch(engineSrc, /education_library/, 'smartDiscoverEngine must not reference removed education_library');
   assert.match(indexSrc, /EducationIllustrationSvg/);
+
+  assert.equal(pickDiscoverIllustrationAssetId({ id: 'fixture', category: 'government', title: 'Residence Certificate' }, 12), 'government_certificate');
 
   // Keyword & IST time-bucket selection maps deterministically to bundled IDs
   assert.equal(

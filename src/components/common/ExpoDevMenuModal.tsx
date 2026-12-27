@@ -186,19 +186,6 @@ export const ExpoDevMenuModal: React.FC = () => {
             </span>
           </button>
 
-          {/* Reset App / Clear Storage */}
-          <button
-            onClick={async () => {
-              triggerHaptic('error');
-              localStorage.clear();
-              await logout();
-              window.location.reload();
-            }}
-            className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Reset Cache & Restart Onboarding</span>
-          </button>
         </div>
       </div>
     </div>

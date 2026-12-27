@@ -1,8 +1,8 @@
+import { hashFcmToken } from './smartDiscoverPush';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
 import { requireFirebaseUser } from './phoneAuth';
-import { isLegacySampleNotification } from '../src/utils/notifications';
 
 export const WELCOME_TITLE = 'Welcome to MYJPG!';
 export const WELCOME_MESSAGE = 'Welcome to your connected Jalpaiguri community. Discover local services, shops, healthcare and civic resources in one place.';
@@ -40,18 +40,6 @@ router.post('/initialize', requireFirebaseUser, handler(async (_req: any, res: a
   const uid = res.locals.firebaseUser.uid;
   const { auth, db } = adminServices();
   const user = await auth.getUser(uid);
-  // Lazy migration removes ONLY exact payloads produced by the old sample seeder.
-  const migration = db.collection('_notificationMigrations').doc(uid);
-  if (!(await migration.get()).exists) {
-    const records = await db.collection('users').doc(uid).collection('notifications').get();
-    const samples = records.docs.filter(record => isLegacySampleNotification(record.data()));
-    for (let i = 0; i < samples.length; i += 400) {
-      const batch = db.batch();
-      samples.slice(i, i + 400).forEach(record => batch.delete(record.ref));
-      await batch.commit();
-    }
-    await migration.set({ cleanedAt: FieldValue.serverTimestamp(), removed: samples.length });
-  }
   if (!Number.isFinite(Date.parse(process.env.WELCOME_REGISTRATION_START_AT || ''))) {
     return res.status(503).json({ error: 'Welcome notification setup is incomplete. Contact the administrator.' });
   }
@@ -68,11 +56,21 @@ router.post('/preferences', handler(async (req: any, res: any) => {
   if (keys.length !== 1) return res.sendStatus(400);
   const key = keys[0], value = req.body[key];
   const valid = ['quietStart','quietEnd'].includes(key) ? Number.isInteger(value) && value >= 0 && value < 24 :
-    ['safety','emergency','weather','blood','community','health','jobs','news','recommendations'].includes(key) && typeof value === 'boolean';
+    ['enabled','safety','emergency','weather','blood','community','health','jobs','news','government','personal','recommendations'].includes(key) && typeof value === 'boolean';
   if (!valid) return res.sendStatus(400);
   await adminServices().db.collection('users').doc(res.locals.firebaseUser.uid).collection('pushSettings')
     .doc('preferences').set(key === 'safety' ? {emergency:value,weather:value} : {[key]:value},{merge:true});
   res.json({saved:true});
+}));
+router.post('/device-status', handler(async (req: any, res: any) => {
+  const key = req.body?.installationKey;
+  if (typeof key !== 'string' || !/^[a-f0-9]{48,96}$/.test(key)) return res.sendStatus(400);
+  const uid = res.locals.firebaseUser.uid;
+  const { db } = adminServices();
+  const installation = await db.collection('_pushInstallations').doc(hashFcmToken(key)).get();
+  if (installation.get('uid') !== uid) return res.json({ registered: false });
+  const record = await db.collection('users').doc(uid).collection('fcmDevices').doc(installation.get('deviceId')).get();
+  return res.json({ registered: record.exists });
 }));
 router.use((_req, res, next) => {
   const user = res.locals.firebaseUser;
@@ -90,11 +88,22 @@ router.post('/test', handler(async (req: any, res: any) => {
   const uid = res.locals.firebaseUser.uid;
   const {deviceId} = req.body || {};
   if (typeof deviceId !== 'string' || !/^[a-f0-9]{32}$/.test(deviceId)) return res.sendStatus(400);
-  const user = adminServices().db.collection('users').doc(uid);
-  if (!(await user.collection('fcmDevices').doc(deviceId).get()).exists) return res.sendStatus(404);
-  const ref = await user.collection('notifications').add({userId: uid, type:'PUSH_TEST', title:'MYJPG notification test',
-    message:'This is an administrator-requested Android delivery test.', testDeviceId: deviceId, deepLink:'/notifications',
-    read:false, createdAt:FieldValue.serverTimestamp()});
+  const { db } = adminServices();
+  const user = db.collection('users').doc(uid);
+  const ref = user.collection('notifications').doc();
+  const now = Date.now();
+  const throttled = db.collection('_notificationTestLimits').doc(uid);
+  const result = await db.runTransaction(async tx => {
+    const [device, previous] = await Promise.all([tx.get(user.collection('fcmDevices').doc(deviceId)), tx.get(throttled)]);
+    if (!device.exists) return 404;
+    if (now - Number(previous.get('lastSentAt') || 0) < 30000) return 429;
+    tx.set(throttled, { lastSentAt: now });
+    tx.create(ref, { userId: uid, type:'PUSH_TEST', title:'MYJPG notification test',
+      message:'This is an administrator-requested Android delivery test.', testDeviceId: deviceId, deepLink:'/notifications',
+      read:false, createdAt:FieldValue.serverTimestamp() });
+    return 202;
+  });
+  if (result !== 202) return res.status(result).json({ error: result === 429 ? 'Wait 30 seconds before sending another test.' : 'Test device is no longer registered.' });
   res.status(202).json({status:'queued', eventId:ref.id});
 }));
 router.get('/test/:eventId/:deviceId', handler(async (req: any, res: any) => {

@@ -1,22 +1,26 @@
 import { Router } from 'express';
-import { randomUUID } from 'node:crypto';
 import { adminServices } from './firebaseAdmin';
 
-/** Entering the sandbox grants no account role or production permission. */
+function canUseTestMode(user: { admin?: boolean; email_verified?: boolean; email?: string }) {
+  return user.admin === true || (user.email_verified === true && user.email?.toLowerCase() === 'riteshganguly0911@gmail.com');
+}
 export function createPublicSandboxRouter(services = adminServices) {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.post('/session', async (req, res) => {
     if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Boolean active required.' });
     try {
-      // Guests need no Firebase credentials. Once signed in, bind a server-only
-      // write lock to the verified UID so direct Firestore writes are denied too.
       const bearer = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || '');
       if (req.headers.authorization && !bearer) return res.status(401).json({ error: 'Invalid authentication.' });
+      if (req.body.active && !bearer) return res.status(401).json({ error: 'Sign in as an administrator.' });
       if (bearer) {
         const { auth, db } = services();
         const user = await auth.verifyIdToken(bearer[1], true);
-        await db.collection('_developerSessions').doc(user.uid).set({ active: req.body.active, source: 'public-sandbox', updatedAt: new Date() });
+        if (req.body.active && !canUseTestMode(user)) return res.status(403).json({ error: 'Administrator permission required.' });
+        const batch = db.batch();
+        batch.set(db.collection('_developerSessions').doc(user.uid), { active: req.body.active, source: 'admin-test', updatedAt: new Date() });
+        batch.set(db.collection('_developerAudit').doc(), { actorUid: user.uid, active: req.body.active, createdAt: new Date() });
+        await batch.commit();
       }
       const secure = req.secure || (process.env.VERCEL && req.headers['x-forwarded-proto'] === 'https');
       res.setHeader('Set-Cookie', `myjpg_sandbox=${req.body.active ? '1' : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${req.body.active ? 31536000 : 0}${secure ? '; Secure' : ''}`);
@@ -33,14 +37,8 @@ export function createPublicSandboxRouter(services = adminServices) {
       const { auth, db } = services();
       const user = await auth.verifyIdToken(bearer[1], true);
       const session = await db.collection('_developerSessions').doc(user.uid).get();
-      return res.json({ active: session.data()?.active === true });
+      return res.json({ active: session.data()?.active === true, authorized: canUseTestMode(user) });
     } catch { return res.status(503).json({ error: 'Sandbox status is temporarily unavailable.' }); }
-  });
-  // This endpoint can only acknowledge isolated test actions. It never dispatches
-  // notifications, writes resident records, or invokes an emergency provider.
-  router.post('/records', (req, res) => {
-    if (!['emergency', 'blood', 'civic', 'booking', 'notification'].includes(req.body?.type)) return res.status(400).json({ error: 'A supported sandbox action is required.' });
-    return res.json({ success: true, sandbox: true, delivered: false, id: `sandbox-${randomUUID()}`, type: req.body.type });
   });
   return router;
 }
