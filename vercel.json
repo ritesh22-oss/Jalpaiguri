@@ -72,6 +72,9 @@
   "functions": {
     "api/index.ts": {
       "includeFiles": "build/server.cjs"
+    },
+    "api/health.ts": {
+      "includeFiles": "build/server.cjs"
     }
   },
   "crons": [

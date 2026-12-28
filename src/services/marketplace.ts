@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isUnsupportedApi, recordBackendFailure } from '../lib/backendDiagnostics';
 import { apiUrl } from '../lib/apiUrl';
 import { apiFetch } from '../lib/firebase';
 import { assertProductionOperation } from '../lib/developerTestMode';
@@ -12,7 +13,7 @@ export const marketWrite = <T,>(path: string, method: string, value: object) =>
   marketRequest<T>(path, { method, body: JSON.stringify(value) });
 
 export class MarketplaceReadError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly unsupported = false) { super(message); }
 }
 
 /** Signals carry no merchant content. Always re-read listings from the eligibility API. */
@@ -28,7 +29,7 @@ export function watchPublicMarketplace(type: BusinessType, refresh: () => void, 
     }
   }, () => { /* Polling and resume events also refresh when Firestore is unavailable. */ });
 
-  const visible = () => { if (!document.hidden) refresh(); };
+  const visible = () => { if (!document.hidden && navigator.onLine) refresh(); };
   const timer = window.setInterval(visible, 15_000);
   const resumeEvents = ['focus', 'online', 'pageshow', 'myjpg-native-resume'] as const;
   resumeEvents.forEach(event => window.addEventListener(event, visible));
@@ -51,9 +52,22 @@ export async function publicMarket<T>(path: string, signal?: AbortSignal): Promi
   const timeout = window.setTimeout(abort, 12_000);
   try {
     const response = await fetch(apiUrl(marketEndpoint(path)), { cache: 'no-store', signal: request.signal });
-    if (response.status === 404) throw new MarketplaceReadError(404, 'This listing is unavailable / এই তালিকাটি এখন পাওয়া যাচ্ছে না');
-    if (!response.ok) throw new MarketplaceReadError(response.status, 'Marketplace temporarily unavailable · মার্কেটপ্লেস সাময়িকভাবে অনুপলব্ধ');
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      const unsupported = isUnsupportedApi(response.status, body.code, body.error);
+      recordBackendFailure(marketEndpoint(path), response.status, unsupported ? 'API_ROUTE_NOT_FOUND' : undefined);
+      throw new MarketplaceReadError(response.status, unsupported ? 'The connected backend does not support Marketplace yet.' :
+        response.status === 404 ? 'This listing is unavailable / এই তালিকাটি এখন পাওয়া যাচ্ছে না' :
+          'Marketplace temporarily unavailable · মার্কেটপ্লেস সাময়িকভাবে অনুপলব্ধ', unsupported);
+    }
+    if (!response.headers.get('Content-Type')?.includes('application/json')) {
+      recordBackendFailure(marketEndpoint(path), response.status, 'INVALID_API_RESPONSE');
+      throw new MarketplaceReadError(response.status, 'The connected backend returned an invalid Marketplace response.', true);
+    }
     return await response.json() as T;
+  } catch (error) {
+    if (!(error instanceof MarketplaceReadError) && !signal?.aborted) recordBackendFailure(marketEndpoint(path), null);
+    throw error;
   } finally {
     window.clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);

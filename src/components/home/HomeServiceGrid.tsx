@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Briefcase, ChevronLeft, ChevronRight, GraduationCap, Landmark, MapPin, PawPrint, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Briefcase, ChevronLeft, ChevronRight, GraduationCap, Landmark, MapPin, PawPrint, ShieldCheck, Stethoscope, Wallet } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useNav } from '../../context/NavigationContext';
 import { SERVICE_GROUPS } from './serviceDirectory';
@@ -30,6 +30,7 @@ const prioritized = [
   registered('dir-blood'),
   newService('dir-explore', 'Explore Jalpaiguri', 'জলপাইগুড়ি ঘুরুন', MapPin, 'maps-explorer'),
   newService('dir-travel-safety', 'Travel & Safety', 'যাতায়াত ও নিরাপত্তা', ShieldCheck, 'alerts'),
+  newService('srv-myjpg-earn', 'MYJPG Earn', 'MYJPG আয় করুন', Wallet, 'earn-dashboard'),
 ];
 const services = [...prioritized, ...registry.filter(service =>
   !prioritized.some(item => item.onSelect === service.onSelect))];

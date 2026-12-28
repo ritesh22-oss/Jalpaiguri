@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import appletConfig from '../firebase-applet-config.json';
 import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -15,25 +14,7 @@ export function normalizePrivateKey(raw?: string): string | undefined {
   return key || undefined;
 }
 
-function loadAppletFirebaseConfig(): { projectId?: string; firestoreDatabaseId?: string } {
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      return {
-        projectId: typeof parsed.projectId === 'string' ? parsed.projectId : undefined,
-        firestoreDatabaseId:
-          typeof parsed.firestoreDatabaseId === 'string' ? parsed.firestoreDatabaseId : undefined,
-      };
-    }
-  } catch {
-    // Ignore unreadable fallback config; env vars remain authoritative.
-  }
-  return {};
-}
-
 export function adminServices() {
-  const appletConfig = loadAppletFirebaseConfig();
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || appletConfig.projectId;
   const databaseId =
     process.env.FIREBASE_DATABASE_ID?.trim() || appletConfig.firestoreDatabaseId || '(default)';

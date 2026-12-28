@@ -64,8 +64,8 @@ android {
         applicationId = "com.myjpg.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 119
-        versionName = "1.1.9"
+        versionCode = 121
+        versionName = "1.1.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -133,12 +133,19 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     }
     environment("PATH", enhancedPath)
     // Asset-loader pages have no same-origin backend. Package an explicit HTTPS API origin.
-    val apiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
+    val configuredApiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: rootEnvProperties.getProperty("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
-        ?: routesProxyBaseUrl
-    require(apiBase.startsWith("https://") && !Regex("https://(localhost|127\\.0\\.0\\.1)(?::\\d+)?").containsMatchIn(apiBase)) {
-        "Android VITE_API_BASE_URL must use a deployed HTTPS backend"
+        ?: "https://jalpaiguri-9xup.vercel.app"
+    val apiUri = java.net.URI(configuredApiBase.trim().trimEnd('/'))
+    val apiHost = apiUri.host?.lowercase() ?: ""
+    require(apiUri.scheme == "https" && apiHost.contains('.') && apiUri.userInfo == null &&
+        apiUri.rawQuery == null && apiUri.rawFragment == null &&
+        (apiUri.path.isEmpty() || apiUri.path == "/api") &&
+        !apiHost.matches(Regex("[0-9.]+")) && !apiHost.endsWith(".localhost") &&
+        !apiHost.endsWith(".local") && !apiHost.endsWith(".run.app") && !apiHost.endsWith(".usercontent.goog")) {
+        "Android VITE_API_BASE_URL must be the origin of a deployed HTTPS backend"
     }
+    val apiBase = "https://" + apiUri.rawAuthority
     environment("VITE_API_BASE_URL", apiBase)
     inputs.property("androidApiBase", apiBase)
 

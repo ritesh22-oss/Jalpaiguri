@@ -32,6 +32,10 @@ const pathFor = (view: ViewType, params?: Record<string, any>) => {
     const id = params?.id || params?.shopId || params?.restaurantId;
     if (typeof id === 'string') return `/${view}/${encodeURIComponent(id)}`;
   }
+  if (view === 'virtual-store' || view === 'delivery-tracking') {
+    const id = view === 'virtual-store' ? params?.storeId : params?.orderId;
+    if (typeof id === 'string') return `/${view}/${encodeURIComponent(id)}`;
+  }
   if (view === 'city-pulse-detail') {
     const newsId = typeof params?.newsId === 'string' ? params.newsId.trim() : '';
     return newsId ? `/city-pulse/news/${encodeURIComponent(newsId)}` : '/city-pulse';
@@ -65,6 +69,9 @@ const parseRouteString = (routeStr: string): NavigationStackItem | null => {
     const query = new URLSearchParams(routeStr.split('?')[1] || '');
     const id = section || query.get('id') || query.get('shopId') || query.get('restaurantId');
     return { view: head as ViewType, params: id ? { id } : {} };
+  }
+  if ((head === 'virtual-store' || head === 'delivery-tracking') && section && /^[\w-]+$/.test(section)) {
+    return { view: head, params: { [head === 'virtual-store' ? 'storeId' : 'orderId']: section } };
   }
   const pathMapping: Record<string, ViewType> = {
     shops: 'shop-marketplace',

@@ -4,6 +4,10 @@ import { validateServiceArea } from './src/utils/serviceArea';
 import { notificationsRouter } from './server/notifications';
 import { jobsRouter } from './server/jobs';
 import { marketplaceRouter, expireBusinessListings } from './server/marketplace';
+import { commerceRouter } from './server/commerce';
+import { earnRouter } from './server/earn';
+import { backendHealth } from './server/backendHealth';
+import { API_ROUTE_MISSING } from './src/lib/commerceApiVersion';
 import { healthcareRouter } from './server/healthcare';
 import { healthcareDiscoveryService } from './server/services/healthcareDiscoveryService';
 import { localServicesRouter } from './server/localServices';
@@ -53,7 +57,7 @@ app.use((req: Request, res: Response, next: Function) => {
   if (process.env.VERCEL && rewrittenPath !== null) {
     routedUrl.searchParams.delete('__myjpg_path');
     const query = routedUrl.searchParams.toString();
-    req.url = `/api/${rewrittenPath.replace(/^\/+/, '')}${query ? `?${query}` : ''}`;
+    req.url = `/api/${rewrittenPath.replace(/^\/+/, '').replace(/^api\//, '')}${query ? `?${query}` : ''}`;
   }
   const pathname = (req.url || '').split('?')[0];
   if (
@@ -80,7 +84,14 @@ app.use('/api/truecaller', (error: any, _req: Request, res: Response, _next: Fun
   res.setHeader('Cache-Control', 'no-store');
   return res.status(error?.status === 413 ? 413 : 400).json({ error: 'Invalid Truecaller request.' });
 });
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  verify: (req: Request & { rawBody?: Buffer }, _res, buf) => {
+    if (req.url && (req.url.includes('/payments/razorpay/webhook') || req.url.includes('/webhooks/razorpayx'))) {
+      req.rawBody = Buffer.from(buf);
+    }
+  },
+}));
 
 // Security headers for web responses (compatible with embedded preview iframes and Google Sign-In popups)
 app.use((_req: Request, res: Response, next: Function) => {
@@ -162,6 +173,7 @@ app.use('/api', (req: Request, res: Response, next: Function) => {
 // A server-managed test session blocks all production mutations, even if a client
 // omits its simulation marker. Auth/session operations above remain available.
 app.use('/api/sandbox', createPublicSandboxRouter());
+app.use('/api/commerce', commerceRouter);
 app.use('/api', testSessionGuard());
 
 // Safe lazy initialization for Gemini AI via centralized apiKeyService
@@ -236,14 +248,12 @@ const memoryDb = {
 // ==========================================
 
 // Health check
-app.get('/api/health', (req: Request, res: Response) => {
-  res.json({
-    status: 'ok',
-    service: 'Jalpaiguri Connect Backend',
-    firebaseAuthEnabled: true,
+app.get('/api/health', async (_req, res) => {
+  const health = await backendHealth();
+  res.status(health.status === 'ok' ? 200 : 503).json({
+    ...health,
     geminiEnabled: apiKeyService.hasGeminiKey(),
     googleMapsEnabled: apiKeyService.hasGoogleMapsKey(),
-    timestamp: new Date().toISOString()
   });
 });
 
@@ -1545,6 +1555,7 @@ app.get('/api/notifications/categories', (_req, res) => res.json({ success: true
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/jobs', jobsRouter);
 app.use('/api/marketplace', marketplaceRouter);
+app.use('/api/earn', earnRouter);
 app.use(['/api/dining', '/api/shops', '/api/restaurants'], (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.status(410).json({ error: 'Use the MYJPG registered marketplace / নিবন্ধিত মার্কেটপ্লেস ব্যবহার করুন' });
@@ -1562,7 +1573,7 @@ app.use('/api/health-connect', healthConnectRouter);
 app.use('/api/emergency-directory', emergencyDirectoryRouter);
 app.use('/api/connect', connectRouter);
 
-app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
+app.use('/api', (_req, res) => res.status(404).json({ code: API_ROUTE_MISSING, error: 'Unknown MYJPG API route. Verify the deployed backend version.' }));
 
 function isDistFresh(distDir: string): boolean {
   try {

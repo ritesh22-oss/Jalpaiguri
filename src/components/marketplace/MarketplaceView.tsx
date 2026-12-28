@@ -9,6 +9,7 @@ import { calculateHaversineDistance, JALPAIGURI_CITY_BOUNDARY } from '../../util
 import { marketWrite, publicMarket, publicMedia, isCurrentBusiness, MarketplaceReadError, watchPublicMarketplace } from '../../services/marketplace';
 import type { BusinessType, PublicBusiness, PublicBusinessPage } from '../../types/marketplace';
 import { BusinessArtwork } from './BusinessArtwork';
+import { commerceFetch, useCommerce } from '../../context/CommerceContext';
 import { MarketplaceComingSoon } from './MarketplaceComingSoon';
 
 export const control = 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-50 dark:border-white/20 dark:bg-slate-800';
@@ -17,7 +18,7 @@ export const panel = 'rounded-2xl border border-slate-200 bg-white dark:border-w
 export const field = `${control} w-full font-normal`;
 export const frame = 'mx-auto w-full max-w-5xl space-y-4 px-3 py-4 sm:px-6';
 const LocalMap = lazy(() => import('../map/MapLibreLocalMap').then(module => ({ default: module.MapLibreLocalMap })));
-const titles = { shop: 'Nearby Shops', food: 'Cafés & Dining' };
+const titles = { shop: 'Nearby Shops', food: 'Food & Cafés' };
 const savedKey = 'myjpg_marketplace_saved_ids_v2';
 
 function readSaved(): string[] {
@@ -156,10 +157,19 @@ function PrivateLead({ type, id }: { type: BusinessType; id: string }) {
   </details>;
 }
 
+function isOpenAt(hours: PublicBusiness['hours'], day: string, previousDay: string, time: string) {
+  if (!hours) return false;
+  if (hours.open < hours.close) return hours.days.includes(day) && time >= hours.open && time < hours.close;
+  return (hours.days.includes(day) && time >= hours.open) || (hours.days.includes(previousDay) && time < hours.close);
+}
+
 export function MarketplaceView({ type }: { type: BusinessType }) {
   const { navigate, params } = useNav();
   const { isBengali } = useLanguage();
   const { location, setIsLocationSelectorOpen } = useLocation();
+  const commerce = useCommerce();
+  const { firebaseUser } = useAuth();
+  const [purchaseHistory, setPurchaseHistory] = useState<Record<string, number>>({});
   const [query, setQuery] = useState(String(params?.query || ''));
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState<'list' | 'map' | 'saved'>('list');
@@ -168,6 +178,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
   const [result, setResult] = useState<PublicBusinessPage | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [offline, setOffline] = useState(!navigator.onLine);
   const [loading, setLoading] = useState(true);
   const detail = (id: string) => navigate(type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id });
   const [hidden, setHidden] = useState(document.hidden);
@@ -179,13 +190,18 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
 
   useEffect(() => {
     let controller: AbortController | undefined;
+    let inFlight = false;
     const refresh = async () => {
-      controller?.abort();
+      if (inFlight || !navigator.onLine) return;
+      inFlight = true;
       controller = new AbortController();
       const { signal } = controller;
       try {
         const path = `/listings?type=${type}&q=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}`;
         const first = await publicMarket<PublicBusinessPage>(`${path}&facets=1`, signal);
+        if (!Array.isArray(first.listings) || !Array.isArray(first.categories) || !Number.isSafeInteger(first.count)) {
+          throw new MarketplaceReadError(200, 'The connected backend returned an invalid Marketplace response.', true);
+        }
         const entries = [...first.listings];
         let cursor = first.next;
         if (mode === 'saved') {
@@ -199,25 +215,37 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
             cursor = page.next;
           }
         }
-        if (!signal.aborted) { setResult({ ...first, listings: entries, next: cursor }); setError(''); }
+        if (!signal.aborted) {
+          setResult({ ...first, listings: entries, next: cursor });
+          setError('');
+          setOffline(false);
+        }
       } catch (err) {
         if (!signal.aborted) {
-          setError(err instanceof MarketplaceReadError && err.status >= 500
-            ? 'Marketplace temporarily unavailable · মার্কেটপ্লেস সাময়িকভাবে অনুপলব্ধ'
-            : 'Connection interrupted. Try again · সংযোগ বিচ্ছিন্ন হয়েছে। আবার চেষ্টা করুন');
-          setResult(null);
+          if (err instanceof MarketplaceReadError && err.unsupported) setError(err.message);
+          else if (err instanceof MarketplaceReadError && [401, 403].includes(err.status)) setError('Marketplace access could not be verified.');
+          else if (!navigator.onLine) setError('Offline. Connect to see current listings · সংযোগ ফিরলে আপডেট হবে');
+          else setError('Marketplace temporarily unavailable · মার্কেটপ্লেস সাময়িকভাবে অনুপলব্ধ');
+          setOffline(!navigator.onLine);
         }
       } finally {
+        inFlight = false;
         if (!signal.aborted) setLoading(false);
       }
     };
-    const offline = () => { controller?.abort(); setResult(null); setLoading(false); setError('Connect to see current listings · বর্তমান তালিকা দেখতে ইন্টারনেটে যুক্ত হন'); };
-    setLoading(true);
+    const onOffline = () => {
+      controller?.abort();
+      setOffline(true);
+      setLoading(false);
+      setError('Offline. Connect to see current listings · সংযোগ ফিরলে আপডেট হবে');
+    };
+    if (navigator.onLine) setLoading(true);
+    else onOffline();
     let delay = window.setTimeout(refresh, query ? 250 : 0);
     const unsubscribe = watchPublicMarketplace(type, () => {
       window.clearTimeout(delay);
       delay = window.setTimeout(refresh, 60);
-    }, offline);
+    }, onOffline);
     return () => {
       controller?.abort();
       window.clearTimeout(delay);
@@ -225,31 +253,60 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
     };
   }, [type, query, category, mode, saved, pages, retry]);
 
-  const current = error ? null : result;
-  const listings = (current?.listings || []).filter(isCurrentBusiness);
+  useEffect(() => {
+    setPurchaseHistory({});
+    if (!commerce.active || !firebaseUser) return;
+    const controller = new AbortController();
+    void commerceFetch<{ stores: Record<string, number> }>('/api/commerce/history/preferences', undefined, 'GET', controller.signal)
+      .then(history => { if (!controller.signal.aborted) setPurchaseHistory(history.stores); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [commerce.active, firebaseUser?.uid]);
+
+  const current = !error || offline ? result : null;
   const locality = location?.locality || location?.city || 'Jalpaiguri';
-  const active = Boolean(current && current.count > 0);
-  return <main className={`${frame} marketplace-screen`} data-hidden={hidden}>
+  const now = new Date();
+  const dayLabel = (date: Date) => date.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' });
+  const day = dayLabel(now);
+  const previousDay = dayLabel(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata', hourCycle: 'h23' });
+  const isLocal = (place: { locality: string }) => Number(place.locality.toLowerCase() === locality.toLowerCase());
+  const listings = (current?.listings || []).filter(isCurrentBusiness).sort((a, b) => isLocal(b) - isLocal(a) ||
+    Number(isOpenAt(b.hours, day, previousDay, time)) - Number(isOpenAt(a.hours, day, previousDay, time)));
+  const stores = commerce.stores.filter(store => store.module === type).sort((a, b) =>
+    Number(b.isOpen) - Number(a.isOpen) || isLocal(b) - isLocal(a) || (purchaseHistory[b.id] ?? 0) - (purchaseHistory[a.id] ?? 0));
+  const visibleStores = mode === 'saved' ? [] : stores.filter(store =>
+    (!category || store.category === category) &&
+    query.trim().toLowerCase().split(/\s+/).every(term => [store.name, store.category, store.locality, ...store.shelves.map(shelf => shelf.label)]
+      .join(' ').toLowerCase().includes(term)));
+  const active = Boolean(current?.count || stores.length);
+  const confirmedEmpty = !loading && !error && Boolean(current) && !current?.count && !stores.length &&
+    commerce.ready && (!commerce.active || commerce.catalogReady);
+
+  return <main className={`${frame} marketplace-screen flex min-h-full flex-col`} data-hidden={hidden}>
     <MarketHeader>
-      <h1 className="pt-1 text-2xl font-black">{titles[type]}</h1>
+      <h1 className="pt-1.5 text-2xl font-black">{titles[type]}</h1>
       {active && <>
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{type === 'shop' ? 'আপনার এলাকার দোকান' : 'আপনার এলাকার ক্যাফে ও খাবার'}</p>
         <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={16}/>{locality}</button>
-        <p role="status" className="text-sm">{current!.count} {isBengali ? 'টি নিবন্ধিত ব্যবসা' : 'registered businesses'}</p>
+        <p role="status" className="text-sm">{(current?.count ?? 0) + stores.length} {isBengali ? 'টি নিবন্ধিত ব্যবসা' : 'registered businesses'}</p>
       </>}
     </MarketHeader>
-    {!current && !error && <div role="status" className={`${panel} min-h-40 p-5 text-sm`}>Checking registered listings · নিবন্ধিত তালিকা খোঁজা হচ্ছে</div>}
-    {error && <div role="alert" className={`${panel} marketplace-enter space-y-3 p-5`}>
-      <WifiOff className="text-sky-600" size={24}/><p>{error}</p><button type="button" className={control} onClick={() => setRetry(n => n + 1)}>Retry · আবার চেষ্টা করুন</button>
+    {!active && !confirmedEmpty && !error && !commerce.catalogError &&
+      <p role="status" className="p-4 text-sm">Checking registered listings · নিবন্ধিত তালিকা খোঁজা হচ্ছে</p>}
+    {(error || commerce.catalogError) && <div role="alert" className={`${panel} marketplace-enter space-y-3 p-5`}>
+      <WifiOff className="text-sky-600" size={24}/><p>{error || commerce.catalogError}</p><button type="button" className={control} onClick={() => { setRetry(n => n + 1); commerce.retryCatalog(); }}>Retry · আবার চেষ্টা করুন</button>
     </div>}
-    {current && !active && (current.launched
-      ? <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
-          <Store className="mx-auto text-sky-600" size={30}/>
-          <h2 className="text-lg font-bold">{isBengali ? 'এখন কোনো তালিকা নেই' : 'No listings available right now'}</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{isBengali ? 'নিবন্ধিত ব্যবসা প্রকাশিত হলে এখানে দেখা যাবে।' : 'Registered businesses will appear here as they’re published.'}</p>
-        </section>
-      : <MarketplaceComingSoon key={type} type={type}/>)}
+    {confirmedEmpty && !current?.launched && <div className="flex flex-1 flex-col items-center justify-center py-2">
+      <MarketplaceComingSoon key={type} type={type}/>
+    </div>}
+    {confirmedEmpty && current?.launched && <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
+      <Store className="mx-auto text-sky-600" size={30}/>
+      <h2 className="text-lg font-bold">{isBengali ? 'এখন কোনো তালিকা নেই' : 'No listings available right now'}</h2>
+      <p className="text-sm">{isBengali ? 'নিবন্ধিত ব্যবসা প্রকাশিত হলে এখানে দেখা যাবে।' : 'Registered businesses will appear here as they’re published.'}</p>
+    </section>}
     {active && <div className="marketplace-enter space-y-4" aria-label="Active marketplace">
+      {offline && current?.count ? <p role="status" className="text-sm">Showing last known business listings.</p> : null}
       <div className="flex flex-wrap gap-2">
         {(['list', 'map', 'saved'] as const).map(item => <button className={mode === item ? primary : control} type="button" key={item} aria-pressed={mode === item} onClick={() => { setMode(item); setPages(1); }}>{isBengali ? { list: 'তালিকা', map: 'ম্যাপ', saved: 'সেভ করা' }[item] : { list: 'List', map: 'Map', saved: 'Saved' }[item]}</button>)}
       </div>
@@ -257,17 +314,32 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
         <label className="relative block"><Search size={17} className="absolute left-3 top-3.5 text-slate-500"/><input className={`${field} pl-10`} aria-label="Search registered businesses · নিবন্ধিত ব্যবসা খুঁজুন" placeholder={isBengali ? 'নাম, পাড়া, পণ্য বা খাবার খুঁজুন' : 'Search name, locality, products or cuisine'} type="search" maxLength={120}
           value={query} onChange={e => { setQuery(e.target.value); setPages(1); }}/></label>
         <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Categories">
-          {['', ...new Set([...current!.categories, ...(category ? [category] : [])])].map(value => <button type="button" key={value} className={`shrink-0 ${category === value ? primary : control}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPages(1); }}>{value || (isBengali ? 'সব' : 'All')}</button>)}
+          {['', ...new Set([...(current?.categories ?? []), ...stores.map(store => store.category), ...(category ? [category] : [])])].map(value => <button type="button" key={value} className={`shrink-0 ${category === value ? primary : control}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPages(1); }}>{value || (isBengali ? 'সব' : 'All')}</button>)}
         </div>
       </>}
+      {visibleStores.length > 0 && <section aria-label="Commerce test stores" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {visibleStores.map(store => <article key={store.id} className={`${panel} overflow-hidden`}>
+          <div className="relative h-36 overflow-hidden">
+            <BusinessArtwork category={store.category} food={type === 'food'}/>
+          </div>
+          <div className="space-y-2 p-4">
+            <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">Test store · {store.locality} · {store.isOpen ? 'Open' : 'Closed'}</p>
+            <h2 className="text-lg font-bold">{store.name}</h2>
+            <p className="text-sm">{store.category}</p>
+            <button type="button" className={primary} onClick={() => navigate('virtual-store', { storeId: store.id })}>
+              {type === 'shop' ? 'Shop in 3D' : 'View Menu & 3D Counter'}
+            </button>
+          </div>
+        </article>)}
+      </section>}
       {mode === 'map' && <BusinessMap places={listings} onSelect={detail}/>}
       {listings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {listings.map(business => <BusinessCard key={business.id} business={business} saved={saved.includes(business.id)} toggle={() => updateSaved(setSaved(business.id))}/>)}
       </section>}
-      {!loading && !listings.length && !current!.next && <p role="status" className={`${panel} p-5 text-sm`}>
+      {!loading && !listings.length && !visibleStores.length && !current?.next && <p role="status" className={`${panel} p-5 text-sm`}>
         {mode === 'saved' ? 'No saved listings · সেভ করা তালিকা নেই' : 'No matching businesses · মিলে যায় এমন ব্যবসা নেই'}
       </p>}
-      {current!.next && <button type="button" className={control} disabled={loading} onClick={() => setPages(n => n + 1)}>Load more · আরও দেখুন</button>}
+      {current?.next && <button type="button" className={control} disabled={loading} onClick={() => setPages(n => n + 1)}>Load more · আরও দেখুন</button>}
     </div>}
   </main>;
 }

@@ -1,10 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { useLocation } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
+import { useCommerce } from '../../context/CommerceContext';
+import { CommerceTestingPanel } from '../commerce/CommerceTestingPanel';
+import { BackendDiagnostics } from './BackendDiagnostics';
 import { PushDiagnostics } from './PushSettings';
 
 export function DeveloperAccess() {
   const { firebaseUser } = useAuth();
+  const commerce = useCommerce();
   const { canUseDevSimulation, isSimulating, locationPermission, setSimulatedLocation, sandboxError } = useLocation();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -14,6 +18,7 @@ export function DeveloperAccess() {
     setMessage('');
     try {
       await setSimulatedLocation(isSimulating ? 'RESET' : 'JALPAIGURI');
+      if (commerce.role === 'admin' && commerce.active === isSimulating) await commerce.changeMode(!isSimulating);
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
@@ -29,6 +34,7 @@ export function DeveloperAccess() {
         {busy ? 'Updating…' : isSimulating ? 'Turn off test mode' : 'Turn on test mode'}
       </button>
       {(message || sandboxError) && <p role="status">{message || sandboxError}</p>}
+      <CommerceTestingPanel />
       <details>
         <summary className="min-h-11 cursor-pointer py-2 font-semibold">System diagnostics</summary>
         <dl className="my-2 grid grid-cols-2 gap-2">
@@ -36,6 +42,7 @@ export function DeveloperAccess() {
           <dt>Location permission</dt><dd>{locationPermission}</dd>
           <dt>App version</dt><dd>{import.meta.env.VITE_APP_VERSION || 'Web build'}</dd>
         </dl>
+        <BackendDiagnostics />
         <PushDiagnostics />
       </details>
     </div>
