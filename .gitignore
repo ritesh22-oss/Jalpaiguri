@@ -26,3 +26,6 @@ functions/.secret.local
 **/.kotlin/
 .cache/
 
+
+# Generated staging access rules and local Firebase deployment config
+.myjpg-staging/

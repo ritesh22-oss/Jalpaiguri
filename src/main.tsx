@@ -60,6 +60,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { PrivatePreviewGate } from './components/common/PrivatePreviewGate';
+import { isStagingPreview } from './lib/previewEnvironment';
 import './index.css';
 
 // Case A (Demo Project Key) Tier 1 quota / auth-failure detection before React mounts
@@ -152,7 +154,7 @@ if (rootEl) {
   try {
     createRoot(rootEl).render(
       <StrictMode>
-        <App />
+        {isStagingPreview ? <PrivatePreviewGate><App /></PrivatePreviewGate> : <App />}
       </StrictMode>,
     );
   } catch (err) {
@@ -177,7 +179,7 @@ requestAnimationFrame(() => {
 if ('serviceWorker' in navigator) {
   const isPreviewHost = /^ais-(dev|pre)-.*\.run\.app$/i.test(window.location.hostname || '');
   const isNativeWebView = Boolean((window as any).AndroidGoogleAuth);
-  if (isNativeWebView || !import.meta.env.PROD || isPreviewHost) {
+  if (isNativeWebView || !import.meta.env.PROD || isPreviewHost || isStagingPreview) {
     try {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const reg of registrations) {
@@ -185,7 +187,7 @@ if ('serviceWorker' in navigator) {
         }
       }).catch(() => {});
     } catch (_) {}
-    if ('caches' in window && (isNativeWebView || isPreviewHost)) {
+    if ('caches' in window && (isNativeWebView || isPreviewHost || isStagingPreview)) {
       try {
         caches.keys().then((keys) => {
           for (const key of keys) {

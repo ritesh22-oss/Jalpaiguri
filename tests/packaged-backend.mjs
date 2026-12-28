@@ -19,6 +19,17 @@ try {
   assert.match(await realtime.text(), /retry:/);
   const geocode = await fetch(`${base}/api/location/reverse-geocode?lat=invalid&lng=88`);
   assert.equal(geocode.status, 400);
+  const marketplace = await fetch(`${base}/api/index?__myjpg_path=api%2Fmarketplace%2Flistings`);
+  assert.equal(marketplace.status, 400);
+  assert.match(marketplace.headers.get('content-type'), /json/);
+  for (const route of ['earn/dashboard', 'commerce/session']) {
+    const response = await fetch(`${base}/api/index?__myjpg_path=${encodeURIComponent(route)}`);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get('content-type'), /json/);
+  }
+  const missing = await fetch(`${base}/api/index?__myjpg_path=earn%2Funrecognized-route`);
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, 'API_ROUTE_NOT_FOUND');
   console.log('PASS: compiled CommonJS backend boots without a TypeScript loader; rewritten sandbox, realtime and geocoding routes work; simulated dispatch is blocked.');
 } finally {
   await new Promise(resolve => server.close(resolve));

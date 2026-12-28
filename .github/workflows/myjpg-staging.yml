@@ -1,0 +1,43 @@
+name: MYJPG private staging
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: myjpg-private-staging
+  cancel-in-progress: true
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      VERCEL_ORG_ID: ${{ vars.STAGING_VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.STAGING_VERCEL_PROJECT_ID }}
+      STAGING_ORIGIN: ${{ vars.STAGING_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint && npm run test:private-preview
+      - name: Build and deploy the separate staging project
+        env:
+          VERCEL_TOKEN: ${{ secrets.STAGING_VERCEL_TOKEN }}
+          PRODUCTION_PROJECT: ${{ vars.PRODUCTION_VERCEL_PROJECT_ID }}
+        run: |
+          test -n "$VERCEL_PROJECT_ID" && test -n "$PRODUCTION_PROJECT" && test "$VERCEL_PROJECT_ID" != "$PRODUCTION_PROJECT"
+          npx --yes vercel@69.10.0 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          STAGING_EXPECTED=1 MYJPG_DEPLOY_COMMIT="$GITHUB_SHA" npx --yes vercel@69.10.0 build --prod --token "$VERCEL_TOKEN"
+          npx --yes vercel@69.10.0 deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+      - name: Register the verified staging revision
+        env:
+          RELEASE_CALLBACK_SECRET: ${{ secrets.RELEASE_CALLBACK_SECRET }}
+          STAGING_PROTECTION_HEADER: ${{ secrets.STAGING_PROTECTION_HEADER }}
+        run: node scripts/current-staging-candidate.mjs

@@ -166,7 +166,7 @@ export async function getOpenStreetMapDining(): Promise<Restaurant[]> {
       : tag === 'tea' ? 'Tea & Snacks' : 'Restaurants';
     return [{
       id: `osm:${place.id}`, placeId: place.id, ownerId: '', ownerName: '', ownerPhone: '',
-      name: place.name, nameBengali: place.nameBn, category, categories: [category], cuisineTypes: [],
+      name: place.name, ...(place.nameBn ? { nameBengali: place.nameBn } : {}), category, categories: [category], cuisineTypes: [],
       description: 'Public OpenStreetMap listing. Business details have not been verified by MYJPG.',
       locality: place.locality || 'Jalpaiguri', address: place.address || place.locality || 'Jalpaiguri', pincode: '',
       lat: place.lat, lng: place.lng, paymentMethods: [], isVerified: false, status: 'pending', verificationStatus: 'needs_review',
@@ -219,7 +219,7 @@ export async function getOpenStreetMapHealthcare(): Promise<HealthcareEstablishm
       : facilityType === 'pharmacy' ? 'Pharmacy'
       : facilityType === 'diagnostic_centre' ? 'Diagnostic Centre' : 'Clinic / Healthcare';
     return {
-      id: `osm:${place.id}`, placeId: place.id, name: place.name, nameBengali: place.nameBn,
+      id: `osm:${place.id}`, placeId: place.id, name: place.name, ...(place.nameBn ? { nameBengali: place.nameBn } : {}),
       type: facilityType, categoryLabel, address: place.address || place.locality || 'Jalpaiguri', locality: place.locality || 'Jalpaiguri',
       lat: place.lat, lng: place.lng, isVerified: false, verificationStatus: 'pending_verification', published: true,
       source: { sourceType: 'openstreetmap', sourceName: 'OpenStreetMap', sourceUrl: 'https://www.openstreetmap.org/copyright', retrievedAt: cache?.metadata.sourceTimestamp || '', verificationStatus: 'pending_verification', confidence: 'medium' },
@@ -248,7 +248,7 @@ export async function getOpenStreetMapShops(): Promise<Shop[]> {
   };
   return places.map((place) => ({
     id: `osm:${place.id}`, source: 'openstreetmap', ownerId: '', ownerName: '', ownerPhone: '',
-    name: place.name, nameBn: place.nameBn, nameBengali: place.nameBn,
+    name: place.name, ...(place.nameBn ? { nameBn: place.nameBn, nameBengali: place.nameBn } : {}),
     category: categoryForTag(place.categoryValue), categories: [categoryForTag(place.categoryValue)],
     subcategories: [place.categoryValue], description: 'Public OpenStreetMap shop listing. Details have not been verified by MYJPG.',
     locality: place.locality || 'Jalpaiguri', address: place.address || place.locality || 'Jalpaiguri', pincode: '',

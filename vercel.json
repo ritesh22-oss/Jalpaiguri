@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "git": { "deploymentEnabled": false },
   "buildCommand": "npm run build",
   "headers": [
     {
@@ -71,6 +72,9 @@
   ],
   "functions": {
     "api/index.ts": {
+      "includeFiles": "build/server.cjs"
+    },
+    "api/health.ts": {
       "includeFiles": "build/server.cjs"
     }
   },

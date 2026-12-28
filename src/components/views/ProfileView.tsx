@@ -1,3 +1,4 @@
+import { CommerceTestingPanel } from '../commerce/CommerceTestingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -548,6 +549,12 @@ export const ProfileView: React.FC = () => {
             {/* Business & Services */}
             <SettingsSection title={isBengali ? 'ব্যবসা ও সেবা' : 'Business & Services'}>
               <SettingsRow
+                icon={Briefcase}
+                iconClass="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                title={isBengali ? 'MYJPG আয় করুন (পার্টনার)' : 'MYJPG Earn (Partner Hub)'}
+                onClick={() => navigate('earn-dashboard')}
+              />
+              <SettingsRow
                 icon={Wrench}
                 iconClass="bg-cyan-50 text-[#0891B2] dark:bg-cyan-500/15 dark:text-[#22D3EE]"
                 title={isBengali ? 'কর্মী নিবন্ধন' : 'Worker Registration'}
@@ -851,6 +858,8 @@ export const ProfileView: React.FC = () => {
                 />
               </SettingsSection>
             )}
+
+            {!isAdmin && <CommerceTestingPanel />}
 
             {/* Developer Test Mode: Hidden from regular citizens, visible only to verified admin */}
             {isAdmin && (

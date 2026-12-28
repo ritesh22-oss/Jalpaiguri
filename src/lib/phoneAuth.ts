@@ -65,7 +65,7 @@ export async function authRequest(path: string, body?: unknown) {
   try {
     response = await fetch(authApiUrl(path), {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body || {}), credentials: 'omit', cache: 'no-store', signal: controller.signal,
+      body: JSON.stringify(body || {}), credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
     });
   } catch (error) {
     if (controller.signal.aborted) throw new Error('Verification service timed out. Please try again.');

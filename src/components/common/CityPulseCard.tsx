@@ -1,5 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Landmark, Newspaper, RefreshCw } from 'lucide-react';
+import {
+  Building2,
+  Calendar,
+  Car,
+  ChevronLeft,
+  ChevronRight,
+  CloudRain,
+  ExternalLink,
+  Landmark,
+  Newspaper,
+  RefreshCw,
+  ShieldAlert,
+  Trees,
+} from 'lucide-react';
 import {
   cacheArticleSnapshot,
   cityPulseService,
@@ -19,7 +32,37 @@ import {
   getFreshnessTierLabel,
   getScopeLabel,
 } from '../../utils/cityPulseUtils';
-import { CityPulseBannerMedia } from './CityPulseBannerMedia';
+
+function NewsCategoryFallbackIcon({ category }: { category: string }) {
+  const c = category.toLowerCase();
+  if (c.includes('traffic') || c.includes('transport')) return <Car className="w-6 h-6" />;
+  if (c.includes('weather') || c.includes('safety')) return c.includes('safety') ? <ShieldAlert className="w-6 h-6" /> : <CloudRain className="w-6 h-6" />;
+  if (c.includes('gov')) return <Building2 className="w-6 h-6" />;
+  if (c.includes('event') || c.includes('culture')) return <Calendar className="w-6 h-6" />;
+  if (c.includes('dev') || c.includes('util')) return <Trees className="w-6 h-6" />;
+  return <Newspaper className="w-6 h-6" />;
+}
+
+function NewsCardThumbnail({ item }: { item: CityNewsItem }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = Boolean(item.hasVerifiedImage && item.imageUrl && !failed);
+  return (
+    <div className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-xl overflow-hidden shrink-0 bg-sky-50 dark:bg-[#0B2239] border border-sky-100 dark:border-white/10 flex items-center justify-center text-[#0077B6] dark:text-[#38BDF8]">
+      {showImage ? (
+        <img
+          src={item.imageUrl}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <NewsCategoryFallbackIcon category={item.category} />
+      )}
+    </div>
+  );
+}
 
 interface CityPulseCardProps {
   onNavigate: (view: any, params?: Record<string, any>) => void;
@@ -309,7 +352,15 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
       {/* Carousel Body */}
       <div ref={viewportRef} className="relative overflow-hidden rounded-2xl">
         {loading ? (
-          <div className="w-full aspect-video rounded-2xl bg-slate-200/80 dark:bg-slate-800/70 animate-pulse" />
+          <div className="w-full h-[132px] rounded-2xl bg-slate-100 dark:bg-[#0D2136] border border-slate-200/70 dark:border-white/10 p-4 flex items-center justify-between gap-3 motion-safe:animate-pulse">
+            <div className="flex-1 space-y-2.5">
+              <div className="h-3 w-28 rounded-full bg-slate-200 dark:bg-slate-700/70" />
+              <div className="h-4 w-full rounded bg-slate-200 dark:bg-slate-700/70" />
+              <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700/70" />
+              <div className="h-3 w-36 rounded-full bg-slate-200 dark:bg-slate-700/70" />
+            </div>
+            <div className="w-[76px] h-[76px] rounded-xl bg-slate-200 dark:bg-slate-700/70 shrink-0" />
+          </div>
         ) : count === 0 ? (
           <div className="rounded-2xl border border-[#E8E4DA] dark:border-white/10 bg-[#FAF8F5] dark:bg-[#1E293B]/50 p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
@@ -378,8 +429,6 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
               }}
             >
               {carouselItems.map((item, idx) => {
-                const isActive = idx === activeIndex;
-                const isNext = idx === (activeIndex + 1) % count;
                 const headline = isBengali ? item.titleBn || item.title : item.title;
                 const publisher = item.sources?.[0]?.publisher || '';
                 const sourceExtra = item.sources && item.sources.length > 1 ? ` +${item.sources.length - 1}` : '';
@@ -403,107 +452,96 @@ export const CityPulseCard: React.FC<CityPulseCardProps> = ({ onNavigate }) => {
                     key={item.id}
                     type="button"
                     onClick={() => handleOpenArticle(item)}
-                    className="relative shrink-0 rounded-2xl overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] cursor-pointer group"
+                    className="relative shrink-0 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-[#0D2136] hover:border-[#009DDB]/50 p-3.5 sm:p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009DDB] cursor-pointer group transition-colors flex flex-col justify-between gap-2.5 min-h-[132px]"
                     style={{ width: slideWidthPx > 0 ? slideWidthPx : '100%' }}
                     aria-label={`${categoryLabel}: ${headline}`}
                   >
-                    <CityPulseBannerMedia item={item} isBengali={isBengali} priority={isActive || isNext}>
-                      <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/90 truncate tabular-nums">
-                          <span className="text-[#22D3EE] font-bold">{tierLabel}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-white/80">{scopeLabel}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">{item.locality}</span>
-                          {relativeTime && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="shrink-0 text-white" title={actualTime || undefined}>{relativeTime}</span>
-                            </>
-                          )}
-                          {actualTime && actualTime !== relativeTime && (
-                            <span className="hidden sm:inline shrink-0 text-white/75">({actualTime})</span>
-                          )}
+                    <div className="flex items-start justify-between gap-3 min-w-0">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#0077B6] dark:text-[#38BDF8] truncate">
+                          <span className="truncate">{categoryLabel}</span>
+                          <span aria-hidden="true" className="text-slate-400">·</span>
+                          <span className="text-slate-500 dark:text-slate-400 font-semibold truncate">
+                            {item.locality || scopeLabel || tierLabel}
+                          </span>
                         </div>
-                        <h3 className="text-white font-extrabold text-sm sm:text-[15px] leading-snug line-clamp-2 drop-shadow-sm">
+                        <h3 className="text-slate-900 dark:text-white font-extrabold text-[14px] sm:text-[15px] leading-snug line-clamp-2">
                           {headline}
                         </h3>
-                        <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-white/85">
-                          <span className="truncate">
-                            {categoryLabel}
-                            {publisher ? ` · ${publisher}${sourceExtra}` : ''}
-                          </span>
-                          <span className="font-bold text-sky-300 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                            {isBengali ? 'বিস্তারিত পড়ুন →' : 'Read Full Story →'}
-                          </span>
-                        </div>
                       </div>
-                    </CityPulseBannerMedia>
+                      <NewsCardThumbnail item={item} />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#A8BDD0]">
+                      <span className="truncate tabular-nums" title={actualTime || undefined}>
+                        {publisher ? `${publisher}${sourceExtra}` : tierLabel}
+                        {relativeTime ? ` · ${relativeTime}` : ''}
+                      </span>
+                      <span className="font-bold text-[#0077B6] dark:text-[#38BDF8] shrink-0 group-hover:translate-x-0.5 transition-transform">
+                        {isBengali ? 'বিস্তারিত পড়ুন →' : 'Read Story →'}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
             </div>
-
-            {/* Prev / Next Controls (clean & reachable on both mobile and desktop) */}
-            {count > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsPaused(true);
-                    goToIndex(activeIndex - 1);
-                    scheduleResume();
-                  }}
-                  aria-label={isBengali ? 'পূর্ববর্তী সংবাদ' : 'Previous news banner'}
-                  className="flex absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#050C1A]/60 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
-                >
-                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsPaused(true);
-                    goToIndex(activeIndex + 1);
-                    scheduleResume();
-                  }}
-                  aria-label={isBengali ? 'পরবর্তী সংবাদ' : 'Next news banner'}
-                  className="flex absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#050C1A]/60 hover:bg-[#050C1A]/85 text-white items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
-                >
-                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
-              </>
-            )}
           </>
         )}
       </div>
 
-      {/* Pagination Indicators */}
+      {/* Pagination Indicators + Compact Prev/Next (never covers headlines) */}
       {!loading && count > 1 && (
-        <div className="flex items-center justify-center gap-1.5 pt-0.5" role="tablist" aria-label="Banner slides">
-          {carouselItems.map((item, idx) => {
-            const active = idx === activeIndex;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label={`${isBengali ? 'ব্যানার' : 'Slide'} ${idx + 1} ${isBengali ? 'এর মধ্যে' : 'of'} ${count}`}
-                onClick={() => {
-                  setIsPaused(true);
-                  goToIndex(idx);
-                  scheduleResume();
-                }}
-                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                  active
-                    ? 'w-6 bg-[#0052CC] dark:bg-blue-400'
-                    : 'w-1.5 bg-[#CBD5E1] dark:bg-slate-600 hover:bg-[#94A3B8]'
-                }`}
-              />
-            );
-          })}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setIsPaused(true);
+              goToIndex(activeIndex - 1);
+              scheduleResume();
+            }}
+            aria-label={isBengali ? 'পূর্ববর্তী সংবাদ' : 'Previous news'}
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center justify-center gap-1.5" role="tablist" aria-label="Banner slides">
+            {carouselItems.map((item, idx) => {
+              const active = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={`${isBengali ? 'ব্যানার' : 'Slide'} ${idx + 1} ${isBengali ? 'এর মধ্যে' : 'of'} ${count}`}
+                  onClick={() => {
+                    setIsPaused(true);
+                    goToIndex(idx);
+                    scheduleResume();
+                  }}
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                    active
+                      ? 'w-6 bg-[#0077B6] dark:bg-[#38BDF8]'
+                      : 'w-1.5 bg-[#CBD5E1] dark:bg-slate-600 hover:bg-[#94A3B8]'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsPaused(true);
+              goToIndex(activeIndex + 1);
+              scheduleResume();
+            }}
+            aria-label={isBengali ? 'পরবর্তী সংবাদ' : 'Next news'}
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       )}
 

@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:auth": "node --import tsx --test tests/phone-auth.test.ts",
+    "test:private-preview": "node --import tsx --test tests/private-preview.test.ts",
     "test:developer": "node --import tsx --test tests/developer-access.test.ts tests/location-context.test.ts tests/vercel-routes.test.ts tests/public-sandbox.test.ts tests/device-address.test.ts",
     "verify:firebase": "node scripts/verify-firebase-config.mjs",
     "verify:vercel-crons": "node scripts/verify-vercel-hobby-crons.mjs",
@@ -31,6 +32,7 @@
     "@novu/react": "^3.21.1",
     "@protomaps/basemaps": "5.7.2",
     "@tailwindcss/vite": "^4.1.14",
+    "@types/three": "^0.188.0",
     "@vis.gl/react-google-maps": "^1.10.0",
     "@vitejs/plugin-react": "^5.0.4",
     "canvas-confetti": "^1.9.4",
@@ -47,6 +49,7 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-markdown": "^10.1.0",
+    "three": "^0.188.0",
     "vite": "^6.2.3"
   },
   "devDependencies": {

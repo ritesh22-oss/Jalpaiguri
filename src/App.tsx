@@ -157,6 +157,15 @@ const DonorDetailsView = lazyNamed(() => import('./components/views/DonorDetails
 const MarketplaceView = lazyNamed(() => import('./components/marketplace/MarketplaceView'), 'MarketplaceView');
 const BusinessDetail = lazyNamed(() => import('./components/marketplace/MarketplaceView'), 'BusinessDetail');
 
+// Hyperlocal 3D Commerce & MYJPG Earn
+import { CommerceProvider } from './context/CommerceContext';
+import { CartProvider } from './context/CartContext';
+const StoreExperienceView = lazyNamed(() => import('./components/commerce/StoreExperienceView'), 'StoreExperienceView');
+const CheckoutView = lazyNamed(() => import('./components/commerce/CheckoutView'), 'CheckoutView');
+const LiveDeliveryTrackingView = lazyNamed(() => import('./components/commerce/LiveDeliveryTrackingView'), 'LiveDeliveryTrackingView');
+const EarnDashboardView = lazyNamed(() => import('./components/earn/EarnDashboardView'), 'EarnDashboardView');
+const PartnerRegistrationView = lazyNamed(() => import('./components/earn/PartnerRegistrationView'), 'PartnerRegistrationView');
+
 // Lazy-loaded overlays & modals
 const FiltersBottomSheet = lazyNamed(() => import('./components/common/FiltersBottomSheet'), 'FiltersBottomSheet');
 const LocationSelectorModal = lazyNamed(() => import('./components/common/LocationSelectorModal'), 'LocationSelectorModal');
@@ -645,6 +654,16 @@ const AppContent: React.FC = () => {
       case 'business-detail':
       case 'shop-detail':
         return <BusinessDetail key="shop" type="shop" />;
+      case 'virtual-store':
+        return <StoreExperienceView />;
+      case 'commerce-checkout':
+        return <CheckoutView />;
+      case 'delivery-tracking':
+        return <LiveDeliveryTrackingView />;
+      case 'earn-dashboard':
+        return <EarnDashboardView />;
+      case 'earn-register':
+        return <PartnerRegistrationView />;
       case 'transport':
         return <TransportView />;
       case 'courier':
@@ -837,7 +856,9 @@ export default function App() {
                 <SafetyProvider>
                   <NavigationProvider>
                     <AppProvider>
-                      <AppContent />
+                      <CartProvider>
+                        <CommerceProvider><AppContent /></CommerceProvider>
+                      </CartProvider>
                     </AppProvider>
                   </NavigationProvider>
                 </SafetyProvider>

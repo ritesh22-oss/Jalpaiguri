@@ -96,6 +96,11 @@ export type ViewType =
   | 'merchant-dashboard'
   | 'shop-detail'
   | 'smart-shopping-search'
+  | 'virtual-store'
+  | 'commerce-checkout'
+  | 'delivery-tracking'
+  | 'earn-dashboard'
+  | 'earn-register'
   | 'puja-pandals'
   | 'pandal-detail'
   | 'krishi-connect';

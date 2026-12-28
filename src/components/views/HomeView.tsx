@@ -334,17 +334,18 @@ export const HomeView: React.FC = () => {
             <ChevronRight className="w-5 h-5 text-rose-600 dark:text-rose-300 shrink-0" />
           </button>
 
-          {/* 5. What's happening in JPG? (existing City Pulse news feature) */}
+          {/* 5. Especially for You (Smart Discover Recommendation Carousel) */}
+          <div id="home-smart-discover" data-tour-id="smart-discover">
+            <SmartDiscoverCarousel />
+          </div>
+
+          {/* 6. What's happening in JPG? (headline-first local news) */}
           <div id="home-city-pulse" data-tour-id="city-pulse">
             <CityPulseCard onNavigate={navigate} />
           </div>
 
+          {/* 7. What are you looking for? (swipeable 3x2 service grids) */}
           <HomeServiceGrid />
-
-          {/* 8. Especially for You (Smart Discover Recommendation Carousel) */}
-          <div id="home-smart-discover" data-tour-id="smart-discover">
-            <SmartDiscoverCarousel />
-          </div>
 
           {/* 9. Explore Jalpaiguri (Existing Google Maps Integration) */}
           <section
