@@ -55,12 +55,13 @@ const readiness = createBackendReadiness();
 
 export async function backendHealth() {
   const services = await readiness();
+  const revision = process.env.VERCEL_GIT_COMMIT_SHA || process.env.MYJPG_DEPLOY_COMMIT;
   return {
     status: Object.values(services).every(value => value === 'available') ? 'ok' : 'degraded',
     service: 'MYJPG API',
     appVersion: APP_VERSION,
     apiVersion: COMMERCE_API_VERSION,
-    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || null,
+    commit: revision && /^[a-f0-9]{7,40}$/i.test(revision) ? revision.slice(0, 12) : null,
     services,
     timestamp: new Date().toISOString(),
   };
