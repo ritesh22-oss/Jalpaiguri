@@ -3,7 +3,8 @@ import { APP_VERSION, COMMERCE_API_VERSION } from '../src/lib/commerceApiVersion
 import { adminServices } from './firebaseAdmin';
 import { queryPublicBusinesses } from './marketplace';
 
-type Readiness = { marketplace: 'available' | 'unavailable'; earn: 'available' | 'unavailable' };
+type ModuleStatus = 'available' | 'unavailable';
+type Readiness = { marketplace: ModuleStatus; commerce: ModuleStatus; earn: ModuleStatus };
 
 export function createBackendReadiness(getDb: () => Firestore = () => adminServices().db) {
   let cached: { expiresAt: number; services: Readiness } | undefined;
@@ -42,8 +43,15 @@ export function createBackendReadiness(getDb: () => Firestore = () => adminServi
           db.collection('earnings_ledger').limit(1).select().get(),
         ]);
       }),
-    ]).then(([marketplace, earn]) => {
-      const services = { marketplace, earn };
+      check(async () => {
+        const db = getDb();
+        await Promise.all([
+          db.collection('commerceDemos').doc('catalog').collection('settings').doc('marketplace').get(),
+          db.collection('commerceDemos').doc('catalog').collection('stores').limit(1).select().get(),
+        ]);
+      }),
+    ]).then(([marketplace, earn, commerce]) => {
+      const services = { marketplace, commerce, earn };
       cached = { services, expiresAt: Date.now() + (marketplace === 'available' && earn === 'available' ? 60_000 : 15_000) };
       return services;
     }).finally(() => { pending = undefined; });
@@ -62,6 +70,8 @@ export async function backendHealth() {
     appVersion: APP_VERSION,
     apiVersion: COMMERCE_API_VERSION,
     commit: revision && /^[a-f0-9]{7,40}$/i.test(revision) ? revision.slice(0, 12) : null,
+    deploymentVersion: revision && /^[a-f0-9]{7,40}$/i.test(revision) ? revision.slice(0, 12) : 'unknown',
+    modules: { marketplace: services.marketplace, commerce: services.commerce, earn: services.earn },
     services,
     timestamp: new Date().toISOString(),
   };

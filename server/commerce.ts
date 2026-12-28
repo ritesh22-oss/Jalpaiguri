@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
 import { requireFirebaseUser } from './phoneAuth';
-import { CommerceError, commerceAccessRouter, commerceRoute, demoData, requireDemo } from './commerceAccess';
+import { CommerceError, commerceAccessRouter, commerceRoute, demoData, requireCommerceAdmin, requireDemo } from './commerceAccess';
 import { DEMO_PRODUCTS, DEMO_STORES, DEMO_PARTNER_PROFILE } from './commerceDemoData';
 import { calculateBill, EARNINGS_CLEARANCE_MS, stripUndefinedDeep } from '../src/utils/commercePricing';
 import { DEFAULT_PRICING_CONFIG, type CartItem, type CommerceProduct, type CommerceStore,
@@ -312,10 +312,12 @@ commerceRouter.post('/orders/:orderId/dispute', requireFirebaseUser, commerceRou
 }));
 
 commerceRouter.post('/admin/seed', requireFirebaseUser, commerceRoute(async (req, res) => {
-  const { root } = await requireDemo(res, 'admin');
-  const configuredUid = process.env.MYJPG_COMMERCE_TEST_PARTNER_UID;
+  const { root, uid } = requireCommerceAdmin(res);
+  const configuredUid = process.env.MYJPG_DEMO_PARTNER_UID;
   const partner = configuredUid ? await adminServices().auth.getUser(configuredUid) : null;
-  if (partner && (partner.disabled || partner.customClaims?.commerceRole !== 'partner')) throw new CommerceError(409, 'The configured test rider needs the partner claim.');
+  if (partner && (partner.disabled || partner.customClaims?.commerceRole !== 'partner' || partner.customClaims?.demo !== true)) {
+    throw new CommerceError(409, 'The configured demo rider account must be enabled and carry demo and partner claims.');
+  }
   const now = new Date().toISOString();
   const entries = [
     ...DEMO_STORES.map(store => ({ ref: root.collection('stores').doc(store.id), data: store })),
@@ -332,6 +334,9 @@ commerceRouter.post('/admin/seed', requireFirebaseUser, commerceRoute(async (req
         tx.update(entry.ref, { stock: product.stock, pricePaise: product.pricePaise, available: product.available, updatedAt: now });
       }
     }
+    tx.set(root.collection('settings').doc('marketplace'), {
+      demoListingsEnabled: true, updatedBy: uid, updatedAt: now, catalogVersion: 1,
+    }, { merge: true });
   });
   return res.json({ seeded: true, partnerSeeded: Boolean(partner) });
 }));

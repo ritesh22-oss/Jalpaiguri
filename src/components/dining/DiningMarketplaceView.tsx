@@ -638,7 +638,7 @@ export const DiningMarketplaceView: React.FC = () => {
       <div className="px-4 pt-3.5 space-y-5">
         {isSandbox && (
           <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 dark:border-amber-700/50 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-            <span>Developer Test Mode — simulated location active; new submissions stay local.</span>
+            <span>Location simulation active; new submissions stay local.</span>
           </div>
         )}
 

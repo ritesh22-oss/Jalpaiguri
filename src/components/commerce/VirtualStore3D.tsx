@@ -142,6 +142,8 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
 
     const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const isBakery = store.environmentType === 'bakery';
+    const isStationery = store.environmentType === 'stationery';
+    const isRestaurant = store.environmentType === 'restaurant';
     const shelves = store.shelves.length > 0
       ? [...store.shelves].sort((a, b) => a.order - b.order)
       : [{ id: 'default', storeId: store.id, label: store.category, labelBn: store.category, order: 0, color: '#0284C7' }];
@@ -174,8 +176,9 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isBakery ? '#1F1B24' : '#081728');
-    scene.fog = new THREE.Fog(isBakery ? '#1F1B24' : '#081728', 10, 26);
+    const sceneColor = isBakery ? '#1F1B24' : isStationery ? '#211D35' : isRestaurant ? '#201713' : '#081728';
+    scene.background = new THREE.Color(sceneColor);
+    scene.fog = new THREE.Fog(sceneColor, 10, 26);
 
     const camera = new THREE.PerspectiveCamera(
       46,
@@ -183,10 +186,10 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       0.1,
       50
     );
-    camera.position.set(activeShelfIndex * SHELF_SPACING_X, isBakery ? 1.75 : 1.9, zoomZRef.current);
+    camera.position.set(activeShelfIndex * SHELF_SPACING_X, isBakery ? 1.75 : isRestaurant ? 1.55 : 1.9, zoomZRef.current);
 
     // Lighting tailored to store template
-    const ambient = new THREE.AmbientLight(isBakery ? '#FFF3E0' : '#E0F2FE', 0.85);
+    const ambient = new THREE.AmbientLight(isBakery ? '#FFF3E0' : isStationery ? '#EDE9FE' : isRestaurant ? '#FDEBD0' : '#E0F2FE', 0.85);
     scene.add(ambient);
 
     const keyLight = new THREE.DirectionalLight('#FFFFFF', 1.35);
@@ -195,7 +198,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     keyLight.shadow.mapSize.set(1024, 1024);
     scene.add(keyLight);
 
-    const warmFill = new THREE.DirectionalLight(isBakery ? '#FDBA74' : '#38BDF8', 0.45);
+    const warmFill = new THREE.DirectionalLight(isBakery || isRestaurant ? '#FDBA74' : isStationery ? '#A78BFA' : '#38BDF8', 0.45);
     warmFill.position.set(-4, 3, 2);
     scene.add(warmFill);
 
@@ -204,7 +207,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     const floorCenterX = ((shelves.length - 1) * SHELF_SPACING_X) / 2;
 
     const floorMat = new THREE.MeshStandardMaterial({
-      color: isBakery ? '#2C211E' : '#0E243C',
+      color: isBakery || isRestaurant ? '#38271F' : isStationery ? '#29243A' : '#0E243C',
       roughness: 0.45,
       metalness: 0.1,
     });
@@ -215,7 +218,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     scene.add(floor);
 
     const backWallMat = new THREE.MeshStandardMaterial({
-      color: isBakery ? '#312321' : '#0B1D31',
+      color: isBakery || isRestaurant ? '#34251F' : isStationery ? '#302A46' : '#0B1D31',
       roughness: 0.8,
     });
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(totalWidth, 5.5), backWallMat);
@@ -243,14 +246,14 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
 
     // Shared shelf materials
     const rackFrameMat = new THREE.MeshStandardMaterial({
-      color: isBakery ? '#5C3A21' : '#1E3A5F',
+      color: isBakery || isRestaurant ? '#68452B' : isStationery ? '#514278' : '#1E3A5F',
       roughness: 0.4,
-      metalness: isBakery ? 0.15 : 0.65,
+      metalness: isBakery || isRestaurant ? 0.08 : isStationery ? 0.12 : 0.65,
     });
     const shelfBoardMat = new THREE.MeshStandardMaterial({
-      color: isBakery ? '#E7D5C0' : '#CBD5E1',
+      color: isBakery || isRestaurant ? '#E7D5C0' : isStationery ? '#DDD6FE' : '#CBD5E1',
       roughness: 0.35,
-      metalness: isBakery ? 0.05 : 0.25,
+      metalness: isBakery || isRestaurant ? 0.05 : isStationery ? 0.08 : 0.25,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#E0F2FE',
@@ -269,34 +272,52 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       const bayGroup = new THREE.Group();
       bayGroup.position.set(bayX, 0, 0);
 
-      // Upright pillars
-      const pillarGeo = new THREE.BoxGeometry(0.12, isBakery ? 2.1 : 2.9, 0.9);
-      const leftPillar = new THREE.Mesh(pillarGeo, rackFrameMat);
-      leftPillar.position.set(-1.35, isBakery ? 1.05 : 1.45, -0.35);
-      const rightPillar = new THREE.Mesh(pillarGeo, rackFrameMat);
-      rightPillar.position.set(1.35, isBakery ? 1.05 : 1.45, -0.35);
-      bayGroup.add(leftPillar, rightPillar);
-      disposables.push(pillarGeo);
-
-      // 3 horizontal shelf planks
-      const levelYs = isBakery ? [0.55, 1.15, 1.75] : [0.55, 1.35, 2.15];
-      const boardGeo = new THREE.BoxGeometry(2.68, 0.07, 0.85);
-      disposables.push(boardGeo);
-      levelYs.forEach((y) => {
-        const board = new THREE.Mesh(boardGeo, shelfBoardMat);
-        board.position.set(0, y, -0.32);
-        board.receiveShadow = true;
-        board.castShadow = true;
-        bayGroup.add(board);
-
-        // Price rail LED accent strip
-        const stripGeo = new THREE.BoxGeometry(2.64, 0.025, 0.02);
-        const stripMat = new THREE.MeshBasicMaterial({ color: isBakery ? '#FCD34D' : shelf.color || '#38BDF8' });
-        const strip = new THREE.Mesh(stripGeo, stripMat);
-        strip.position.set(0, y - 0.015, 0.11);
-        bayGroup.add(strip);
-        disposables.push(stripGeo, stripMat);
-      });
+      const levelYs = isBakery ? [0.55, 1.15, 1.75] : isRestaurant ? [1.08, 1.5, 1.92] : [0.55, 1.35, 2.15];
+      if (isRestaurant) {
+        // Café stations use an open service counter, not a grocery rack.
+        const counterGeo = new RoundedBoxGeometry(2.72, 0.72, 0.92, 3, 0.08);
+        const counter = new THREE.Mesh(counterGeo, rackFrameMat);
+        counter.position.set(0, 0.42, -0.32);
+        counter.castShadow = true;
+        counter.receiveShadow = true;
+        bayGroup.add(counter);
+        disposables.push(counterGeo);
+        const counterTopGeo = new THREE.BoxGeometry(2.8, 0.08, 1.0);
+        const counterTop = new THREE.Mesh(counterTopGeo, shelfBoardMat);
+        counterTop.position.set(0, 0.82, -0.3);
+        bayGroup.add(counterTop);
+        disposables.push(counterTopGeo);
+        for (const x of [-0.85, 0, 0.85]) {
+          const pendant = new THREE.PointLight('#FFD6A5', 5, 2.4);
+          pendant.position.set(x, 2.25, 0.1);
+          bayGroup.add(pendant);
+        }
+      } else {
+        // Upright pillars and horizontal retail shelves for grocery/stationery.
+        const pillarHeight = isBakery ? 2.1 : 2.9;
+        const pillarGeo = new THREE.BoxGeometry(0.12, pillarHeight, 0.9);
+        const leftPillar = new THREE.Mesh(pillarGeo, rackFrameMat);
+        leftPillar.position.set(-1.35, pillarHeight / 2, -0.35);
+        const rightPillar = new THREE.Mesh(pillarGeo, rackFrameMat);
+        rightPillar.position.set(1.35, pillarHeight / 2, -0.35);
+        bayGroup.add(leftPillar, rightPillar);
+        disposables.push(pillarGeo);
+        const boardGeo = new THREE.BoxGeometry(2.68, 0.07, 0.85);
+        disposables.push(boardGeo);
+        levelYs.forEach((y) => {
+          const board = new THREE.Mesh(boardGeo, shelfBoardMat);
+          board.position.set(0, y, -0.32);
+          board.receiveShadow = true;
+          board.castShadow = true;
+          bayGroup.add(board);
+          const stripGeo = new THREE.BoxGeometry(2.64, 0.025, 0.02);
+          const stripMat = new THREE.MeshBasicMaterial({ color: isBakery ? '#FCD34D' : shelf.color || '#38BDF8' });
+          const strip = new THREE.Mesh(stripGeo, stripMat);
+          strip.position.set(0, y - 0.015, 0.11);
+          bayGroup.add(strip);
+          disposables.push(stripGeo, stripMat);
+        });
+      }
 
       // Bakery transparent glass display front (raycasting ignores this mesh so products remain selectable!)
       if (isBakery) {
@@ -370,6 +391,9 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
         } else if (product.packagingType === 'bread') {
           meshHeight = 0.28;
           geom = new RoundedBoxGeometry(0.54, meshHeight, 0.31, 2, 0.09);
+        } else if (product.packagingType === 'notebook') {
+          meshHeight = 0.6;
+          geom = new RoundedBoxGeometry(0.37, meshHeight, 0.09, 2, 0.02);
         } else if (product.packagingType === 'pouch') {
           meshHeight = 0.56;
           geom = new RoundedBoxGeometry(product.weightOrUnit === '5 kg' ? 0.55 : 0.41, meshHeight, 0.19, 2, 0.055);

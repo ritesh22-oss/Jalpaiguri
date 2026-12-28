@@ -167,7 +167,7 @@ export const StoreExperienceView: React.FC = () => {
               </h1>
               {store.isDemo && (
                 <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
-                  Demo
+                  Demo Store — Test Orders Only
                 </span>
               )}
             </div>

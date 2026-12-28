@@ -25,7 +25,7 @@ export function testSessionGuard(services = adminServices): RequestHandler {
     if (isReadOnlyApiRequest(req.method, fullPath)) return next();
 
     const normalizedPath = new URL(fullPath, 'https://myjpg.invalid').pathname;
-    // These routes authenticate and enforce staging isolation, or verify the provider signature.
+    // These routes authenticate and enforce test-data isolation, or verify the provider signature.
     if ((req.method === 'PATCH' && normalizedPath === '/api/earn/demo/availability') ||
         (req.method === 'POST' && /^\/api\/earn\/(opportunities\/[\w-]+\/request|withdraw(?:\/[\w-]+\/sync)?|webhooks\/razorpayx)$/.test(normalizedPath))) return next();
     if (req.method === 'POST' && /^\/api\/earn\/worker\/(sign-out|deactivate)$/.test(normalizedPath) && req.body?.demo === true) return next();

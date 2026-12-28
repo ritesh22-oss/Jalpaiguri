@@ -10,7 +10,6 @@ import { marketWrite, publicMarket, publicMedia, isCurrentBusiness, MarketplaceR
 import type { BusinessType, PublicBusiness, PublicBusinessPage } from '../../types/marketplace';
 import { BusinessArtwork } from './BusinessArtwork';
 import { commerceFetch, useCommerce } from '../../context/CommerceContext';
-import { MarketplaceComingSoon } from './MarketplaceComingSoon';
 
 export const control = 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-50 dark:border-white/20 dark:bg-slate-800';
 export const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-sky-700 px-4 py-2 text-sm font-bold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-500 disabled:opacity-50';
@@ -289,7 +288,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
       {active && <>
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{type === 'shop' ? 'আপনার এলাকার দোকান' : 'আপনার এলাকার ক্যাফে ও খাবার'}</p>
         <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={16}/>{locality}</button>
-        <p role="status" className="text-sm">{(current?.count ?? 0) + stores.length} {isBengali ? 'টি নিবন্ধিত ব্যবসা' : 'registered businesses'}</p>
+        <p role="status" className="text-sm">{(current?.count ?? 0) + stores.length} {isBengali ? 'টি ব্যবসা, ডেমো স্টোরসহ' : 'businesses, including clearly labelled demo stores'}</p>
       </>}
     </MarketHeader>
     {!active && !confirmedEmpty && !error && !commerce.catalogError &&
@@ -297,10 +296,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
     {(error || commerce.catalogError) && <div role="alert" className={`${panel} marketplace-enter space-y-3 p-5`}>
       <WifiOff className="text-sky-600" size={24}/><p>{error || commerce.catalogError}</p><button type="button" className={control} onClick={() => { setRetry(n => n + 1); commerce.retryCatalog(); }}>Retry · আবার চেষ্টা করুন</button>
     </div>}
-    {confirmedEmpty && !current?.launched && <div className="flex flex-1 flex-col items-center justify-center py-2">
-      <MarketplaceComingSoon key={type} type={type}/>
-    </div>}
-    {confirmedEmpty && current?.launched && <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
+    {confirmedEmpty && <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
       <Store className="mx-auto text-sky-600" size={30}/>
       <h2 className="text-lg font-bold">{isBengali ? 'এখন কোনো তালিকা নেই' : 'No listings available right now'}</h2>
       <p className="text-sm">{isBengali ? 'নিবন্ধিত ব্যবসা প্রকাশিত হলে এখানে দেখা যাবে।' : 'Registered businesses will appear here as they’re published.'}</p>
@@ -323,7 +319,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
             <BusinessArtwork category={store.category} food={type === 'food'}/>
           </div>
           <div className="space-y-2 p-4">
-            <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">Test store · {store.locality} · {store.isOpen ? 'Open' : 'Closed'}</p>
+            <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Demo Store — Test Orders Only · {store.locality} · {store.isOpen ? 'Open' : 'Closed'}</p>
             <h2 className="text-lg font-bold">{store.name}</h2>
             <p className="text-sm">{store.category}</p>
             <button type="button" className={primary} onClick={() => navigate('virtual-store', { storeId: store.id })}>

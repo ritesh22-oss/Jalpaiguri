@@ -4,11 +4,10 @@ import { useLocation } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNav } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DeveloperAccess, DeveloperModePanel } from './DeveloperAccess';
 import { JPGLogo } from './JPGLogo';
 
 export function LocationVerificationPanel({ mode }: { mode: 'checking' | 'permission' | 'outside' }) {
-  const { realLocationStatus, locationPermission, realDeviceLocation, realCoverageStatus, isSimulating,
+  const { realLocationStatus, locationPermission, realDeviceLocation, realCoverageStatus,
     errorMessage, requestRealDeviceLocation, setIsLocationSelectorOpen } = useLocation();
   const { isAuthenticated, logout } = useAuth();
   const { navigate } = useNav();
@@ -78,7 +77,6 @@ export function LocationVerificationPanel({ mode }: { mode: 'checking' | 'permis
         {t('Browse or select a location', 'এলাকা দেখুন বা বেছে নিন')}
       </button>
     </section>
-    {isSimulating ? <DeveloperModePanel /> : <DeveloperAccess />}
     {isAuthenticated && mode === 'outside' && <button type="button" className="min-h-12 text-left font-semibold" onClick={() => void logout()}>
       {t('Sign out', 'সাইন আউট')}
     </button>}

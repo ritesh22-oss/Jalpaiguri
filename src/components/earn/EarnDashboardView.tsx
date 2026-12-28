@@ -175,7 +175,7 @@ export const EarnDashboardView: React.FC = () => {
           <div>
             <h1 className="text-lg font-extrabold">MYJPG Earn</h1>
             <p className="text-[11px] text-slate-400">
-              {isDemo ? 'Staging Demo Partner View' : 'Delivery & Service Partner Hub'}
+              {isDemo ? 'Demo Partner View — Test Data Only' : 'Delivery & Service Partner Hub'}
             </p>
           </div>
         </div>
@@ -219,7 +219,7 @@ export const EarnDashboardView: React.FC = () => {
           </div>
         )}
 
-        {!loading && !error && summary && !summary.partner && (isDemo ? <p role="status">Ask the test administrator to seed your rider profile.</p> : (
+        {!loading && !error && summary && !summary.partner && (isDemo ? <p role="status">No demo partner profile is assigned to this account.</p> : (
           <section className="rounded-3xl border border-sky-500/30 bg-gradient-to-br from-[#0D2E49] to-[#081A2C] p-6 text-center">
             <ShieldCheck className="mx-auto size-12 text-sky-400" />
             <h2 className="mt-3 text-xl font-extrabold">Become a Verified MYJPG Partner</h2>

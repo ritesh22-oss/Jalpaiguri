@@ -22,7 +22,6 @@ test('authorized commerce, live inventory, delivery and wallet through Firebase 
     FIREBASE_PROJECT_ID: project, FIREBASE_DATABASE_ID: '(default)',
     VITE_FIREBASE_PROJECT_ID: project, VITE_FIREBASE_DATABASE_ID: '(default)',
     VITE_FIREBASE_API_KEY: 'demo-only', VITE_API_BASE_URL: '', VITE_API_URL: '',
-    MYJPG_ENABLE_COMMERCE_DEMO: 'true', MYJPG_COMMERCE_STAGING_PROJECT_ID: project,
     COMMERCE_PIN_SECRET: 'fixture-only-pin-secret-0b6892eaaa83',
     RAZORPAY_KEY_ID: 'rzp_test_fixture', RAZORPAY_KEY_SECRET: 'payment-fixture-secret',
     RAZORPAYX_KEY_ID: 'rzp_test_fixture_payout', RAZORPAYX_KEY_SECRET: 'payout-fixture-secret',
@@ -33,9 +32,10 @@ test('authorized commerce, live inventory, delivery and wallet through Firebase 
   process.env.FIREBASE_ADMIN_CLIENT_EMAIL = '';
   const [{ adminServices }, { default: backend }] = await Promise.all([import('../server/firebaseAdmin'), import('../server')]);
   const { auth, db } = adminServices();
-  const root = db.doc('commerceDemos/staging');
+  const root = db.doc('commerceDemos/catalog');
   // Reset only this dedicated emulator namespace so repeated runs are independent.
   await db.recursiveDelete(root);
+  await db.doc('commerceDemos/catalog').collection('settings').doc('marketplace').delete();
   await db.doc('publicBusinessListings/fixture-live-shop-01').delete();
   await db.doc('marketplaceSignals/shop').delete();
   const authEndpoint = `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-only`;
@@ -148,9 +148,9 @@ test('authorized commerce, live inventory, delivery and wallet through Firebase 
     const screenshot = (page: typeof buyer, name: string) => page.screenshot({ path: `${screenshotDir}/${name}.png`, animations: 'disabled' });
     async function enable(page: typeof buyer) {
       await page.getByRole('button', { name: 'Profile preview' }).click();
-      await page.locator('summary').getByText('Commerce Testing', { exact: true }).click();
-      await page.getByRole('switch', { name: 'Commerce Test Mode' }).click();
-      await page.getByRole('switch', { name: 'Commerce Test Mode', checked: true }).waitFor();
+      await page.locator('summary').getByText('Marketplace demo settings', { exact: true }).click();
+      await page.getByRole('switch', { name: 'Show demo listings' }).click();
+      await page.getByRole('switch', { name: 'Show demo listings', checked: true }).waitFor();
     }
     // Warm both emulator queries before checking the bounded readiness probe.
     for (const type of ['shop', 'food']) await call(`/api/marketplace/listings?type=${type}&facets=1`, 200);
@@ -163,8 +163,9 @@ test('authorized commerce, live inventory, delivery and wallet through Firebase 
     assert.equal(readiness.status, 200);
     const health = await readiness.json();
     assert.equal(health.apiVersion, '1');
-    assert.deepEqual(health.services, { marketplace: 'available', earn: 'available' });
+    assert.deepEqual(health.services, { marketplace: 'available', commerce: 'available', earn: 'available' });
     assert.ok(!('firebaseProjectId' in health));
+    assert.equal((await call('/api/commerce/session', 200, publicUser)).role, 'customer');
     await call('/api/commerce/session', 403, publicUser, { active: true });
     const unregistered = await call('/api/earn/dashboard', 200, publicUser);
     assert.equal(unregistered.partner, null);
@@ -174,15 +175,13 @@ test('authorized commerce, live inventory, delivery and wallet through Firebase 
     await merchant.getByRole('button', { name: 'Seed demo businesses' }).click();
     await merchant.getByText('Demo businesses seeded.').waitFor();
     await call('/api/commerce/admin/seed', 200, admin, {});
-    assert.equal((await root.collection('products').count().get()).data().count, 35);
-    await enable(buyer);
-    await enable(driver);
+    assert.equal((await root.collection('products').count().get()).data().count, 79);
     await call('/api/commerce/admin/seed', 403, customer, {});
     await driver.getByRole('button', { name: 'Earn preview' }).click();
     await driver.getByText('No open delivery jobs nearby', { exact: false }).waitFor();
 
     await buyer.getByRole('button', { name: 'Shops preview' }).click();
-    await buyer.getByRole('heading', { name: 'MYJPG SuperMart' }).waitFor();
+    await buyer.getByRole('heading', { name: 'MYJPG Fresh Mart' }).waitFor();
     assert.equal(await buyer.getByText(/coming soon/i).count(), 0);
     await screenshot(buyer, '01-nearby-shops');
     await buyer.getByRole('button', { name: 'Shop in 3D' }).click();

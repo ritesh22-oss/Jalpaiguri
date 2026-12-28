@@ -11,7 +11,6 @@ import {
   MicOff,
   Search
 } from 'lucide-react';
-import { DeveloperModePanel } from '../common/DeveloperAccess';
 import { JPGLogo } from '../common/JPGLogo';
 import { NotificationBell } from '../common/NotificationBell';
 import { LanguageToggleButton } from '../common/LanguageToggleButton';
@@ -187,8 +186,6 @@ export const HomeView: React.FC = () => {
 
           {/* Right: Horizontally aligned minimal actions (48dp touch targets) */}
           <div className="flex shrink-0 items-center gap-0.5 -mr-1.5">
-            <DeveloperModePanel />
-
             <div id="home-notifications" data-tour-id="notifications" className="flex items-center">
               <NotificationBell userId={user?.id} />
             </div>

@@ -1,5 +1,4 @@
 import { GoogleGenAI } from '@google/genai';
-import { isPrivatePreview } from '../../server/previewConfiguration.js';
 
 // Ordered list of active Gemini models for Google AI Studio
 const CANDIDATE_MODELS = [
@@ -9,7 +8,6 @@ const CANDIDATE_MODELS = [
 ];
 
 export default async function handler(req: any, res: any) {
-  if (isPrivatePreview()) return res.status(404).json({ error: 'Standalone service unavailable in private preview.' });
   // Set permissive CORS headers for mobile WebView and web clients
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');

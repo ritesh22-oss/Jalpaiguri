@@ -1,6 +1,3 @@
-import { privateDeveloper } from './server/privateDeveloper';
-import { privateReleaseRouter } from './server/privateReleases';
-import { isPrivatePreview, previewConfiguration } from './server/previewConfiguration';
 import { clientIp, isAllowedAuthOrigin } from './server/authUtils';
 import { createPublicSandboxRouter } from './server/publicSandbox';
 import { validateServiceArea } from './src/utils/serviceArea';
@@ -75,11 +72,6 @@ app.use((req: Request, res: Response, next: Function) => {
   }
   next();
 });
-
-// Express-only staging entry points. Existing feature APIs require the same-origin private session.
-privateDeveloper.router.use(privateReleaseRouter);
-app.use('/api/developer', express.json({ limit: '24kb' }), privateDeveloper.router);
-app.use('/api', privateDeveloper.protectApis);
 
 app.use('/api/auth/whatsapp', express.json({ limit: '16kb' }), whatsAppOtpRouter);
 app.use('/api/auth', express.json({ limit: '16kb' }), phoneAuthRouter);
@@ -1613,7 +1605,6 @@ function isDistFresh(distDir: string): boolean {
 
 // Start Server (serves fresh dist bundle when up-to-date to prevent unbundled dev-mode 429 storms)
 async function startServer() {
-  if (isPrivatePreview()) previewConfiguration();
   const distPath = path.join(process.cwd(), 'dist');
   const useBuiltDist = process.env.NODE_ENV === 'production' || (process.env.FORCE_VITE_DEV !== 'true' && isDistFresh(distPath));
 
@@ -1647,7 +1638,6 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Jalpaiguri Connect server running on port ${PORT} (${useBuiltDist ? 'bundled dist' : 'vite dev'})`);
-    if (isPrivatePreview()) return;
     healthcareDiscoveryService.startScheduler();
     localServicesDiscoveryService.startScheduler();
     governmentDiscoveryService.startScheduler();

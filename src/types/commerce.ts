@@ -78,6 +78,7 @@ export interface CommerceProduct {
   prepTimeMinutes?: number;
   customizations?: ProductCustomizationGroup[];
   isDemo?: boolean;
+  publicListing?: boolean;
   updatedAt: string;
 }
 
@@ -107,6 +108,11 @@ export interface CommerceStore {
   isOpen: boolean;
   isApproved: boolean;
   isDemo?: boolean;
+  publicListing?: boolean;
+  merchantType?: 'demo' | 'registered';
+  publicationStatus?: 'published' | 'hidden';
+  operationalStatus?: 'open' | 'closed';
+  catalogVersion?: number;
   supports3D: boolean;
   supportsGlassCounter?: boolean;
   deliveryEnabled: boolean;
@@ -248,7 +254,7 @@ export interface OrderRecord {
   razorpayPaymentId?: string;
   status: OrderStatus;
   statusHistory: Array<{ status: OrderStatus; at: string; note?: string }>;
-  pickupPin?: string; // Visible to the staging merchant during handoff.
+  pickupPin?: string; // Visible to the authorized demo merchant during handoff.
   pickupPinHash?: string;
   deliveryPin?: string; // Visible ONLY to owning customer, never to unassigned applicants
   deliveryPinHash?: string;

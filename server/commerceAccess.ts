@@ -13,21 +13,29 @@ export class CommerceError extends Error {
 }
 
 export function commerceEnabled() {
-  const project = process.env.MYJPG_COMMERCE_STAGING_PROJECT_ID;
-  return process.env.MYJPG_ENABLE_COMMERCE_DEMO === 'true' && Boolean(project) &&
-    project !== production.projectId && project === process.env.FIREBASE_PROJECT_ID &&
-    project === adminServices().app.options.projectId;
+  const project = process.env.FIREBASE_PROJECT_ID?.trim();
+  const emulated = process.env.NODE_ENV === 'test' && Boolean(
+    process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST,
+  );
+  return Boolean(project && project === adminServices().app.options.projectId &&
+    (project === production.projectId || emulated));
 }
 
 export function demoData() {
-  if (!commerceEnabled()) throw new CommerceError(404, 'Commerce testing is unavailable on this backend.');
-  return adminServices().db.collection('commerceDemos').doc('staging');
+  if (!commerceEnabled()) throw new CommerceError(404, 'Demo commerce is unavailable on this backend.');
+  return adminServices().db.collection('commerceDemos').doc('catalog');
+}
+
+export async function isDemoMarketplaceEnabled(root = demoData()) {
+  const config = await root.collection('settings').doc('marketplace').get();
+  return config.get('demoListingsEnabled') === true;
 }
 
 function roleFor(user: DecodedIdToken): CommerceRole | null {
   if (user.firebase.sign_in_provider === 'anonymous') return null;
   if (canUseTestMode(user) || user.commerceRole === 'admin') return 'admin';
-  return user.commerceRole === 'customer' || user.commerceRole === 'partner' ? user.commerceRole : null;
+  if (user.commerceRole === 'partner') return 'partner';
+  return 'customer';
 }
 
 export async function requireDemo(res: Response, role?: CommerceRole) {
@@ -35,9 +43,15 @@ export async function requireDemo(res: Response, role?: CommerceRole) {
   const user = res.locals.firebaseUser as DecodedIdToken;
   const actual = roleFor(user);
   if (!actual || (role && role !== actual)) throw new CommerceError(403, 'This action requires an authorized commerce test account.');
-  const session = await root.collection('sessions').doc(user.uid).get();
-  if (session.get('active') !== true) throw new CommerceError(403, 'Enable Commerce Testing in your profile.');
+  if (!await isDemoMarketplaceEnabled(root)) throw new CommerceError(404, 'Demo commerce is currently unavailable.');
   return { root, uid: user.uid, role: actual };
+}
+
+export function requireCommerceAdmin(res: Response) {
+  const root = demoData();
+  const user = res.locals.firebaseUser as DecodedIdToken;
+  if (roleFor(user) !== 'admin') throw new CommerceError(403, 'Administrator permission required.');
+  return { root, uid: user.uid };
 }
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -53,19 +67,19 @@ export function commerceRoute(handler: Handler) {
 
 export const commerceAccessRouter = Router();
 commerceAccessRouter.get('/session', requireFirebaseUser, commerceRoute(async (_req, res) => {
-  const role = commerceEnabled() ? roleFor(res.locals.firebaseUser) : null;
-  const session = role ? await demoData().collection('sessions').doc(res.locals.firebaseUser.uid).get() : null;
-  return res.json({ role, active: session?.get('active') === true });
+  const root = demoData();
+  const role = roleFor(res.locals.firebaseUser);
+  return res.json({ role, active: await isDemoMarketplaceEnabled(root) });
 }));
 
 commerceAccessRouter.post('/session', requireFirebaseUser, commerceRoute(async (req, res) => {
   const root = demoData();
   const user = res.locals.firebaseUser as DecodedIdToken;
   const role = roleFor(user);
-  if (!role) throw new CommerceError(403, 'Commerce testing is restricted to authorized test accounts.');
-  if (typeof req.body?.active !== 'boolean') throw new CommerceError(400, 'Choose whether to enable Commerce Testing.');
-  await root.collection('sessions').doc(user.uid).set({
-    active: req.body.active, role, updatedAt: FieldValue.serverTimestamp(),
+  if (role !== 'admin') throw new CommerceError(403, 'Administrator permission required.');
+  if (typeof req.body?.active !== 'boolean') throw new CommerceError(400, 'Choose whether demo listings should be visible.');
+  await root.collection('settings').doc('marketplace').set({
+    demoListingsEnabled: req.body.active, updatedBy: user.uid, updatedAt: FieldValue.serverTimestamp(),
   });
   return res.json({ role, active: req.body.active });
 }));

@@ -1499,24 +1499,25 @@ service cloud.firestore {
       allow update, delete: if false; // Strictly immutable audit log
     }
 
-    match /commerceDemos/staging {
+    match /commerceDemos/catalog {
       function commerceRole() {
         return isSignedIn() && (isAdmin() || request.auth.token.get('commerceRole', '') in ['admin', 'customer', 'partner']);
       }
-      function activeCommerceSession() {
-        return commerceRole() && get(/databases/$(database)/documents/commerceDemos/staging/sessions/$(request.auth.uid)).data.active == true;
+      function demoListingsEnabled() {
+        return get(/databases/$(database)/documents/commerceDemos/catalog/settings/marketplace).data.get('demoListingsEnabled', false) == true;
       }
-      match /sessions/{uid} {
-        allow get: if commerceRole() && isOwner(uid);
+      match /settings/marketplace {
+        allow get: if true;
+        allow list, create, update, delete: if false; // The API verifies the administrator before changing marketplace visibility.
       }
       match /stores/{id} {
-        allow read: if activeCommerceSession();
+        allow read: if demoListingsEnabled() && resource.data.get('isDemo', false) == true && resource.data.get('publicListing', false) == true;
       }
       match /products/{id} {
-        allow read: if activeCommerceSession();
+        allow read: if demoListingsEnabled() && resource.data.get('isDemo', false) == true && resource.data.get('publicListing', false) == true;
       }
       match /signals/{uid} {
-        allow get: if activeCommerceSession() &&
+        allow get: if commerceRole() &&
           (isOwner(uid) ||
            (uid == 'merchant' && (isAdmin() || request.auth.token.get('commerceRole', '') == 'admin')) ||
            (uid == 'jobs' && request.auth.token.get('commerceRole', '') == 'partner'));

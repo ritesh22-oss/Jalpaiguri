@@ -42,7 +42,7 @@ export function CommerceTestingPanel() {
     return () => controller.abort();
   }, [adminActive, revision]);
 
-  if (!commerce.role) return null;
+  if (commerce.role !== 'admin') return null;
   const act = async (operation: () => Promise<unknown>, success: string) => {
     setBusy(true);
     setStatus('');
@@ -64,25 +64,25 @@ export function CommerceTestingPanel() {
   }
 
   return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-2xl border border-sky-600/30 p-4 text-sm">
-    <summary className="cursor-pointer py-2 font-bold">Commerce Testing</summary>
+    <summary className="cursor-pointer py-2 font-bold">Marketplace demo settings</summary>
     <div className="space-y-4">
-      <button type="button" role="switch" aria-label="Commerce Test Mode" aria-checked={commerce.active}
+      <p className="text-slate-600 dark:text-slate-300">Demo stores are visibly marked and accept test orders only. Real payments and delivery dispatch are disabled for these records.</p>
+      <button type="button" role="switch" aria-label="Show demo listings" aria-checked={commerce.active}
         disabled={busy} className={button} onClick={() => void act(() => commerce.changeMode(!commerce.active),
-          commerce.active ? 'Commerce Test Mode disabled.' : 'Commerce Test Mode enabled.')}>
-        {commerce.active ? 'Disable Commerce Test Mode' : 'Enable Commerce Test Mode'}
+          commerce.active ? 'Demo listings hidden.' : 'Demo listings published.')}>
+        {commerce.active ? 'Hide demo listings' : 'Show demo listings'}
       </button>
       {commerce.active && <>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} onClick={() => navigate('shop-marketplace')}>Nearby Shops</button>
-          <button type="button" className={button} onClick={() => navigate('dining-marketplace')}>Food & Cafés</button>
-          {commerce.role === 'partner' && <button type="button" className={button} onClick={() => navigate('earn-dashboard')}>MYJPG Earn</button>}
+          <button type="button" className={button} onClick={() => navigate('shop-marketplace')}>Preview Nearby Shops</button>
+          <button type="button" className={button} onClick={() => navigate('dining-marketplace')}>Preview Food & Cafés</button>
         </div>
-        {commerce.role === 'admin' && <>
+        <>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} className={button} onClick={() => void act(() =>
               commerceFetch('/api/commerce/admin/seed', {}), 'Demo businesses seeded.')}>Seed demo businesses</button>
             <button type="button" disabled={busy} className={button} onClick={() => {
-              if (window.confirm('Reset stock and availability for the two test stores?')) void act(() =>
+              if (window.confirm('Reset stock, prices and availability for the four demo stores?')) void act(() =>
                 commerceFetch('/api/commerce/admin/seed', { resetInventory: true }), 'Demo inventory reset.');
             }}>Reset demo inventory</button>
           </div>
@@ -137,7 +137,7 @@ export function CommerceTestingPanel() {
             {overview?.withdrawals.map(entry =>
               <p key={entry.id}>{entry.label} · {formatPaise(entry.amountPaise)} · {entry.providerStatus || entry.status}</p>)}
           </section>
-        </>}
+        </>
       </>}
       {status && <p role="status">{status}</p>}
     </div>

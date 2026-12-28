@@ -2,7 +2,6 @@ import React from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useAuth } from '../../context/AuthContext';
-import { DeveloperModePanel } from './DeveloperAccess';
 import { JPGLogo } from './JPGLogo';
 import { NotificationBell } from './NotificationBell';
 import { LanguageToggleButton } from './LanguageToggleButton';
@@ -66,8 +65,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
-          <DeveloperModePanel />
-
           {showSearch && (
             <button
               type="button"

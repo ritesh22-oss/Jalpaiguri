@@ -166,7 +166,7 @@ export const LiveDeliveryTrackingView: React.FC = () => {
               </p>
               <p className="text-xs text-slate-400">
                 {order?.isDemo
-                  ? 'Staging preview — live ETA is shown only with active partner GPS.'
+                  ? 'Demo order — live ETA is shown only with active partner GPS.'
                   : order?.assignedPartner?.lastLocationAt
                     ? `Last updated: ${new Date(order.assignedPartner.lastLocationAt).toLocaleTimeString()}`
                     : 'Waiting for merchant & partner assignment'}

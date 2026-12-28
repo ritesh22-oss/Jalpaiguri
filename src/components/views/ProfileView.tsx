@@ -1,4 +1,3 @@
-import { CommerceTestingPanel } from '../commerce/CommerceTestingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -40,7 +39,7 @@ import { useApp } from '../../context/AppContext';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAdminGuard } from '../../hooks/useAdminGuard';
-import { DeveloperAccess } from '../common/DeveloperAccess';
+import { CommerceTestingPanel } from '../commerce/CommerceTestingPanel';
 import {
   deleteProfileAvatarFromStorage,
   uploadProfileAvatar
@@ -91,7 +90,6 @@ export const ProfileView: React.FC = () => {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
-  const [showDevTools, setShowDevTools] = useState(false);
 
   const [cityPulseAlerts, setCityPulseAlerts] = useState<boolean>(() => {
     if (typeof user?.cityPulseNotifications === 'boolean') return user.cityPulseNotifications;
@@ -859,21 +857,7 @@ export const ProfileView: React.FC = () => {
               </SettingsSection>
             )}
 
-            {!isAdmin && <CommerceTestingPanel />}
-
-            {/* Developer Test Mode: Hidden from regular citizens, visible only to verified admin */}
-            {isAdmin && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDevTools((v) => !v)}
-                  className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#0284C7] dark:hover:text-[#38BDF8] px-1 cursor-pointer transition-colors"
-                >
-                  {showDevTools ? 'Hide developer testing tools' : 'Developer testing tools'}
-                </button>
-                {showDevTools && <DeveloperAccess />}
-              </div>
-            )}
+            {isAdmin && <CommerceTestingPanel />}
           </div>
         </div>
 

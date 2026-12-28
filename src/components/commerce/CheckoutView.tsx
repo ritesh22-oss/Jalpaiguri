@@ -15,6 +15,7 @@ import {
 import { useNav } from '../../context/NavigationContext';
 import { useLocation } from '../../context/LocationContext';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatPaise } from '../../utils/commercePricing';
 import { commerceFetch, useCommerce, useDemoProducts } from '../../context/CommerceContext';
 import type { BillBreakdown, OrderPaymentMethod, OrderRecord } from '../../types/commerce';
@@ -39,6 +40,7 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
 
 export const CheckoutView: React.FC = () => {
   const { goBack, navigate } = useNav();
+  const { firebaseUser } = useAuth();
   const { location } = useLocation();
   const commerce = useCommerce();
   const { cart, bill: tentativeBill, updateQuantity, removeItem, clearCart } = useCart();
@@ -59,6 +61,10 @@ export const CheckoutView: React.FC = () => {
     setQuote(null);
     setQuoteError('');
     if (!commerce.active || !cart) return;
+    if (!firebaseUser || firebaseUser.isAnonymous) {
+      setQuoteError('Sign in to place a demo test order. Browsing stays available as a guest.');
+      return;
+    }
     const controller = new AbortController();
     void commerceFetch<NonNullable<typeof quote>>('/api/commerce/pricing/quote', {
       storeId: cart.storeId, items: cart.items, coupon,
@@ -66,7 +72,7 @@ export const CheckoutView: React.FC = () => {
       if (!controller.signal.aborted) setQuoteError(err.message);
     });
     return () => controller.abort();
-  }, [cart, coupon, commerce.active, currentStore?.isOpen, inventory.products, retry]);
+  }, [cart, coupon, commerce.active, currentStore?.isOpen, inventory.products, retry, firebaseUser?.uid]);
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -303,8 +309,8 @@ export const CheckoutView: React.FC = () => {
               }`}
             >
               <Banknote className={`size-6 ${paymentMethod === 'cod' ? 'text-emerald-300' : 'text-slate-300'}`} />
-              <span className="mt-2 text-sm font-extrabold">Cash on Delivery</span>
-              <span className="text-[11px] text-slate-300">Pay at doorstep</span>
+              <span className="mt-2 text-sm font-extrabold">Demo Cash on Delivery</span>
+              <span className="text-[11px] text-slate-300">Test order only · no real dispatch</span>
               <div className="mt-2.5">
                 {paymentMethod === 'cod' ? (
                   <CheckCircle2 className="size-5 text-sky-400" />
@@ -321,7 +327,7 @@ export const CheckoutView: React.FC = () => {
         </section>
 
         {quoteError && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-sm">{quoteError} <button type="button" onClick={() => setRetry(value => value + 1)} className="font-bold underline">Retry</button></p>}
-        {!commerce.active && <p role="alert">Enable authorized Commerce Testing to check out.</p>}
+        {commerce.active && (!firebaseUser || firebaseUser.isAnonymous) && <button type="button" className="min-h-11 rounded-xl bg-sky-700 px-4 font-bold" onClick={() => navigate('auth')}>Sign in to place a test order</button>}
         {error && (
           <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs font-semibold text-rose-200">
             {error}
@@ -334,7 +340,7 @@ export const CheckoutView: React.FC = () => {
         <div className="mx-auto max-w-2xl">
           <button
             type="button"
-            disabled={submitting || !quote || !commerce.active || address.trim().length < 8 || (paymentMethod === 'pay_now' && !quote.onlinePayment)}
+            disabled={submitting || !quote || !commerce.active || !firebaseUser || firebaseUser.isAnonymous || address.trim().length < 8 || (paymentMethod === 'pay_now' && !quote.onlinePayment)}
             onClick={placeOrder}
             className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-base font-extrabold text-white shadow-lg disabled:opacity-60"
           >
