@@ -20,7 +20,9 @@ const config = {
   storageBucket: cleanEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) || firebaseConfig.storageBucket,
 };
 const app = initializeApp(config);
-const databaseId = cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) || firebaseConfig.firestoreDatabaseId;
+const databaseId = cleanEnv(import.meta.env.VITE_FIREBASE_DATABASE_ID) ||
+  cleanEnv(import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID) ||
+  firebaseConfig.firestoreDatabaseId;
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, databaseId);

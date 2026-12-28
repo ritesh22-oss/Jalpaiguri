@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -136,7 +137,7 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     val configuredApiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: rootEnvProperties.getProperty("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: "https://jalpaiguri-9xup.vercel.app"
-    val apiUri = java.net.URI(configuredApiBase.trim().trimEnd('/'))
+    val apiUri = URI(configuredApiBase.trim().trimEnd('/'))
     val apiHost = apiUri.host?.lowercase() ?: ""
     require(apiUri.scheme == "https" && apiHost.contains('.') && apiUri.userInfo == null &&
         apiUri.rawQuery == null && apiUri.rawFragment == null &&
