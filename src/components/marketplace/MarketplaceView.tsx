@@ -67,7 +67,7 @@ function ShareBusiness({ business }: { business: PublicBusiness }) {
   const [status, setStatus] = useState('');
   const share = async () => {
     const android = location.hostname === 'appassets.androidplatform.net' || location.protocol === 'file:';
-    const origin = android ? 'https://jalpaiguri-9xup.vercel.app' : location.origin;
+    const origin = android ? 'https://jalpaiguri.vercel.app' : location.origin;
     const url = `${origin}/${business.type === 'shop' ? 'shop-detail' : 'restaurant-detail'}/${business.id}`;
     try {
       if (navigator.share) await navigator.share({ title: business.name, url });

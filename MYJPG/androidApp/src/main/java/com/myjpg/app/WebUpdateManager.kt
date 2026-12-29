@@ -27,7 +27,7 @@ class WebUpdateManager(private val context: Context) {
 
     companion object {
         private const val TAG = "MYJPG_WebUpdate"
-        private const val APPROVED_ORIGIN = "https://jalpaiguri-9xup.vercel.app"
+        private const val APPROVED_ORIGIN = "https://jalpaiguri.vercel.app"
         private const val KEY_ACTIVE_ID = "active_release_id"
         private const val KEY_ACTIVE_SEQ = "active_release_seq"
         private const val KEY_ACTIVE_VER = "active_release_ver"

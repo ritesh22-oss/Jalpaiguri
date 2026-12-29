@@ -9,7 +9,7 @@ To deliver compatible web updates without rebuilding the APK **and without losin
 1. **Type A — Content & Data Updates**: Synchronized live through Firebase Firestore and backend APIs. Zero reload required.
 2. **Type B — Web Application Updates (OTA Overlay)**:
    - Keeps `https://appassets.androidplatform.net` as the **exact same origin** so Firebase Auth (`IndexedDB`/`localStorage`), Shopping Cart, Theme, Language, and all `WebViewCompat` native bridges remain 100% preserved across updates.
-   - `WebUpdateManager.kt` downloads `web-release-manifest.json` + changed hashed assets strictly over HTTPS from `https://jalpaiguri-9xup.vercel.app`.
+   - `WebUpdateManager.kt` downloads `web-release-manifest.json` + changed hashed assets strictly over HTTPS from `https://jalpaiguri.vercel.app`.
    - Verifies **SHA-256 checksum** of every file before atomic activation.
    - Retains at most 1 previous verified release for automatic rollback if a new bundle fails to call `markReady` on boot.
    - Reuses unchanged content-addressed assets to minimize storage & data usage.
@@ -31,11 +31,12 @@ To deliver compatible web updates without rebuilding the APK **and without losin
 1. Make approved changes in Antigravity.
 2. Increment `WEB_RELEASE_SEQUENCE` (and `APP_VERSION` in `src/lib/commerceApiVersion.ts` if desired).
 3. Run `npm run lint`, unit tests, and `npm run build` (which automatically emits `dist/web-release-manifest.json`).
-4. Push & deploy to Vercel (`https://jalpaiguri-9xup.vercel.app`).
+4. Push & deploy to Vercel (`https://jalpaiguri.vercel.app`).
 5. Publish release metadata via admin-authenticated `POST /api/app/version/publish` (or rely on live `VERCEL_GIT_COMMIT_SHA` fallback).
 6. Open MYJPG on mobile → **Profile → Settings → Software Update** → **Update Now**.
 7. No new APK required for compatible web-only updates.
 
 ## Test Status
 - Automated unit tests (`tests/update-manager.test.ts`): verify monotonic comparison, downgrade protection, minimum native version gate, and origin validation.
-- Old-version-to-new-version physical Android OTA test: **NOT TESTED** (no physical device connected and new `/api/app/version` endpoint not yet deployed to Vercel).
+- Production `/api/app/version` and `/api/updates/latest` return HTTP 200 from `https://jalpaiguri.vercel.app`.
+- Old-version-to-new-version physical Android OTA test: **NOT TESTED** (no physical device connected).

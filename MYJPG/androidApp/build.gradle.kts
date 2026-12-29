@@ -50,7 +50,7 @@ val mapsApiKey: String = (
 val routesProxyBaseUrl: String = (
     localProperties.getProperty("ROUTES_PROXY_BASE_URL")
         ?: System.getenv("ROUTES_PROXY_BASE_URL")
-        ?: "https://jalpaiguri-9xup.vercel.app"
+        ?: "https://jalpaiguri.vercel.app"
 ).trim().trimEnd('/')
 
 // Supply signing material through local.properties or CI secrets; never commit a keystore.
@@ -65,8 +65,8 @@ android {
         applicationId = "com.myjpg.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 124
-        versionName = "1.1.14"
+        versionCode = 125
+        versionName = "1.1.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -136,7 +136,7 @@ val buildWebAssets = tasks.register<Exec>("buildWebAssets") {
     // Asset-loader pages have no same-origin backend. Package an explicit HTTPS API origin.
     val configuredApiBase = System.getenv("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: rootEnvProperties.getProperty("VITE_API_BASE_URL")?.takeIf { it.isNotBlank() }
-        ?: "https://jalpaiguri-9xup.vercel.app"
+        ?: "https://jalpaiguri.vercel.app"
     val apiUri = URI(configuredApiBase.trim().trimEnd('/'))
     val apiHost = apiUri.host?.lowercase() ?: ""
     require(apiUri.scheme == "https" && apiHost.contains('.') && apiUri.userInfo == null &&

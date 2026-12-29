@@ -7,7 +7,7 @@ import { isValidTruecallerEndpoint, normalizeToE164 } from '../server/authUtils'
 
 let server: Server;
 let base: string;
-const origin = 'https://jalpaiguri-9xup.vercel.app';
+const origin = 'https://jalpaiguri.vercel.app';
 
 before(async () => {
   process.env.AUTH_ALLOWED_ORIGINS = origin;

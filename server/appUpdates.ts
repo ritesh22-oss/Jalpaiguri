@@ -38,8 +38,8 @@ function buildLiveDeploymentManifest(): UpdateManifest {
     updateType: 'web',
     mandatory: false,
     releaseNotes: [
-      'Centralized MYJPG Software Update Manager with session-preserving web updates.',
-      'Improved caching and stale-bundle recovery.',
+      'Routes the Android app to the live MYJPG production backend.',
+      'Repairs Firebase-backed marketplace access and enables the demo catalog.',
     ],
     status: 'published',
   };

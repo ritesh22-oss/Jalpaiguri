@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MYJPG_MainActivity"
         // Production web app URL hosted on Vercel or local assets
-        const val WEB_APP_URL = "https://jalpaiguri-9xup.vercel.app/"
+        const val WEB_APP_URL = "https://jalpaiguri.vercel.app/"
     }
 
     // App surface color matching React warm background

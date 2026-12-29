@@ -9,15 +9,15 @@ import {
 
 function makeManifest(overrides: Partial<UpdateManifest> = {}): UpdateManifest {
   return {
-    releaseId: 'myjpg-web-114-abc12345',
-    webVersion: '1.1.14',
-    releaseSequence: 114,
+    releaseId: 'myjpg-web-115-abc12345',
+    webVersion: '1.1.15',
+    releaseSequence: 115,
     buildId: 'abc12345',
     gitCommit: 'abc123456789',
     channel: 'production',
     publishedAt: '2026-12-29T09:00:00Z',
     apiVersion: '1',
-    minimumNativeVersionCode: 119,
+    minimumNativeVersionCode: 125,
     approvedOrigin: APPROVED_UPDATE_ORIGIN,
     assetsManifestUrl: `${APPROVED_UPDATE_ORIGIN}/web-release-manifest.json`,
     updateType: 'web',
@@ -30,31 +30,32 @@ function makeManifest(overrides: Partial<UpdateManifest> = {}): UpdateManifest {
 
 test('isApprovedUpdateUrl strictly permits only the trusted MYJPG HTTPS origin', () => {
   assert.equal(isApprovedUpdateUrl(`${APPROVED_UPDATE_ORIGIN}/web-release-manifest.json`), true);
+  assert.equal(isApprovedUpdateUrl('https://jalpaiguri-9xup.vercel.app/web-release-manifest.json'), false);
   assert.equal(isApprovedUpdateUrl('http://jalpaiguri-9xup.vercel.app/web-release-manifest.json'), false);
   assert.equal(isApprovedUpdateUrl('https://evil.example.com/web-release-manifest.json'), false);
   assert.equal(isApprovedUpdateUrl('not-a-url'), false);
 });
 
 test('evaluateUpdate detects newer compatible web release', () => {
-  const result = evaluateUpdate({ webSequence: 113, nativeVersionCode: 119 }, makeManifest({ releaseSequence: 114 }));
+  const result = evaluateUpdate({ webSequence: 114, nativeVersionCode: 125 }, makeManifest());
   assert.deepEqual(result, { kind: 'web', compatible: true });
 });
 
 test('evaluateUpdate prevents downgrades and ignores already-installed sequence', () => {
   assert.equal(
-    evaluateUpdate({ webSequence: 114, nativeVersionCode: 119 }, makeManifest({ releaseSequence: 114 })).kind,
+    evaluateUpdate({ webSequence: 115, nativeVersionCode: 125 }, makeManifest()).kind,
     'none'
   );
   assert.equal(
-    evaluateUpdate({ webSequence: 120, nativeVersionCode: 119 }, makeManifest({ releaseSequence: 114 })).kind,
+    evaluateUpdate({ webSequence: 120, nativeVersionCode: 124 }, makeManifest()).kind,
     'none'
   );
 });
 
 test('evaluateUpdate classifies minimumNativeVersionCode mismatch as native update', () => {
   const result = evaluateUpdate(
-    { webSequence: 113, nativeVersionCode: 118 },
-    makeManifest({ releaseSequence: 114, minimumNativeVersionCode: 119 })
+    { webSequence: 114, nativeVersionCode: 124 },
+    makeManifest()
   );
   assert.equal(result.kind, 'native');
   assert.equal(result.compatible, false);
@@ -62,7 +63,7 @@ test('evaluateUpdate classifies minimumNativeVersionCode mismatch as native upda
 
 test('evaluateUpdate blocks untrusted origins', () => {
   const result = evaluateUpdate(
-    { webSequence: 113, nativeVersionCode: 119 },
+    { webSequence: 114, nativeVersionCode: 125 },
     makeManifest({ approvedOrigin: 'https://evil.example.com', assetsManifestUrl: 'https://evil.example.com/m.json' })
   );
   assert.equal(result.kind, 'none');

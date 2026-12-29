@@ -33,10 +33,10 @@ try {
     assert.match(response.headers.get('content-type'), /json/);
     const manifest = await response.json();
     assert.equal(manifest.status, 'published');
-    assert.equal(manifest.webVersion, '1.1.13');
-    assert.equal(manifest.releaseSequence, 113);
+    assert.equal(manifest.webVersion, '1.1.15');
+    assert.equal(manifest.releaseSequence, 115);
     assert.equal(manifest.apiVersion, '1');
-    assert.equal(manifest.approvedOrigin, 'https://jalpaiguri-9xup.vercel.app');
+    assert.equal(manifest.approvedOrigin, 'https://jalpaiguri.vercel.app');
   }
   const missing = await fetch(`${base}/api/index?__myjpg_path=earn%2Funrecognized-route`);
   assert.equal(missing.status, 404);

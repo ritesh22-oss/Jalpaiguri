@@ -286,7 +286,7 @@ export function downloadEventCalendarIcs(event: CityNewsItem): boolean {
 export function buildCityPulseShareUrl(newsId: string): string {
   if (typeof window === 'undefined') return `/city-pulse/news/${encodeURIComponent(newsId)}`;
   if (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net') {
-    return `https://jalpaiguri-9xup.vercel.app/city-pulse/news/${encodeURIComponent(newsId)}`;
+    return `https://jalpaiguri.vercel.app/city-pulse/news/${encodeURIComponent(newsId)}`;
   }
   return `${window.location.origin}/city-pulse/news/${encodeURIComponent(newsId)}`;
 }

@@ -136,8 +136,8 @@ truecallerRouter.post('/start', endpoint(async (req, res) => {
 
   const lang = req.body?.lang === 'bn' ? 'bn' : 'en';
   const partnerName = (process.env.TRUECALLER_PARTNER_NAME || 'MYJPG').trim();
-  const privacyUrl = (process.env.TRUECALLER_PRIVACY_URL || 'https://jalpaiguri-9xup.vercel.app/privacy').trim();
-  const termsUrl = (process.env.TRUECALLER_TERMS_URL || 'https://jalpaiguri-9xup.vercel.app/terms').trim();
+  const privacyUrl = (process.env.TRUECALLER_PRIVACY_URL || 'https://jalpaiguri.vercel.app/privacy').trim();
+  const termsUrl = (process.env.TRUECALLER_TERMS_URL || 'https://jalpaiguri.vercel.app/terms').trim();
 
   const params = new URLSearchParams({
     type: 'btmsheet',

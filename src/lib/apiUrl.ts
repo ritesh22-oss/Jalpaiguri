@@ -1,4 +1,4 @@
-const productionOrigin = 'https://jalpaiguri-9xup.vercel.app';
+const productionOrigin = 'https://jalpaiguri.vercel.app';
 
 /** Bundled Android pages use an HTTPS backend. Hosted pages default to same origin. */
 export function apiBaseUrl(): string {
