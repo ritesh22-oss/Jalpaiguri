@@ -84,6 +84,7 @@ interface AuthContextType {
   firebaseUser: FirebaseUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  isAuthUnavailable: boolean;
   isRedirectPending: boolean;
   isProfileComplete: boolean;
   deferProfileSetup: () => void;
@@ -131,6 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isAuthUnavailable, setIsAuthUnavailable] = useState(false);
   const [isRedirectPending, setIsRedirectPending] = useState<boolean>(() => {
     return localStorage.getItem('jpg_redirect_auth_pending') === 'true';
   });
@@ -339,6 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!isMounted) return;
           unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
             if (!isMounted) return;
+            setIsAuthUnavailable(false);
             const eventGeneration = ++authEventGeneration.current;
             authLog('Firebase auth state changed', { uid: fbUser?.uid || null, authenticated: Boolean(fbUser) });
             setFirebaseUser(fbUser);
@@ -363,9 +366,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         }).catch((err: any) => {
           console.error(`[AUTH ERROR] code: ${err?.code || 'unknown'}, message: ${err?.message || err}`);
-          if (isMounted) setIsLoading(false);
+          if (isMounted) {
+            setIsAuthUnavailable(true);
+            setIsLoading(false);
+          }
         });
     } else {
+      setIsAuthUnavailable(true);
       setIsLoading(false);
     }
 
@@ -979,6 +986,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         firebaseUser,
         isAuthenticated: Boolean(firebaseUser),
         isLoading,
+        isAuthUnavailable,
         isRedirectPending,
         isProfileComplete,
         deferProfileSetup,

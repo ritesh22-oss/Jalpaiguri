@@ -374,7 +374,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
       {mode !== 'saved' && <>
         <label className="relative block"><Search size={17} className="absolute left-3 top-3.5 text-slate-500"/><input className={`${field} pl-10`} aria-label="Search registered businesses · নিবন্ধিত ব্যবসা খুঁজুন" placeholder={isBengali ? 'নাম, পাড়া, পণ্য বা খাবার খুঁজুন' : 'Search name, locality, products or cuisine'} type="search" maxLength={120}
           value={query} onChange={e => { setQuery(e.target.value); setPages(1); }}/></label>
-        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Categories">
+        <div id="marketplace-categories" className="flex gap-2 overflow-x-auto pb-1 scroll-mt-3" aria-label="Categories">
           {['', ...new Set([...(current?.categories ?? []), ...stores.map(store => store.category), ...(category ? [category] : [])])].map(value => <button type="button" key={value} className={`shrink-0 ${category === value ? primary : control}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPages(1); }}>{value || (isBengali ? 'সব' : 'All')}</button>)}
         </div>
       </>}

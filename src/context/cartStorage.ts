@@ -53,3 +53,22 @@ export function writeScopedCart(uid: string | null, cart: MerchantCart | null, s
     // Storage can be disabled or full; the active in-memory cart remains usable.
   }
 }
+
+/** Merge policy for an explicit guest checkout sign-in: move the guest cart only when the
+ * authenticated account has no basket. If both exist, preserve both and keep the account cart
+ * active; the user must not silently lose either basket or see another account's data. */
+export function adoptGuestCartAfterCheckout(uid: string, storage: CartStorage): { cart: MerchantCart | null; adopted: boolean; preservedGuest: boolean } {
+  const accountKey = cartStorageKey(uid);
+  const guestKey = cartStorageKey(null);
+  const accountCart = validCart(storage.getItem(accountKey));
+  const guestCart = validCart(storage.getItem(guestKey));
+  if (accountCart) return { cart: accountCart, adopted: false, preservedGuest: Boolean(guestCart) };
+  if (!guestCart) return { cart: null, adopted: false, preservedGuest: false };
+  try {
+    storage.setItem(accountKey, JSON.stringify(guestCart));
+    storage.removeItem(guestKey);
+    return { cart: guestCart, adopted: true, preservedGuest: false };
+  } catch {
+    return { cart: null, adopted: false, preservedGuest: true };
+  }
+}

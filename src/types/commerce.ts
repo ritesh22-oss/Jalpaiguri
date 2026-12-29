@@ -161,6 +161,7 @@ export interface CartItem {
   storeId: string;
   name: string;
   nameBengali?: string;
+  brand?: string;
   weightOrUnit: string;
   unitPricePaise: number;
   gstRateBps: number;

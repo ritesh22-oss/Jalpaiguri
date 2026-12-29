@@ -1,5 +1,5 @@
 import { markNotificationRead } from './services/notificationService';
-import { canExploreAsGuest } from './utils/guestAccess';
+import { canExploreAsGuest, canExploreCommerceAsGuest } from './utils/guestAccess';
 import { startupLocationGate } from './utils/startupLocation';
 import { LocationVerificationView } from './components/views/LocationVerificationView';
 import { isDeveloperTestMode, isActiveDeveloperTestSession, recordSandboxOperation } from './lib/developerTestMode';
@@ -174,13 +174,20 @@ const LocationSelectorModal = lazyNamed(() => import('./components/common/Locati
 const WelcomeNotificationPopup = lazyNamed(() => import('./components/common/WelcomeNotificationPopup'), 'WelcomeNotificationPopup');
 const AppTour = lazyNamed(() => import('./components/common/AppTour'), 'AppTour');
 const CommerceCartView = lazyNamed(() => import('./components/commerce/CommerceCartView'), 'CommerceCartView');
+const CommerceOrdersView = lazyNamed(() => import('./components/commerce/CommerceOrdersView'), 'CommerceOrdersView');
 import { BasketLauncher } from './components/commerce/BasketLauncher';
+import { MarketplaceBottomNav } from './components/commerce/MarketplaceBottomNav';
 import { isAuthorizedAdminEmail, ViewType } from './types';
+
+const MARKETPLACE_NAV_VIEWS = new Set<ViewType>([
+  'shop-marketplace', 'businesses', 'business-detail', 'shop-detail', 'smart-shopping-search',
+  'dining', 'dining-marketplace', 'restaurant-detail', 'dining-detail', 'smart-dining-search',
+]);
 
 const AppContent: React.FC = () => {
   // 1. ALL HOOKS MUST BE AT THE VERY TOP, UNCONDITIONAL
   const { startupRoute, currentView, replaceView, navigate, goBack, params, isFilterOpen } = useNav();
-  const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending } = useAuth();
+  const { user, firebaseUser, isAuthenticated, isProfileComplete, isLoading, isRedirectPending, isAuthUnavailable } = useAuth();
   const { isWithinServiceRegion, serviceAreaStatus, status: locationStatus, location, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, serverSandboxLocked, isLocationSelectorOpen } = useLocation();
   const { pujaPandals, addPujaPandal, reportPandalInfo } = useApp();
   const { isBengali } = useLanguage();
@@ -188,6 +195,17 @@ const AppContent: React.FC = () => {
   const [mapsIssueReason, setMapsIssueReason] = React.useState<string | null>(null);
   const [showWelcomePopup, setShowWelcomePopup] = React.useState(false);
   const contentScrollRef = React.useRef<HTMLElement>(null);
+
+  // A guest who chose to sign in at checkout returns to that exact step after Firebase
+  // restores the session. This is an allowlisted internal route, never an arbitrary URL.
+  React.useEffect(() => {
+    if (isLoading || isAuthUnavailable || !isAuthenticated || !firebaseUser || !isProfileComplete) return;
+    try {
+      if (sessionStorage.getItem('myjpg_after_auth_route') !== 'commerce-checkout') return;
+      sessionStorage.removeItem('myjpg_after_auth_route');
+      if (currentView !== 'commerce-checkout') replaceView('commerce-checkout');
+    } catch { /* Navigation remains available if session storage is disabled. */ }
+  }, [isLoading, isAuthUnavailable, isAuthenticated, firebaseUser?.uid, isProfileComplete, currentView, replaceView]);
 
   React.useEffect(() => {
     installNativeUpdateListener();
@@ -384,7 +402,7 @@ const AppContent: React.FC = () => {
   // Unified Router & Protection State Machine
   React.useEffect(() => {
     // 1. Wait for Firebase Auth & Profile restore and active test-mode transitions to finish
-    if (isLoading || developerAuthPending || locationMode === 'TEST_INITIALIZING' || locationMode === 'TEST_EXITING') return;
+    if (isLoading || isAuthUnavailable || developerAuthPending || locationMode === 'TEST_INITIALIZING' || locationMode === 'TEST_EXITING') return;
 
     // SplashScreen owns its timed transition so its branded three-dot animation is always
     // visible. Do not replace it immediately when Firebase restores its initial state.
@@ -410,7 +428,8 @@ const AppContent: React.FC = () => {
 
     // B. Unauthenticated Users trying to access protected views
     if (!isAuthenticated) {
-      if (!isPublicAuthView && currentView !== 'outside-area' && !canExploreAsGuest(currentView, isSimulating || sessionStorage.getItem('myjpg_guest_browsing') === 'true')) {
+      if (!isPublicAuthView && currentView !== 'outside-area' && !canExploreCommerceAsGuest(currentView) &&
+          !canExploreAsGuest(currentView, isSimulating || sessionStorage.getItem('myjpg_guest_browsing') === 'true')) {
         console.log(`[AUTH] routing decision: ${currentView} (unauthenticated) -> onboarding`);
         replaceView('onboarding');
       }
@@ -431,7 +450,7 @@ const AppContent: React.FC = () => {
 
     if (isPublicAuthView) replaceView('home');
 
-  }, [isLoading, isAuthenticated, isProfileComplete, currentView, replaceView, serviceAreaStatus, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
+  }, [isLoading, isAuthUnavailable, isAuthenticated, isProfileComplete, currentView, replaceView, serviceAreaStatus, locationMode, developerAuthPending, canUseDevSimulation, isSimulating, params.developerInspect]);
 
   const isOfficialAdmin = user?.role === 'admin' || isAuthorizedAdminEmail(user?.email || firebaseUser?.email);
   const isSplashActive = currentView === 'splash';
@@ -472,7 +491,10 @@ const AppContent: React.FC = () => {
     'chat',
     'admin-dashboard',
     'admin-notifications',
-    'maps-explorer'
+    'maps-explorer',
+    'virtual-store', 'commerce-cart', 'commerce-checkout', 'delivery-tracking',
+    'shop-marketplace', 'businesses', 'business-detail', 'shop-detail', 'smart-shopping-search',
+    'dining', 'dining-marketplace', 'restaurant-detail', 'dining-detail', 'smart-dining-search'
   ];
   const showBottomNav = !hideBottomNavViews.includes(activeMainView);
 
@@ -644,6 +666,7 @@ const AppContent: React.FC = () => {
 
       case 'dining':
       case 'dining-marketplace':
+      case 'smart-dining-search':
       case 'add-restaurant':
       case 'restaurant-dashboard':
         return <MarketplaceView key="food" type="food" />;
@@ -666,6 +689,8 @@ const AppContent: React.FC = () => {
         return <CommerceCartView />;
       case 'commerce-checkout':
         return <CheckoutView />;
+      case 'commerce-orders':
+        return <CommerceOrdersView />;
       case 'delivery-tracking':
         return <LiveDeliveryTrackingView />;
       case 'earn-dashboard':
@@ -807,8 +832,10 @@ const AppContent: React.FC = () => {
         </AnimatePresence>
       </main>
 
-      <BasketLauncher aboveBottomNav={showBottomNav && isOnline} />
+      {MARKETPLACE_NAV_VIEWS.has(currentView) &&
+        <BasketLauncher aboveBottomNav={isOnline} />}
 
+      {isOnline && MARKETPLACE_NAV_VIEWS.has(activeMainView) && <MarketplaceBottomNav />}
       {showBottomNav && isOnline && <BottomNav />}
 
       {/* Seamless Branded Splash Overlay on Fresh Launch */}

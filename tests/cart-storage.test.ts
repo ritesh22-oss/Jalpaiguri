@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cartStorageKey, readScopedCart, writeScopedCart, type CartStorage } from '../src/context/cartStorage';
+import { adoptGuestCartAfterCheckout, cartStorageKey, readScopedCart, writeScopedCart, type CartStorage } from '../src/context/cartStorage';
 import { DEMO_PRODUCTS, DEMO_STORES } from '../server/commerceDemoData';
 import type { MerchantCart } from '../src/types/commerce';
 
@@ -43,4 +43,26 @@ test('malformed and cross-store cart records are rejected', () => {
   const storage = new MemoryStorage();
   storage.setItem(cartStorageKey('buyer-a'), JSON.stringify({ ...cart, items: [{ ...cart.items[0], storeId: 'another-store' }] }));
   assert.equal(readScopedCart('buyer-a', storage), null);
+});
+
+test('explicit checkout sign-in moves a guest cart only into an empty account basket', () => {
+  const storage = new MemoryStorage();
+  writeScopedCart(null, cart, storage);
+  const result = adoptGuestCartAfterCheckout('buyer-a', storage);
+  assert.equal(result.adopted, true);
+  assert.equal(result.preservedGuest, false);
+  assert.equal(readScopedCart('buyer-a', storage)?.storeId, cart.storeId);
+  assert.equal(storage.getItem(cartStorageKey(null)), null);
+});
+
+test('explicit guest sign-in preserves both baskets when the account already has one', () => {
+  const storage = new MemoryStorage();
+  const accountCart = { ...cart, storeName: 'Account basket' };
+  writeScopedCart('buyer-a', accountCart, storage);
+  writeScopedCart(null, cart, storage);
+  const result = adoptGuestCartAfterCheckout('buyer-a', storage);
+  assert.equal(result.adopted, false);
+  assert.equal(result.preservedGuest, true);
+  assert.equal(result.cart?.storeName, 'Account basket');
+  assert.equal(readScopedCart(null, storage)?.storeId, cart.storeId);
 });

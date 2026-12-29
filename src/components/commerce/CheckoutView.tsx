@@ -40,7 +40,7 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
 
 export const CheckoutView: React.FC = () => {
   const { goBack, navigate } = useNav();
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, isLoading: authLoading, isAuthUnavailable } = useAuth();
   const { location } = useLocation();
   const commerce = useCommerce();
   const { cart, bill: tentativeBill, updateQuantity, removeItem, clearCart } = useCart();
@@ -54,13 +54,27 @@ export const CheckoutView: React.FC = () => {
   const [quote, setQuote] = useState<{ bill: BillBreakdown; eta: string; onlinePayment: boolean } | null>(null);
   const [quoteError, setQuoteError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [paymentPendingOrderId, setPaymentPendingOrderId] = useState<string | null>(null);
+  const [guestCartPreserved, setGuestCartPreserved] = useState(false);
   const bill = quote?.bill ?? tentativeBill;
   const currentStore = commerce.stores.find(store => store.id === cart?.storeId);
 
   useEffect(() => {
+    if (!firebaseUser?.uid) { setPaymentPendingOrderId(null); return; }
+    try { setPaymentPendingOrderId(localStorage.getItem(`myjpg_checkout_pending:${firebaseUser.uid}`)); }
+    catch { setPaymentPendingOrderId(null); }
+    try {
+      if (sessionStorage.getItem('myjpg_guest_cart_preserved') === 'yes') {
+        sessionStorage.removeItem('myjpg_guest_cart_preserved');
+        setGuestCartPreserved(true);
+      }
+    } catch {}
+  }, [firebaseUser?.uid]);
+
+  useEffect(() => {
     setQuote(null);
     setQuoteError('');
-    if (!commerce.active || !cart) return;
+    if (authLoading || isAuthUnavailable || !commerce.active || !cart) return;
     if (!commerce.demoOrderingAvailable) {
       setQuoteError('The bundled demo catalogue is browse-only while the backend is unavailable. Your cart stays saved.');
       return;
@@ -76,7 +90,21 @@ export const CheckoutView: React.FC = () => {
       if (!controller.signal.aborted) setQuoteError(err.message);
     });
     return () => controller.abort();
-  }, [cart, coupon, commerce.active, commerce.demoOrderingAvailable, currentStore?.isOpen, inventory.products, retry, firebaseUser?.uid]);
+  }, [authLoading, isAuthUnavailable, cart, coupon, commerce.active, commerce.demoOrderingAvailable, currentStore?.isOpen, inventory.products, retry, firebaseUser?.uid]);
+
+  const checkPaymentStatus = async (orderId: string) => {
+    if (!firebaseUser) throw new Error('Sign in again to check this payment.');
+    const result = await commerceFetch<{ order: OrderRecord }>(`/api/commerce/orders/${encodeURIComponent(orderId)}/tracking`);
+    if (result.order.paymentStatus === 'paid') {
+      try { localStorage.removeItem(`myjpg_checkout_pending:${firebaseUser.uid}`); } catch {}
+      setPaymentPendingOrderId(null);
+      clearCart();
+      navigate('delivery-tracking', { orderId });
+      return true;
+    }
+    setError('The backend still reports this payment as pending. Your basket is saved. Check again before retrying so you are not charged twice.');
+    return false;
+  };
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -98,11 +126,15 @@ export const CheckoutView: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
+      if (paymentPendingOrderId) {
+        await checkPaymentStatus(paymentPendingOrderId);
+        return;
+      }
       if (!commerce.demoOrderingAvailable) throw new Error('Demo checkout is unavailable while the backend connection is down. Your cart stays saved.');
       if (!quote || !address.trim()) throw new Error('Enter your delivery address and review the order total.');
       const { order } = await commerceFetch<{ order: OrderRecord }>('/api/commerce/orders', {
         storeId: cart.storeId, items: cart.items, paymentMethod, coupon, expectedTotalPaise: quote.bill.totalPayablePaise,
-        deliveryAddress: { fullAddress: address, locality: location?.locality, lat: location?.lat, lng: location?.lng },
+        deliveryAddress: { fullAddress: address, ...(location?.locality ? { locality: location.locality } : {}), lat: location?.lat, lng: location?.lng },
         idempotencyKey: `chk_${cart.updatedAt}`,
       });
 
@@ -116,7 +148,9 @@ export const CheckoutView: React.FC = () => {
           throw new Error('Could not load Razorpay Checkout. Please check your connection.');
         }
 
-        await new Promise<void>((resolve, reject) => {
+        try { localStorage.setItem(`myjpg_checkout_pending:${firebaseUser!.uid}`, order.id); } catch {}
+        setPaymentPendingOrderId(order.id);
+        const paymentResult = await new Promise<{ paid: boolean; pending: boolean }>((resolve, reject) => {
           const rzp = new window.Razorpay!({
             key: rzpData.keyId,
             amount: rzpData.amountPaise,
@@ -127,8 +161,9 @@ export const CheckoutView: React.FC = () => {
             theme: { color: '#0284C7' },
             handler: async (resp: Record<string, string>) => {
               try {
-                await commerceFetch('/api/commerce/payments/razorpay/verify', { ...resp, orderId: order.id });
-                resolve();
+                const result = await commerceFetch<{ verified: boolean; pendingCapture?: boolean; order: OrderRecord }>(
+                  '/api/commerce/payments/razorpay/verify', { ...resp, orderId: order.id });
+                resolve({ paid: result.order?.paymentStatus === 'paid', pending: Boolean(result.pendingCapture) || result.order?.paymentStatus !== 'paid' });
               } catch (error) { reject(error); }
             },
             modal: {
@@ -137,6 +172,12 @@ export const CheckoutView: React.FC = () => {
           });
           rzp.open();
         });
+        if (!paymentResult.paid) {
+          setError('Razorpay has not confirmed a captured payment yet. Your basket is preserved; check payment status before trying again.');
+          return;
+        }
+        try { localStorage.removeItem(`myjpg_checkout_pending:${firebaseUser!.uid}`); } catch {}
+        setPaymentPendingOrderId(null);
       }
 
       clearCart();
@@ -147,6 +188,8 @@ export const CheckoutView: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  if (authLoading) return <div role="status" className="grid min-h-[60vh] place-items-center bg-[#071525] p-6 text-center text-white">Restoring your MYJPG session…</div>;
 
   return (
     <div className="min-h-screen bg-[#071525] pb-28 text-white">
@@ -170,7 +213,7 @@ export const CheckoutView: React.FC = () => {
           <label className="flex items-center gap-2 text-sm font-bold" htmlFor="delivery-address"><MapPin className="size-4" />Delivery address</label>
           <textarea id="delivery-address" value={address} maxLength={300} placeholder="House number, street and landmark"
             onChange={event => setAddress(event.target.value)} className="min-h-20 w-full rounded-xl border border-white/20 bg-[#071525] p-2 text-sm"/>
-          <p className="text-xs text-slate-300">{location?.locality || 'Kadamtala, Jalpaiguri'}{quote?.eta && ` · Estimated delivery ${quote.eta}`}</p>
+          <p className="text-xs text-slate-300">{location?.locality || 'Enter the complete delivery address; serviceability must be confirmed.'}{quote?.eta && ` · Estimated delivery ${quote.eta}`}</p>
           <form className="flex gap-2" onSubmit={event => { event.preventDefault(); setCoupon(couponInput.trim()); }}>
             <input value={couponInput} onChange={event => setCouponInput(event.target.value)} placeholder="Coupon code" aria-label="Coupon code"
               maxLength={30} className="min-w-0 flex-1 rounded-xl border border-white/20 bg-[#071525] p-2 text-sm"/>
@@ -205,10 +248,12 @@ export const CheckoutView: React.FC = () => {
           <h2 className="text-sm font-extrabold">Order items</h2>
           {cart.items.map((item) => (
             <div key={`${item.productId}-${item.customizationKey}`} className="flex items-center justify-between gap-3">
+              {item.photoUrl ? <img src={item.photoUrl} alt={`${item.name} product`} className="size-12 shrink-0 rounded-lg bg-white object-cover" /> : <div aria-label={`Image unavailable for ${item.name}`} className="grid size-12 shrink-0 place-items-center rounded-lg bg-white/10 px-1 text-center text-[9px] text-slate-300">Image unavailable</div>}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold">{item.name}</p>
+                {item.brand && <p className="truncate text-[11px] text-slate-400">{item.brand}</p>}
                 <p className="text-xs text-slate-400">
-                  {item.weightOrUnit} · {formatPaise(item.unitPricePaise)}
+                  {item.weightOrUnit} · {formatPaise(item.unitPricePaise)} × {item.quantity}
                 </p>
                 {item.customizations?.map((c) => (
                   <p key={c.groupId} className="text-[11px] text-sky-300">{c.label}</p>
@@ -228,7 +273,8 @@ export const CheckoutView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => updateQuantity(item.productId, item.customizationKey, 1)}
-                    className="grid size-8 place-items-center"
+                    disabled={item.quantity >= Math.min(item.stock, item.maxQtyPerOrder)}
+                    className="grid size-8 place-items-center disabled:opacity-40"
                     aria-label="Increase quantity"
                   >
                     <Plus className="size-3.5" />
@@ -334,7 +380,9 @@ export const CheckoutView: React.FC = () => {
 
         {quoteError && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-sm">{quoteError} <button type="button" onClick={() => setRetry(value => value + 1)} className="font-bold underline">Retry</button></p>}
         {!commerce.demoOrderingAvailable && <p role="status" className="rounded-xl bg-slate-800 p-3 text-sm text-slate-200">Demo ordering is currently disabled. You can browse listings and keep your cart for later.</p>}
-        {commerce.active && (!firebaseUser || firebaseUser.isAnonymous) && <button type="button" className="min-h-11 rounded-xl bg-sky-700 px-4 font-bold" onClick={() => navigate('auth')}>Sign in to place a test order</button>}
+        {isAuthUnavailable && <p role="alert" className="rounded-xl bg-amber-950 p-3 text-sm">Authentication is temporarily unavailable. Your basket is saved. Retry MYJPG after the connection returns.</p>}
+        {guestCartPreserved && <p role="status" className="rounded-xl bg-sky-950 p-3 text-sm">Your existing account basket was kept. The separate guest basket remains saved on this device and was not merged or deleted.</p>}
+        {commerce.active && !isAuthUnavailable && (!firebaseUser || firebaseUser.isAnonymous) && <button type="button" className="min-h-11 rounded-xl bg-sky-700 px-4 font-bold" onClick={() => { try { sessionStorage.setItem('myjpg_after_auth_route', 'commerce-checkout'); sessionStorage.setItem('myjpg_checkout_merge_guest_cart', 'yes'); } catch {} navigate('auth', { returnTo: 'commerce-checkout' }); }}>Sign in to place a test order</button>}
         {error && (
           <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs font-semibold text-rose-200">
             {error}
@@ -347,13 +395,15 @@ export const CheckoutView: React.FC = () => {
         <div className="mx-auto max-w-2xl">
           <button
             type="button"
-            disabled={submitting || !quote || !commerce.active || !firebaseUser || firebaseUser.isAnonymous || address.trim().length < 8 || (paymentMethod === 'pay_now' && !quote.onlinePayment)}
+            disabled={submitting || isAuthUnavailable || !quote || !commerce.active || !firebaseUser || firebaseUser.isAnonymous || address.trim().length < 8 || (paymentMethod === 'pay_now' && !quote.onlinePayment)}
             onClick={placeOrder}
             className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-base font-extrabold text-white shadow-lg disabled:opacity-60"
           >
             <CreditCard className="size-5" />
             {submitting
               ? 'Processing...'
+              : paymentPendingOrderId
+                ? `Check Payment Status · ${formatPaise(bill.totalPayablePaise)}`
               : paymentMethod === 'pay_now'
                 ? `Pay ${formatPaise(bill.totalPayablePaise)}`
                 : `Place COD Order · ${formatPaise(bill.totalPayablePaise)}`}

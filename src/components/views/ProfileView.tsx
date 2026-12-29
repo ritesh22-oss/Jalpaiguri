@@ -385,6 +385,7 @@ export const ProfileView: React.FC = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-8 space-y-5">
+        <button type="button" onClick={() => navigate('commerce-orders')} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 dark:border-white/10 dark:bg-[#101A2C] dark:text-white"><span className="inline-flex items-center gap-2"><PackageSearch size={17}/>Orders</span><ChevronRight size={17}/></button>
         {/* Personal Profile Card or Guest Card */}
         {user ? (
           <section className="rounded-2xl bg-white dark:bg-[#101A2C] border border-sky-100 dark:border-white/10 overflow-hidden shadow-xs transition-colors">

@@ -162,6 +162,7 @@ async function priceCart(root: Root, tx: Transaction, body: Record<string, any>)
     counts.set(product.id, total);
     const choices = verifiedChoices(product, raw.customizations);
     return { productId: product.id, storeId, name: product.name, nameBengali: product.nameBengali,
+      brand: product.brand, photoUrl: product.photoUrl,
       weightOrUnit: product.weightOrUnit, unitPricePaise: product.pricePaise + choices.reduce((sum, c) => sum + c.priceDeltaPaise, 0),
       gstRateBps: product.gstRateBps, taxInclusive: product.taxInclusive, quantity, stock: product.stock,
       maxQtyPerOrder: product.maxQtyPerOrder, primaryColor: product.primaryColor, accentColor: product.accentColor,
@@ -210,7 +211,7 @@ commerceRouter.post('/orders', requireFirebaseUser, commerceRoute(async (req, re
     const order: Order = {
       id: orderId, orderNumber: `JPG-${randomBytes(5).toString('hex').toUpperCase()}`, userId: uid,
       storeId: store.id, storeName: store.name, storeLocality: store.locality, storeCoordinates: store.coordinates,
-      deliveryAddress: { label: 'Delivery', fullAddress, locality: String(body.deliveryAddress.locality || 'Kadamtala').slice(0, 80),
+      deliveryAddress: { label: 'Delivery', fullAddress, locality: String(body.deliveryAddress.locality || '').slice(0, 80),
         ...(typeof body.deliveryAddress.lat === 'number' && Math.abs(body.deliveryAddress.lat) <= 90 &&
             typeof body.deliveryAddress.lng === 'number' && Math.abs(body.deliveryAddress.lng) <= 180
           ? { lat: body.deliveryAddress.lat, lng: body.deliveryAddress.lng } : {}) },
@@ -229,6 +230,18 @@ commerceRouter.post('/orders', requireFirebaseUser, commerceRoute(async (req, re
     return order;
   });
   return res.json({ order: viewOrder(order, uid) });
+}));
+
+commerceRouter.get('/orders', requireFirebaseUser, commerceRoute(async (_req, res) => {
+  const { root, uid } = await requireDemo(res);
+  const snapshot = await root.collection('orders').where('userId', '==', uid).limit(50).get();
+  const orders = snapshot.docs
+    .map(doc => doc.data() as Order)
+    .filter(order => order.isDemo === true && order.userId === uid)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(order => viewOrder(order, uid));
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ orders });
 }));
 
 commerceRouter.get('/history/preferences', requireFirebaseUser, commerceRoute(async (_req, res) => {

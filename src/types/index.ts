@@ -100,6 +100,7 @@ export type ViewType =
   | 'virtual-store'
   | 'commerce-cart'
   | 'commerce-checkout'
+  | 'commerce-orders'
   | 'delivery-tracking'
   | 'earn-dashboard'
   | 'earn-register'

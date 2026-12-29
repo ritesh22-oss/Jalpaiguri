@@ -4,6 +4,12 @@ import { useNav } from '../../context/NavigationContext';
 import { useCart } from '../../context/CartContext';
 import { formatPaise } from '../../utils/commercePricing';
 
+const CartProductThumb: React.FC<{ name: string; photoUrl?: string; unit: string }> = ({ name, photoUrl, unit }) => {
+  const [failed, setFailed] = useState(false);
+  if (photoUrl && !failed) return <img src={photoUrl} alt={`${name} product`} onError={() => setFailed(true)} className="size-14 shrink-0 rounded-xl bg-slate-100 object-cover dark:bg-slate-700" />;
+  return <div aria-label={`Image unavailable for ${name}`} className="grid size-14 shrink-0 place-items-center rounded-xl bg-slate-100 px-1 text-center text-[9px] font-semibold text-slate-500 dark:bg-slate-700 dark:text-slate-200"><span>Image unavailable</span><span className="sr-only">{unit}</span></div>;
+};
+
 export const CommerceCartView: React.FC = () => {
   const { goBack, navigate } = useNav();
   const { cart, itemCount, bill, updateQuantity, removeItem, clearCart } = useCart();
@@ -36,10 +42,9 @@ export const CommerceCartView: React.FC = () => {
         <div className="border-b border-slate-100 pb-2 dark:border-white/10"><p className="text-sm font-bold">{cart.storeName}</p><p className="text-xs text-slate-500 dark:text-slate-300">One-store test order · {cart.isDemo ? 'Demo catalogue' : 'Merchant catalogue'}</p></div>
         <ul className="divide-y divide-slate-100 dark:divide-white/10">
           {cart.items.map(item => <li key={`${item.productId}-${item.customizationKey}`} className="flex items-center gap-3 py-3">
-            <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-white">
-              {item.photoUrl ? <img src={item.photoUrl} alt="" className="size-full object-cover"/> : <span>{item.weightOrUnit}</span>}
-            </div>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.name}</p><p className="text-xs text-slate-500 dark:text-slate-300">{item.weightOrUnit} · {formatPaise(item.unitPricePaise)}</p>{item.customizations?.map(choice => <p className="text-[11px] text-sky-700 dark:text-sky-300" key={choice.groupId}>{choice.label}</p>)}</div>
+            <CartProductThumb name={item.name} photoUrl={item.photoUrl} unit={item.weightOrUnit} />
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.name}</p>{item.brand && <p className="truncate text-[11px] text-slate-500 dark:text-slate-300">{item.brand}</p>}<p className="text-xs text-slate-500 dark:text-slate-300">{item.weightOrUnit} · {formatPaise(item.unitPricePaise)}</p>{item.customizations?.map(choice => <p className="text-[11px] text-sky-700 dark:text-sky-300" key={choice.groupId}>{choice.label}</p>)}</div>
+            <span className="shrink-0 text-xs font-bold">{formatPaise(item.unitPricePaise * item.quantity)}</span>
             <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-1 dark:border-white/15">
               <button type="button" aria-label={`Decrease ${item.name}`} onClick={() => updateQuantity(item.productId, item.customizationKey, -1)} className="grid size-8 place-items-center"><Minus size={14}/></button>
               <span className="w-5 text-center text-xs font-bold">{item.quantity}</span>

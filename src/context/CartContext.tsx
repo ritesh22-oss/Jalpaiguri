@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { readScopedCart, writeScopedCart } from './cartStorage';
+import { adoptGuestCartAfterCheckout, readScopedCart, writeScopedCart } from './cartStorage';
 import { calculateBill } from '../utils/commercePricing';
 import {
   DEFAULT_PRICING_CONFIG,
@@ -52,7 +52,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (authLoading) return;
-    setCart(readScopedCart(uid, localStorage));
+    let restored = readScopedCart(uid, localStorage);
+    if (uid) {
+      try {
+        if (sessionStorage.getItem('myjpg_checkout_merge_guest_cart') === 'yes') {
+          sessionStorage.removeItem('myjpg_checkout_merge_guest_cart');
+          const adoption = adoptGuestCartAfterCheckout(uid, localStorage);
+          restored = adoption.cart;
+          if (adoption.preservedGuest) sessionStorage.setItem('myjpg_guest_cart_preserved', 'yes');
+        }
+      } catch { /* The account cart remains the safe default when storage is unavailable. */ }
+    }
+    setCart(restored);
     setLoadedOwner(uid);
     setConflict(null);
   }, [uid, authLoading]);
@@ -97,6 +108,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         storeId: store.id,
         name: product.name,
         ...(product.nameBengali ? { nameBengali: product.nameBengali } : {}),
+        ...(product.brand ? { brand: product.brand } : {}),
         weightOrUnit: product.weightOrUnit,
         unitPricePaise: product.pricePaise + extraPaise,
         gstRateBps: product.gstRateBps,
