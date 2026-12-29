@@ -38,8 +38,8 @@ function buildLiveDeploymentManifest(): UpdateManifest {
     updateType: 'web',
     mandatory: false,
     releaseNotes: [
-      'Routes the Android app to the live MYJPG production backend.',
-      'Repairs Firebase-backed marketplace access and enables the demo catalog.',
+      'Repairs marketplace configuration, demo store details, and catalog loading.',
+      'Adds backend-verified demo checkout pricing and clearer update delivery.',
     ],
     status: 'published',
   };

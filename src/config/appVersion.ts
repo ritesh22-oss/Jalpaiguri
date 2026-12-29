@@ -1,7 +1,7 @@
 import { APP_VERSION, COMMERCE_API_VERSION } from '../lib/commerceApiVersion';
 
 export const WEB_VERSION = APP_VERSION;
-export const WEB_RELEASE_SEQUENCE = 115; // Monotonic integer matching 1.1.15; increment on each published web release
+export const WEB_RELEASE_SEQUENCE = 116; // Monotonic integer matching 1.1.16; increment on each published web release
 export const MINIMUM_NATIVE_VERSION_CODE = 125;
 export const APPROVED_UPDATE_ORIGIN = 'https://jalpaiguri.vercel.app';
 export const API_VERSION = COMMERCE_API_VERSION;

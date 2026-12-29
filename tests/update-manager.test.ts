@@ -41,14 +41,23 @@ test('evaluateUpdate detects newer compatible web release', () => {
   assert.deepEqual(result, { kind: 'web', compatible: true });
 });
 
-test('evaluateUpdate prevents downgrades and ignores already-installed sequence', () => {
+test('the marketplace fix is offered to installed 1.1.15 APKs as a compatible web update', () => {
+  const result = evaluateUpdate({ webSequence: 115, nativeVersionCode: 125 }, makeManifest({
+    releaseId: 'myjpg-web-116-marketplace',
+    webVersion: '1.1.16',
+    releaseSequence: 116,
+  }));
+  assert.deepEqual(result, { kind: 'web', compatible: true });
+});
+
+test('evaluateUpdate ignores an installed release and still enforces native minimums', () => {
   assert.equal(
     evaluateUpdate({ webSequence: 115, nativeVersionCode: 125 }, makeManifest()).kind,
     'none'
   );
   assert.equal(
     evaluateUpdate({ webSequence: 120, nativeVersionCode: 124 }, makeManifest()).kind,
-    'none'
+    'native'
   );
 });
 
