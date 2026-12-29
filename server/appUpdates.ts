@@ -38,8 +38,8 @@ function buildLiveDeploymentManifest(): UpdateManifest {
     updateType: 'web',
     mandatory: false,
     releaseNotes: [
-      'Adds account-scoped baskets and a dedicated cart review screen.',
-      'Improves marketplace product previews, catalogue browsing, and 3D shelf performance.',
+      'Keeps shopping baskets inside the marketplace and restores guest checkout after sign-in.',
+      'Improves payment pending recovery and adds demo order history.',
     ],
     status: 'published',
   };

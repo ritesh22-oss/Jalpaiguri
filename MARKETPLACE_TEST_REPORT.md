@@ -6,9 +6,9 @@ Date: 2026-12-29. Source state: local feature branch after basket/auth/checkout 
 |---|---|---|
 | TypeScript `npm run lint` | PASS | `tsc --noEmit` completed successfully for current marketplace, auth and checkout source. |
 | `npm run test:commerce` | PASS | 26 tests passed, 0 failed on the current tree, including guest access and cart adoption. |
-| Update manager `node --import tsx --test tests/update-manager.test.ts` | PASS | 6 tests passed, including 1.1.16 → 1.1.17 classification. |
+| Update manager `node --import tsx --test tests/update-manager.test.ts` | PASS | 6 tests passed, including 1.1.17 → 1.1.18 classification. |
 | `npm run build` | PASS | Vite bundle, release manifest and packaged server bundle built. Existing large-chunk warnings remain; `VirtualStore3D` is about 575 kB minified before gzip. |
-| Android `assembleDebug` | PREVIOUS REPAIR ONLY | Version 1.1.17 was built before the checkout/auth repair. No APK for the current source was generated. |
+| Android `assembleDebug` | PASS | Version 1.1.18 / versionCode 128 built; APK signature verified. No emulator/device acceptance test. |
 | `git diff --check` | PASS | No whitespace errors. |
 | Cart account scoping and legacy migration | PASS (unit) | `tests/cart-storage.test.ts`; in-memory storage fixture, not a browser/account integration test. |
 | Taxonomy uniqueness and family selection | PASS (unit) | `tests/product-visuals.test.ts`; currently 851 labels and 26 taxonomy-assigned visual families. |

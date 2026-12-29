@@ -63,4 +63,4 @@ Server-side demo/test order creation needs `COMMERCE_PIN_SECRET` (at least 32 ch
 
 ## Delivery
 
-No APK was generated for this repair. The required Firebase emulator, reachable production backend and Razorpay test credentials were unavailable, and the Android payment return path has not been validated. The existing 1.1.17 APK does not contain these new source changes. Production deploy, live payments and signing configuration were not changed.
+An APK was generated after the user explicitly requested it: `MYJPG-updated-debug-1.1.18.apk` (versionCode 128, 64 MB). `aapt` confirmed the package/version and `apksigner verify` passed. SHA-256: `4efb1174925d47035ff46d236e1492db6dbb31d81a1f7b175b2367297db399d9`. The required Firebase emulator, reachable production backend and Razorpay test credentials remain unavailable, and Android payment return behavior has not been validated. This APK packages the current client source but does not make the production order-history endpoint or real/test payment system available until backend configuration and deployment are completed. Production deploy, live payments and signing configuration were not changed.

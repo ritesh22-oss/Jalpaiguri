@@ -41,11 +41,11 @@ test('evaluateUpdate detects newer compatible web release', () => {
   assert.deepEqual(result, { kind: 'web', compatible: true });
 });
 
-test('the marketplace overhaul is offered to installed 1.1.16 APKs as a compatible web update', () => {
-  const result = evaluateUpdate({ webSequence: 116, nativeVersionCode: 126 }, makeManifest({
-    releaseId: 'myjpg-web-117-marketplace',
-    webVersion: '1.1.17',
-    releaseSequence: 117,
+test('the checkout repair is offered to installed 1.1.17 APKs as a compatible web update', () => {
+  const result = evaluateUpdate({ webSequence: 117, nativeVersionCode: 127 }, makeManifest({
+    releaseId: 'myjpg-web-118-marketplace',
+    webVersion: '1.1.18',
+    releaseSequence: 118,
   }));
   assert.deepEqual(result, { kind: 'web', compatible: true });
 });
