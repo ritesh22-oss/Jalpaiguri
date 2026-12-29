@@ -98,6 +98,7 @@ export type ViewType =
   | 'shop-detail'
   | 'smart-shopping-search'
   | 'virtual-store'
+  | 'commerce-cart'
   | 'commerce-checkout'
   | 'delivery-tracking'
   | 'earn-dashboard'

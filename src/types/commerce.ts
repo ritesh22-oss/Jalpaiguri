@@ -23,6 +23,16 @@ export type ProductPackagingType =
   | 'garment'
   | 'notebook';
 
+export type ProductVisualFamily =
+  | 'flexible_bag' | 'standup_pouch' | 'transparent_pulse_bag' | 'spice_sachet'
+  | 'carton' | 'milk_carton' | 'oil_bottle' | 'bottle' | 'jar' | 'can'
+  | 'snack_bag' | 'chocolate_bar' | 'egg_tray' | 'fruit' | 'vegetable'
+  | 'pen' | 'pencil' | 'notebook' | 'spiral_notebook' | 'eraser' | 'sharpener'
+  | 'geometry_box' | 'ruler' | 'pencil_case' | 'calculator' | 'soap_bar'
+  | 'toothpaste_tube' | 'cleaning_bottle' | 'electronics_accessory'
+  | 'plate_meal' | 'bowl_meal' | 'coffee_cup' | 'drinking_glass' | 'food_tray'
+  | 'cake' | 'pastry' | 'bread' | 'sandwich' | 'burger' | 'generic_pack';
+
 export interface ProductDimensions {
   widthCm: number;
   heightCm: number;
@@ -49,8 +59,13 @@ export interface ProductCustomizationGroup {
 export interface CommerceProduct {
   id: string;
   storeId: string;
+  sku?: string;
+  barcode?: string;
   name: string;
   nameBengali?: string;
+  categoryId?: string;
+  subcategoryId?: string;
+  productType?: string;
   brand?: string;
   category: string;
   shelfId: string;
@@ -64,6 +79,13 @@ export interface CommerceProduct {
   accentColor: string;
   photoUrl?: string;
   modelUrl?: string; // Optional approved GLB/glTF asset
+  modelFamily?: ProductVisualFamily;
+  thumbnailUrl?: string;
+  primaryImageUrl?: string;
+  imageUrls?: string[];
+  assetSource?: 'merchant' | 'approved_catalogue' | 'generated_representative' | 'none';
+  assetLicense?: string;
+  isRepresentativeImage?: boolean;
   pricePaise: number; // Authoritative price in integer paise
   mrpPaise?: number;
   gstRateBps: number; // Basis points (e.g. 500 = 5%, 1200 = 12%, 1800 = 18%, 0 = exempt)

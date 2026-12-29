@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { isUnsupportedApi, recordBackendFailure } from '../lib/backendDiagnostics';
 import { authenticatedFetch, db } from '../lib/firebase';
@@ -186,34 +186,34 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
 
 export const useCommerce = () => useContext(CommerceContext);
 
-const emptyInventory = { products: [] as CommerceProduct[], ready: false, error: '' };
+const emptyInventory = { products: [] as CommerceProduct[], ready: false, error: '', nextCursor: null as string | null, loadingMore: false };
 
 export function useDemoProducts(storeId?: string) {
   const commerce = useCommerce();
-  const [result, setResult] = useState<{ storeId?: string; products: CommerceProduct[]; error: string; ready: boolean }>({
-    products: [], error: '', ready: false,
+  const [result, setResult] = useState<{ storeId?: string; products: CommerceProduct[]; error: string; ready: boolean; nextCursor: string | null; loadingMore: boolean }>({
+    products: [], error: '', ready: false, nextCursor: null, loadingMore: false,
   });
   useEffect(() => {
     if (!commerce.active || !storeId) {
-      setResult({ products: [], ready: false, error: '' });
+      setResult({ products: [], ready: false, error: '', nextCursor: null, loadingMore: false });
       return;
     }
     const controller = new AbortController();
     if (commerce.usingBundledConfig) {
       void bundledDemoData().then(bundled => {
-        if (!controller.signal.aborted) setResult({ storeId, products: bundled.products.filter(item => item.storeId === storeId), ready: true, error: '' });
+        if (!controller.signal.aborted) setResult({ storeId, products: bundled.products.filter(item => item.storeId === storeId), ready: true, error: '', nextCursor: null, loadingMore: false });
       });
       return () => controller.abort();
     }
-    setResult({ storeId, products: [], ready: false, error: '' });
-    void commerceFetch<{ products: CommerceProduct[] }>(`/api/commerce/stores/${encodeURIComponent(storeId)}/products`, undefined, 'GET', controller.signal)
+    setResult({ storeId, products: [], ready: false, error: '', nextCursor: null, loadingMore: false });
+    void commerceFetch<{ products: CommerceProduct[]; nextCursor?: string | null }>(`/api/commerce/stores/${encodeURIComponent(storeId)}/products?limit=100`, undefined, 'GET', controller.signal)
       .then(data => {
-        if (!controller.signal.aborted) setResult({ storeId, products: data.products, ready: true, error: '' });
+        if (!controller.signal.aborted) setResult({ storeId, products: data.products, ready: true, error: '', nextCursor: data.nextCursor || null, loadingMore: false });
       })
       .catch(async error => {
         if (controller.signal.aborted) return;
         if (error instanceof CommerceApiError && error.status === 404) {
-          setResult({ storeId, products: [], ready: true, error: 'This demo store is no longer published.' });
+          setResult({ storeId, products: [], ready: true, error: 'This demo store is no longer published.', nextCursor: null, loadingMore: false });
           return;
         }
         const bundled = await bundledDemoData();
@@ -222,11 +222,32 @@ export function useDemoProducts(storeId?: string) {
           products: bundled.products.filter(item => item.storeId === storeId),
           ready: true,
           error: '',
+          nextCursor: null,
+          loadingMore: false,
         });
       });
     return () => controller.abort();
   }, [commerce.active, commerce.usingBundledConfig, storeId]);
-  return commerce.active && result.storeId === storeId ? result : emptyInventory;
+  const loadMore = useCallback(async () => {
+    if (!storeId || !result.nextCursor || result.loadingMore || commerce.usingBundledConfig) return;
+    setResult(current => ({ ...current, loadingMore: true, error: '' }));
+    try {
+      const data = await commerceFetch<{ products: CommerceProduct[]; nextCursor?: string | null }>(
+        `/api/commerce/stores/${encodeURIComponent(storeId)}/products?limit=100&cursor=${encodeURIComponent(result.nextCursor)}`,
+      );
+      setResult(current => current.storeId !== storeId ? current : {
+        ...current,
+        products: [...current.products, ...data.products],
+        nextCursor: data.nextCursor || null,
+        loadingMore: false,
+      });
+    } catch (error) {
+      setResult(current => current.storeId !== storeId ? current : {
+        ...current, error: error instanceof Error ? error.message : 'Could not load more products.', loadingMore: false,
+      });
+    }
+  }, [commerce.usingBundledConfig, result.loadingMore, result.nextCursor, storeId]);
+  return commerce.active && result.storeId === storeId ? { ...result, loadMore } : { ...emptyInventory, loadMore };
 }
 
 export function watchCommerceSignal(id: string, refresh: () => void) {

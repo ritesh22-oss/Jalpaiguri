@@ -173,6 +173,8 @@ const FiltersBottomSheet = lazyNamed(() => import('./components/common/FiltersBo
 const LocationSelectorModal = lazyNamed(() => import('./components/common/LocationSelectorModal'), 'LocationSelectorModal');
 const WelcomeNotificationPopup = lazyNamed(() => import('./components/common/WelcomeNotificationPopup'), 'WelcomeNotificationPopup');
 const AppTour = lazyNamed(() => import('./components/common/AppTour'), 'AppTour');
+const CommerceCartView = lazyNamed(() => import('./components/commerce/CommerceCartView'), 'CommerceCartView');
+import { BasketLauncher } from './components/commerce/BasketLauncher';
 import { isAuthorizedAdminEmail, ViewType } from './types';
 
 const AppContent: React.FC = () => {
@@ -660,6 +662,8 @@ const AppContent: React.FC = () => {
         return <BusinessDetail key="shop" type="shop" />;
       case 'virtual-store':
         return <StoreExperienceView />;
+      case 'commerce-cart':
+        return <CommerceCartView />;
       case 'commerce-checkout':
         return <CheckoutView />;
       case 'delivery-tracking':
@@ -802,6 +806,8 @@ const AppContent: React.FC = () => {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <BasketLauncher aboveBottomNav={showBottomNav && isOnline} />
 
       {showBottomNav && isOnline && <BottomNav />}
 

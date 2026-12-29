@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:auth": "node --import tsx --test tests/phone-auth.test.ts",
-    "test:commerce": "node --import tsx --test tests/commerce-demo-catalog.test.ts tests/commerce-pricing.test.ts tests/marketplace-demo.test.ts tests/marketplace-config.test.ts",
+    "test:commerce": "node --import tsx --test tests/commerce-demo-catalog.test.ts tests/commerce-pricing.test.ts tests/marketplace-demo.test.ts tests/marketplace-config.test.ts tests/cart-storage.test.ts tests/product-visuals.test.ts",
     "test:commerce:e2e": "node --import tsx --test tests/commerce-live.test.ts",
     "seed:commerce-demo": "node --import tsx scripts/seed-commerce-demo.ts",
     "test:developer": "node --import tsx --test tests/developer-access.test.ts tests/location-context.test.ts tests/vercel-routes.test.ts tests/public-sandbox.test.ts tests/device-address.test.ts",

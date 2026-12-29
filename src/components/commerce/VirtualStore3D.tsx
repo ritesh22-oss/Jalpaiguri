@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { formatPaise } from '../../utils/commercePricing';
 import type { CommerceProduct, CommerceStore, StoreShelf } from '../../types/commerce';
+import { normalizedProductDimensions, resolveProductVisualFamily } from '../../services/productVisuals';
 
 interface VirtualStore3DProps {
   store: CommerceStore;
@@ -120,6 +121,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [contextLost, setContextLost] = useState(false);
+  const requestFrameRef = useRef<(() => void) | null>(null);
 
   const targetXRef = useRef(activeShelfIndex * SHELF_SPACING_X);
   const selectedIdRef = useRef<string | null>(selectedProductId);
@@ -130,11 +132,17 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
   useEffect(() => {
     targetXRef.current = activeShelfIndex * SHELF_SPACING_X;
     shelfIndexRef.current = activeShelfIndex;
+    requestFrameRef.current?.();
   }, [activeShelfIndex]);
 
   useEffect(() => {
     selectedIdRef.current = selectedProductId;
+    requestFrameRef.current?.();
   }, [selectedProductId]);
+
+  useEffect(() => {
+    if (!contextLost) requestFrameRef.current?.();
+  }, [contextLost]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -156,7 +164,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(dpr);
     renderer.setSize(container.clientWidth || 360, container.clientHeight || 420);
     renderer.shadowMap.enabled = true;
@@ -176,7 +184,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     const scene = new THREE.Scene();
-    const sceneColor = isBakery ? '#1F1B24' : isStationery ? '#211D35' : isRestaurant ? '#201713' : '#081728';
+    const sceneColor = isBakery || isRestaurant ? '#EEE5D7' : isStationery ? '#E9E6DA' : '#F0EEE7';
     scene.background = new THREE.Color(sceneColor);
     scene.fog = new THREE.Fog(sceneColor, 10, 26);
 
@@ -207,9 +215,9 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     const floorCenterX = ((shelves.length - 1) * SHELF_SPACING_X) / 2;
 
     const floorMat = new THREE.MeshStandardMaterial({
-      color: isBakery || isRestaurant ? '#38271F' : isStationery ? '#29243A' : '#0E243C',
-      roughness: 0.45,
-      metalness: 0.1,
+      color: isBakery || isRestaurant ? '#D8C7AE' : '#DEDCCF',
+      roughness: 0.82,
+      metalness: 0.02,
     });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(totalWidth, 12), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -218,8 +226,8 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     scene.add(floor);
 
     const backWallMat = new THREE.MeshStandardMaterial({
-      color: isBakery || isRestaurant ? '#34251F' : isStationery ? '#302A46' : '#0B1D31',
-      roughness: 0.8,
+      color: isBakery || isRestaurant ? '#F4ECDD' : '#F6F4EE',
+      roughness: 0.9,
     });
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(totalWidth, 5.5), backWallMat);
     backWall.position.set(floorCenterX, 2.75, -1.2);
@@ -246,14 +254,14 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
 
     // Shared shelf materials
     const rackFrameMat = new THREE.MeshStandardMaterial({
-      color: isBakery || isRestaurant ? '#68452B' : isStationery ? '#514278' : '#1E3A5F',
-      roughness: 0.4,
-      metalness: isBakery || isRestaurant ? 0.08 : isStationery ? 0.12 : 0.65,
+      color: isBakery || isRestaurant ? '#9B7655' : isStationery ? '#66736B' : '#6F786F',
+      roughness: 0.62,
+      metalness: 0.18,
     });
     const shelfBoardMat = new THREE.MeshStandardMaterial({
-      color: isBakery || isRestaurant ? '#E7D5C0' : isStationery ? '#DDD6FE' : '#CBD5E1',
-      roughness: 0.35,
-      metalness: isBakery || isRestaurant ? 0.05 : isStationery ? 0.08 : 0.25,
+      color: isBakery || isRestaurant ? '#E8D5BB' : '#C9D0C8',
+      roughness: 0.52,
+      metalness: 0.06,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#E0F2FE',
@@ -356,7 +364,10 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       disposables.push(headerTex, headerGeo, headerMat);
 
       // Place products assigned to this shelf
-      const shelfProducts = products.filter(product => product.shelfId === shelf.id).sort((a, b) => a.shelfSlot - b.shelfSlot);
+      // Keep the interactive scene bounded on mid-range phones. Accessible DOM
+      // shelf labels and catalogue pagination expose the remaining products.
+      const shelfProducts = products.filter(product => product.shelfId === shelf.id)
+        .sort((a, b) => a.shelfSlot - b.shelfSlot).slice(0, 12);
       shelfProducts.forEach((product, pIdx) => {
         const levelIdx = Math.min(2, Math.max(0, product.shelfLevel ?? 1));
         const countOnLevel = shelfProducts.filter((sp) => (sp.shelfLevel ?? 1) === levelIdx).length || 1;
@@ -366,40 +377,74 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
         const shelfTopY = levelYs[levelIdx] + 0.035;
 
         const pGroup = new THREE.Group();
-        const plated = ['cake', 'pastry', 'bread'].includes(product.packagingType);
-        const tex = plated ? null : makeProductTexture(product);
+        const family = resolveProductVisualFamily(product);
+        const dimensions = normalizedProductDimensions(product, family);
+        const plated = ['cake', 'pastry', 'bread', 'sandwich', 'burger', 'plate_meal', 'bowl_meal'].includes(family);
+        const proceduralShape = plated || ['fruit', 'vegetable', 'coffee_cup', 'drinking_glass'].includes(family);
+        const tex = proceduralShape ? null : makeProductTexture(product);
         const bodyMat = new THREE.MeshStandardMaterial({
           map: tex,
-          color: plated ? product.primaryColor : product.available && product.stock > 0 ? '#FFFFFF' : '#767676',
-          roughness: product.packagingType === 'bottle' ? 0.25 : 0.55,
-          metalness: product.packagingType === 'jar' ? 0.2 : 0.05,
+          color: product.available && product.stock > 0 ? (tex ? '#FFFFFF' : product.primaryColor || '#D7C8AA') : '#767676',
+          roughness: ['bottle', 'oil_bottle', 'drinking_glass'].includes(family) ? 0.24 : 0.58,
+          metalness: family === 'can' ? 0.38 : 0.03,
+          transparent: family === 'transparent_pulse_bag' || family === 'drinking_glass',
+          opacity: family === 'transparent_pulse_bag' ? 0.88 : 1,
         });
         if (tex) disposables.push(tex);
         disposables.push(bodyMat);
 
         let geom: THREE.BufferGeometry;
-        let meshHeight = 0.52;
-        if (product.packagingType === 'bottle' || product.packagingType === 'jar') {
-          meshHeight = product.packagingType === 'bottle' ? 0.62 : 0.42;
-          geom = new THREE.CylinderGeometry(0.16, 0.17, meshHeight, 20);
-        } else if (product.packagingType === 'cake') {
-          meshHeight = 0.34;
-          geom = new THREE.CylinderGeometry(0.32, 0.34, meshHeight, 28);
-        } else if (product.packagingType === 'pastry') {
-          meshHeight = 0.26;
-          geom = new RoundedBoxGeometry(0.36, meshHeight, 0.32, 2, 0.038);
-        } else if (product.packagingType === 'bread') {
-          meshHeight = 0.28;
-          geom = new RoundedBoxGeometry(0.54, meshHeight, 0.31, 2, 0.09);
-        } else if (product.packagingType === 'notebook') {
-          meshHeight = 0.6;
-          geom = new RoundedBoxGeometry(0.37, meshHeight, 0.09, 2, 0.02);
-        } else if (product.packagingType === 'pouch') {
-          meshHeight = 0.56;
-          geom = new RoundedBoxGeometry(product.weightOrUnit === '5 kg' ? 0.55 : 0.41, meshHeight, 0.19, 2, 0.055);
+        let meshHeight = 0.5;
+        let width = 0.4;
+        let depth = 0.26;
+        if (family === 'pen' || family === 'pencil') {
+          meshHeight = 0.68; width = 0.075; depth = 0.075;
+          geom = new THREE.CylinderGeometry(family === 'pencil' ? 0.034 : 0.04, 0.04, meshHeight, family === 'pencil' ? 6 : 12);
+        } else if (family === 'ruler') {
+          meshHeight = 0.58; width = 0.1; depth = 0.035;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 2, 0.01);
+        } else if (family === 'notebook' || family === 'spiral_notebook' || family === 'pencil_case') {
+          meshHeight = family === 'pencil_case' ? 0.22 : 0.58; width = family === 'pencil_case' ? 0.52 : 0.42; depth = 0.1;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 2, 0.025);
+        } else if (family === 'fruit' || family === 'vegetable') {
+          meshHeight = 0.35; width = 0.34; depth = 0.31;
+          geom = family === 'fruit' ? new THREE.SphereGeometry(0.19, 18, 14) : new THREE.CapsuleGeometry(0.12, 0.22, 4, 10);
+        } else if (family === 'bottle' || family === 'oil_bottle' || family === 'cleaning_bottle') {
+          meshHeight = family === 'oil_bottle' ? 0.69 : 0.62; width = family === 'oil_bottle' ? 0.32 : 0.24; depth = width * 0.85;
+          geom = family === 'oil_bottle'
+            ? new THREE.CylinderGeometry(0.16, 0.19, meshHeight, 20)
+            : new THREE.CylinderGeometry(0.13, 0.16, meshHeight, 20);
+        } else if (family === 'jar' || family === 'can') {
+          meshHeight = family === 'can' ? 0.4 : 0.42; width = 0.31; depth = 0.31;
+          geom = new THREE.CylinderGeometry(0.15, 0.16, meshHeight, 24);
+        } else if (family === 'coffee_cup' || family === 'drinking_glass') {
+          meshHeight = 0.34; width = 0.32; depth = 0.32;
+          geom = new THREE.CylinderGeometry(family === 'coffee_cup' ? 0.15 : 0.12, 0.17, meshHeight, 20);
+        } else if (family === 'cake' || family === 'plate_meal' || family === 'bowl_meal') {
+          meshHeight = family === 'cake' ? 0.34 : 0.2; width = 0.6; depth = 0.52;
+          geom = family === 'bowl_meal' ? new THREE.SphereGeometry(0.29, 20, 12, 0, Math.PI * 2, 0.15, Math.PI * 0.45)
+            : new THREE.CylinderGeometry(0.3, 0.32, meshHeight, 28);
+        } else if (family === 'pastry' || family === 'bread') {
+          meshHeight = family === 'bread' ? 0.3 : 0.25; width = family === 'bread' ? 0.55 : 0.37; depth = 0.31;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 3, family === 'bread' ? 0.13 : 0.07);
+        } else if (family === 'sandwich' || family === 'burger') {
+          meshHeight = 0.35; width = family === 'burger' ? 0.38 : 0.52; depth = family === 'burger' ? 0.34 : 0.3;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 3, 0.12);
+        } else if (family === 'soap_bar' || family === 'chocolate_bar' || family === 'eraser') {
+          meshHeight = family === 'eraser' ? 0.16 : 0.23; width = family === 'chocolate_bar' ? 0.32 : 0.38; depth = 0.2;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 3, 0.04);
+        } else if (family === 'spice_sachet' || family === 'standup_pouch' || family === 'transparent_pulse_bag' || family === 'flexible_bag' || family === 'snack_bag' || family === 'milk_carton' || family === 'carton' || family === 'generic_pack' || family === 'electronics_accessory' || family === 'geometry_box' || family === 'calculator' || family === 'sharpener' || family === 'toothpaste_tube') {
+          const largeBag = family === 'flexible_bag' && /5\s?kg/i.test(product.weightOrUnit);
+          meshHeight = family === 'spice_sachet' ? 0.37 : largeBag ? 0.67 : 0.52;
+          width = family === 'spice_sachet' ? 0.27 : largeBag ? 0.54 : 0.4;
+          depth = family === 'milk_carton' || family === 'carton' ? 0.26 : 0.2;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 3, family === 'spice_sachet' ? 0.025 : 0.055);
+        } else if (family === 'food_tray') {
+          meshHeight = 0.24; width = 0.55; depth = 0.38;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 3, 0.05);
         } else {
-          meshHeight = 0.52;
-          geom = new THREE.BoxGeometry(0.4, meshHeight, 0.26);
+          meshHeight = dimensions.height; width = dimensions.width; depth = dimensions.depth;
+          geom = new RoundedBoxGeometry(width, meshHeight, depth, 2, 0.035);
         }
         disposables.push(geom);
 
@@ -408,38 +453,55 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
         mesh.userData = { product };
         pGroup.add(mesh);
 
+        // Lightweight shape cues distinguish individual product families without a
+        // bundled third-party asset library or a separate scene per product.
+        if (family === 'pen') {
+          const capGeo = new THREE.CylinderGeometry(0.043, 0.04, 0.1, 12);
+          const capMat = new THREE.MeshStandardMaterial({ color: product.accentColor, roughness: 0.32 });
+          const cap = new THREE.Mesh(capGeo, capMat); cap.position.y = meshHeight / 2 - 0.045; pGroup.add(cap);
+          disposables.push(capGeo, capMat);
+        } else if (family === 'pencil') {
+          const tipGeo = new THREE.ConeGeometry(0.04, 0.1, 6);
+          const tipMat = new THREE.MeshStandardMaterial({ color: '#D9B98B', roughness: 0.82 });
+          const leadGeo = new THREE.ConeGeometry(0.012, 0.035, 5);
+          const leadMat = new THREE.MeshStandardMaterial({ color: '#333333' });
+          const tip = new THREE.Mesh(tipGeo, tipMat); tip.rotation.z = Math.PI; tip.position.y = -meshHeight / 2 - 0.045;
+          const lead = new THREE.Mesh(leadGeo, leadMat); lead.rotation.z = Math.PI; lead.position.y = -meshHeight / 2 - 0.105;
+          pGroup.add(tip, lead); disposables.push(tipGeo, tipMat, leadGeo, leadMat);
+        } else if (family === 'notebook' || family === 'spiral_notebook') {
+          const pagesGeo = new THREE.BoxGeometry(width * 0.92, meshHeight * 0.92, 0.035);
+          const pagesMat = new THREE.MeshStandardMaterial({ color: '#F9F6ED', roughness: 0.9 });
+          const pages = new THREE.Mesh(pagesGeo, pagesMat); pages.position.z = depth / 2 + 0.017; pGroup.add(pages);
+          disposables.push(pagesGeo, pagesMat);
+        } else if (family === 'coffee_cup') {
+          const handleGeo = new THREE.TorusGeometry(0.105, 0.025, 8, 16, Math.PI * 1.65);
+          const handle = new THREE.Mesh(handleGeo, bodyMat); handle.position.set(width * 0.48, 0, 0); handle.rotation.z = -Math.PI / 2; pGroup.add(handle);
+          disposables.push(handleGeo);
+        } else if (family === 'cake') {
+          const topGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.05, 24);
+          const topMat = new THREE.MeshStandardMaterial({ color: product.accentColor || '#FCE7D5', roughness: 0.5 });
+          const top = new THREE.Mesh(topGeo, topMat); top.position.y = meshHeight / 2 + 0.025; pGroup.add(top);
+          const plateGeo = new THREE.CylinderGeometry(0.38, 0.4, 0.025, 28);
+          const plateMat = new THREE.MeshStandardMaterial({ color: '#F5F0E6', roughness: 0.34 });
+          const plate = new THREE.Mesh(plateGeo, plateMat); plate.position.y = -meshHeight / 2; pGroup.add(plate);
+          disposables.push(topGeo, topMat, plateGeo, plateMat);
+        } else if (family === 'plate_meal' || family === 'bowl_meal' || family === 'burger' || family === 'sandwich') {
+          const accentGeo = family === 'burger' || family === 'sandwich'
+            ? new THREE.BoxGeometry(width * 0.82, 0.045, depth * 0.78)
+            : new THREE.CylinderGeometry(width * 0.35, width * 0.34, 0.09, 20);
+          const accentMat = new THREE.MeshStandardMaterial({ color: product.accentColor || '#7C9B52', roughness: 0.76 });
+          const accent = new THREE.Mesh(accentGeo, accentMat); accent.position.y = family === 'burger' || family === 'sandwich' ? 0.015 : meshHeight / 2 + 0.045; pGroup.add(accent);
+          disposables.push(accentGeo, accentMat);
+        }
+
         // Add bottle cap or cake cherry/topper accent for realism
-        if (product.packagingType === 'bottle') {
-          const capGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.1, 16);
+        if (family === 'bottle' || family === 'oil_bottle' || family === 'cleaning_bottle') {
+          const capGeo = new THREE.CylinderGeometry(0.075, 0.09, 0.09, 16);
           const capMat = new THREE.MeshStandardMaterial({ color: product.accentColor || '#EF4444', roughness: 0.3 });
           const cap = new THREE.Mesh(capGeo, capMat);
           cap.position.y = meshHeight / 2 + 0.04;
           pGroup.add(cap);
           disposables.push(capGeo, capMat);
-        } else if (product.packagingType === 'cake') {
-          const topGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.05, 24);
-          const topMat = new THREE.MeshStandardMaterial({ color: product.accentColor || '#FFF1F2', roughness: 0.4 });
-          const top = new THREE.Mesh(topGeo, topMat);
-          top.position.y = meshHeight / 2 + 0.025;
-          pGroup.add(top);
-          disposables.push(topGeo, topMat);
-          const fillingGeo = new THREE.CylinderGeometry(0.326, 0.327, 0.027, 28);
-          const filling = new THREE.Mesh(fillingGeo, topMat);
-          filling.position.y = -0.025;
-          const plateGeo = new THREE.CylinderGeometry(0.40, 0.39, 0.023, 28);
-          const plateMat = new THREE.MeshStandardMaterial({ color: '#F3E4CD', roughness: 0.22 });
-          const plate = new THREE.Mesh(plateGeo, plateMat);
-          plate.position.y = -meshHeight / 2;
-          const toppingGeo = new THREE.SphereGeometry(0.038, 12, 8);
-          const toppingMat = new THREE.MeshStandardMaterial({ color: product.id.includes('forest') ? '#A81E37' : product.primaryColor, roughness: 0.32 });
-          for (let i = 0; i < 8; i++) {
-            const topping = new THREE.Mesh(toppingGeo, toppingMat);
-            const angle = i * Math.PI / 4;
-            topping.position.set(Math.cos(angle) * 0.22, meshHeight / 2 + 0.066, Math.sin(angle) * 0.22);
-            pGroup.add(topping);
-          }
-          pGroup.add(filling, plate);
-          disposables.push(fillingGeo, plateGeo, plateMat, toppingGeo, toppingMat);
         }
 
         const baseY = shelfTopY + meshHeight / 2;
@@ -472,6 +534,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       const dy = e.clientY - startY;
       movedDist = Math.max(movedDist, Math.hypot(dx, dy));
       tiltYRef.current = THREE.MathUtils.clamp(-dy * 0.0025, -0.25, 0.25);
+      requestFrameRef.current?.();
     };
     const onPointerUp = (e: PointerEvent) => {
       if (!pointerDown) return;
@@ -500,6 +563,7 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
     };
     const onWheel = (e: WheelEvent) => {
       zoomZRef.current = THREE.MathUtils.clamp(zoomZRef.current + e.deltaY * 0.002, 3.2, 6.4);
+      requestFrameRef.current?.();
     };
 
     const canvasEl = renderer.domElement;
@@ -516,16 +580,25 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      requestFrameRef.current?.();
     };
     window.addEventListener('resize', onResize);
 
-    // Smooth damped render loop
+    // Demand-based render loop: keep frames while camera movement is settling,
+    // then pause the renderer until an interaction or resize requests another.
     let animId = 0;
-    const startedAt = performance.now();
-    const animate = () => {
+    let disposed = false;
+    const scheduleFrame = () => {
+      if (disposed || document.hidden || animId) return;
       animId = requestAnimationFrame(animate);
-      const t = (performance.now() - startedAt) / 1000;
+    };
+    requestFrameRef.current = scheduleFrame;
+    const animate = () => {
+      animId = 0;
       const lerp = prefersReducedMotion ? 1 : 0.12;
+      const beforeX = camera.position.x;
+      const beforeZ = camera.position.z;
+      const beforeY = camera.position.y;
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetXRef.current, lerp);
       camera.position.z = THREE.MathUtils.lerp(camera.position.z, zoomZRef.current, lerp);
       camera.position.y = THREE.MathUtils.lerp(camera.position.y, (isBakery ? 1.75 : 1.9) + tiltYRef.current, lerp);
@@ -537,8 +610,8 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       productGroups.forEach(({ group, baseY }, pid) => {
         if (pid === selId) {
           foundSelected = true;
-          group.position.y = prefersReducedMotion ? baseY + 0.06 : baseY + 0.06 + Math.sin(t * 4) * 0.025;
-          group.rotation.y = prefersReducedMotion ? 0 : Math.sin(t * 1.8) * 0.14;
+          group.position.y = baseY + 0.06;
+          group.rotation.y = 0.08;
           const worldPos = new THREE.Vector3();
           group.getWorldPosition(worldPos);
           highlightRing.position.set(worldPos.x, baseY - 0.16, worldPos.z);
@@ -551,11 +624,24 @@ export const VirtualStore3D: React.FC<VirtualStore3DProps> = ({
       if (!foundSelected) highlightRing.visible = false;
 
       renderer.render(scene, camera);
+      if (Math.abs(camera.position.x - targetXRef.current) > 0.008 ||
+        Math.abs(camera.position.z - zoomZRef.current) > 0.008 ||
+        Math.abs(camera.position.y - ((isBakery ? 1.75 : 1.9) + tiltYRef.current)) > 0.008 ||
+        Math.abs(beforeX - camera.position.x) > 0.008 || Math.abs(beforeZ - camera.position.z) > 0.008 ||
+        Math.abs(beforeY - camera.position.y) > 0.008) scheduleFrame();
     };
-    animate();
+    const onVisibility = () => {
+      if (document.hidden && animId) { cancelAnimationFrame(animId); animId = 0; }
+      else scheduleFrame();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    scheduleFrame();
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(animId);
+      if (requestFrameRef.current === scheduleFrame) requestFrameRef.current = null;
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
       canvasEl.removeEventListener('pointerdown', onPointerDown);
       canvasEl.removeEventListener('pointermove', onPointerMove);

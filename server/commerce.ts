@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
 import { requireFirebaseUser } from './phoneAuth';
 import { CommerceError, commerceAccessRouter, commerceRoute, demoData, isDemoMarketplaceEnabled, requireCommerceAdmin, requireDemo } from './commerceAccess';
@@ -9,6 +9,7 @@ import { calculateBill, EARNINGS_CLEARANCE_MS, stripUndefinedDeep } from '../src
 import { DEFAULT_PRICING_CONFIG, type CartItem, type CommerceProduct, type CommerceStore,
   type DeliveryOpportunity, type OrderRecord, type OrderStatus, type PartnerProfile, type SelectedCustomization } from '../src/types/commerce';
 import { resolveMarketplaceConfig } from './marketplaceConfig';
+import { pageOrderedRecords } from '../src/services/catalogPagination';
 
 type Order = OrderRecord & {
   pickupPin?: string; pickupPinAttempts: number; paymentCreationAt?: number;
@@ -62,11 +63,21 @@ commerceRouter.get('/stores/:storeId/products', commerceRoute(async (req, res) =
   const storeSnapshot = await root.collection('stores').doc(storeId).get();
   const store = storeSnapshot.exists ? { ...storeSnapshot.data(), id: storeSnapshot.id } as CommerceStore : undefined;
   if (!isPublicDemoStore(store)) throw new CommerceError(404, 'Demo store not found.');
-  const snapshot = await root.collection('products').where('storeId', '==', storeId)
-    .where('isDemo', '==', true).where('publicListing', '==', true).get();
-  const products = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as CommerceProduct))
+  const requestedLimit = Number(req.query.limit ?? 100);
+  if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100) {
+    throw new CommerceError(400, 'Product page limit must be from 1 to 100.');
+  }
+  const cursor = typeof req.query.cursor === 'string' ? commerceId(req.query.cursor) : undefined;
+  let query = root.collection('products').where('storeId', '==', storeId)
+    .where('isDemo', '==', true).where('publicListing', '==', true)
+    .orderBy(FieldPath.documentId());
+  if (cursor) query = query.startAfter(cursor);
+  const snapshot = await query.limit(requestedLimit + 1).get();
+  const page = pageOrderedRecords(snapshot.docs, requestedLimit);
+  const pageDocs = page.items;
+  const products = pageDocs.map(doc => ({ ...doc.data(), id: doc.id } as CommerceProduct))
     .sort((a, b) => a.shelfId.localeCompare(b.shelfId) || a.shelfSlot - b.shelfSlot);
-  return res.json({ products });
+  return res.json({ products, nextCursor: page.nextCursor });
 }));
 
 export function notify(tx: Transaction, root: Root, uid: string) {

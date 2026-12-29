@@ -38,8 +38,8 @@ function buildLiveDeploymentManifest(): UpdateManifest {
     updateType: 'web',
     mandatory: false,
     releaseNotes: [
-      'Repairs marketplace configuration, demo store details, and catalog loading.',
-      'Adds backend-verified demo checkout pricing and clearer update delivery.',
+      'Adds account-scoped baskets and a dedicated cart review screen.',
+      'Improves marketplace product previews, catalogue browsing, and 3D shelf performance.',
     ],
     status: 'published',
   };

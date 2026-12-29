@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from './AuthContext';
+import { readScopedCart, writeScopedCart } from './cartStorage';
 import { calculateBill } from '../utils/commercePricing';
 import {
   DEFAULT_PRICING_CONFIG,
@@ -9,8 +11,6 @@ import {
   type MerchantCart,
   type SelectedCustomization,
 } from '../types/commerce';
-
-const STORAGE_KEY = 'myjpg_commerce_cart_v1';
 
 interface PendingConflict {
   store: CommerceStore;
@@ -43,33 +43,34 @@ function makeCustomizationKey(customizations?: SelectedCustomization[]): string 
     .join('|');
 }
 
-function readInitialCart(): MerchantCart | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as MerchantCart;
-    if (!parsed || typeof parsed.storeId !== 'string' || !Array.isArray(parsed.items)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, setCart] = useState<MerchantCart | null>(readInitialCart);
+  const { firebaseUser, isLoading: authLoading } = useAuth();
+  const uid = firebaseUser?.uid || null;
+  const [cart, setCart] = useState<MerchantCart | null>(() => readScopedCart(null, localStorage));
+  const [loadedOwner, setLoadedOwner] = useState<string | null>(null);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
 
   useEffect(() => {
-    try {
-      if (!cart || cart.items.length === 0) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
-      }
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [cart]);
+    if (authLoading) return;
+    setCart(readScopedCart(uid, localStorage));
+    setLoadedOwner(uid);
+    setConflict(null);
+  }, [uid, authLoading]);
+
+  useEffect(() => {
+    if (authLoading || loadedOwner !== uid) return;
+    writeScopedCart(uid, cart, localStorage);
+  }, [cart, uid, loadedOwner, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    const key = `myjpg_commerce_cart_v2:${uid || 'guest'}`;
+    const syncStorage = (event: StorageEvent) => {
+      if (event.key === key) setCart(readScopedCart(uid, localStorage));
+    };
+    window.addEventListener('storage', syncStorage);
+    return () => window.removeEventListener('storage', syncStorage);
+  }, [uid, authLoading]);
 
   const applyAdd = useCallback((
     current: MerchantCart | null,

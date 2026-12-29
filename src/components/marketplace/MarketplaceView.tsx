@@ -9,7 +9,10 @@ import { calculateHaversineDistance, JALPAIGURI_CITY_BOUNDARY } from '../../util
 import { marketWrite, publicMarket, publicMedia, isCurrentBusiness, MarketplaceReadError, watchPublicMarketplace } from '../../services/marketplace';
 import type { BusinessType, PublicBusiness, PublicBusinessPage } from '../../types/marketplace';
 import { BusinessArtwork } from './BusinessArtwork';
-import { commerceFetch, useCommerce } from '../../context/CommerceContext';
+import { commerceFetch, useCommerce, useDemoProducts } from '../../context/CommerceContext';
+import { useCart } from '../../context/CartContext';
+import { formatPaise } from '../../utils/commercePricing';
+import type { CommerceProduct, CommerceStore } from '../../types/commerce';
 
 export const control = 'min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 disabled:opacity-50 dark:border-white/20 dark:bg-slate-800';
 export const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-sky-700 px-4 py-2 text-sm font-bold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-500 disabled:opacity-50';
@@ -126,12 +129,57 @@ export function BusinessCard({ business, detailed = false, saved, toggle }: {
         </div>
       </div>}
       <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
-        {!detailed && <button type="button" className={primary} onClick={openDetail}>{business.isDemo ? 'Enter demo store' : isBengali ? 'বিবরণ' : 'Details'}</button>}
+        {!detailed && <button type="button" className={primary} onClick={openDetail}>{business.isDemo ? 'Shop Now' : isBengali ? 'বিবরণ' : 'Details'}</button>}
         <a className={`${control} inline-flex items-center gap-1.5`} href={directions} target="_blank" rel="noreferrer"><Navigation size={16}/>{isBengali ? 'পথ' : 'Directions'}</a>
         {business.menu && <a className={control} href={publicMedia(business.id, business.menu)} target="_blank" rel="noreferrer">{isBengali ? 'মেনু' : 'View Menu'}</a>}
         <button type="button" aria-pressed={saved} aria-label="Save · সেভ করুন" className={control} onClick={toggle}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'}/></button>
         <ShareBusiness business={business}/>
       </div>
+    </div>
+  </article>;
+}
+
+function DemoMarketplaceCard({ store, food, onOpen }: { store: CommerceStore; food: boolean; onOpen: () => void }) {
+  const { products, ready } = useDemoProducts(store.id);
+  const { addToCart, getProductQuantity } = useCart();
+  const [notice, setNotice] = useState('');
+  const featured = products.filter(product => product.available && product.stock > 0 && !product.isRegulated).slice(0, 5);
+  const add = (product: CommerceProduct) => {
+    if (addToCart(store, product)) setNotice(`${product.name} added`);
+    else setNotice('Could not add: check stock or the current merchant basket.');
+  };
+  return <article className={`${panel} min-w-0 overflow-hidden`}>
+    <div className="flex items-stretch gap-3 p-3">
+      <button type="button" onClick={onOpen} aria-label={`Open ${store.name}`} className="relative h-[76px] w-[84px] shrink-0 overflow-hidden rounded-xl bg-amber-50 dark:bg-slate-800">
+        <BusinessArtwork category={store.category} food={food}/>
+      </button>
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+        <p className="truncate text-[15px] font-extrabold">{store.name}</p>
+        <p className="mt-0.5 truncate text-xs text-slate-600 dark:text-slate-300">{store.category} · {store.locality}</p>
+        <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Demo · Test orders only · {store.isOpen ? 'Open' : 'Closed'}</p>
+      </button>
+      <button type="button" onClick={onOpen} disabled={!store.isOpen} className="min-h-10 self-center rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white disabled:opacity-50">{food ? 'View menu' : 'Shop Now'}</button>
+    </div>
+    <div className="border-t border-slate-100 px-3 py-2.5 dark:border-white/10">
+      <p className="mb-2 text-[11px] font-bold text-slate-500 dark:text-slate-300">Available products · selected from this store’s catalogue</p>
+      <div className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+        {featured.map(product => {
+          const qty = getProductQuantity(product.id);
+          return <article key={product.id} className="w-[126px] shrink-0 snap-start rounded-xl bg-slate-50 p-2 dark:bg-white/5">
+            <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`View ${product.name} in ${store.name}`}>
+              <p className="line-clamp-2 min-h-8 text-xs font-bold">{product.name}</p>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-300">{product.weightOrUnit}</p>
+              <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">{formatPaise(product.pricePaise)}{product.mrpPaise && product.mrpPaise > product.pricePaise && <span className="ml-1 text-[10px] font-normal text-slate-500 line-through">{formatPaise(product.mrpPaise)}</span>}</p>
+            </button>
+            <button type="button" disabled={!store.isOpen} onClick={() => add(product)} className="mt-1 min-h-9 w-full rounded-lg border border-emerald-600 bg-white text-xs font-extrabold text-emerald-700 disabled:opacity-40 dark:bg-emerald-950/30 dark:text-emerald-300" aria-label={`Add ${product.name} to basket`}>
+              {qty > 0 ? `${qty} in basket · +` : 'ADD'}
+            </button>
+          </article>;
+        })}
+        {!ready && <p className="py-4 text-xs text-slate-500">Loading catalogue…</p>}
+        {ready && featured.length === 0 && <p className="py-4 text-xs text-slate-500">No available products in this demo catalogue.</p>}
+      </div>
+      {notice && <p role="status" className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-300">{notice}</p>}
     </div>
   </article>;
 }
@@ -330,20 +378,8 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
           {['', ...new Set([...(current?.categories ?? []), ...stores.map(store => store.category), ...(category ? [category] : [])])].map(value => <button type="button" key={value} className={`shrink-0 ${category === value ? primary : control}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPages(1); }}>{value || (isBengali ? 'সব' : 'All')}</button>)}
         </div>
       </>}
-      {visibleStores.length > 0 && <section aria-label="Commerce test stores" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {visibleStores.map(store => <article key={store.id} className={`${panel} overflow-hidden`}>
-          <div className="relative h-36 overflow-hidden">
-            <BusinessArtwork category={store.category} food={type === 'food'}/>
-          </div>
-          <div className="space-y-2 p-4">
-            <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Demo Store — Test Orders Only · {store.locality} · {store.isOpen ? 'Open' : 'Closed'}</p>
-            <h2 className="text-lg font-bold">{store.name}</h2>
-            <p className="text-sm">{store.category}</p>
-            <button type="button" className={primary} onClick={() => navigate('virtual-store', { storeId: store.id })}>
-              {type === 'shop' ? 'Shop in 3D' : 'View Menu & 3D Counter'}
-            </button>
-          </div>
-        </article>)}
+      {visibleStores.length > 0 && <section aria-label="Demo catalogue stores" className="grid grid-cols-1 gap-2.5">
+        {visibleStores.map(store => <DemoMarketplaceCard key={store.id} store={store} food={type === 'food'} onOpen={() => navigate('virtual-store', { storeId: store.id })}/>)}
       </section>}
       {mode === 'map' && <BusinessMap places={uniqueListings} onSelect={detail}/>}
       {uniqueListings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
