@@ -18,18 +18,40 @@ export function adminServices() {
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || appletConfig.projectId;
   const databaseId =
     process.env.FIREBASE_DATABASE_ID?.trim() || appletConfig.firestoreDatabaseId || '(default)';
+  const serviceAccountJson = process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON?.trim();
+  let serviceAccountCredential: ReturnType<typeof cert> | undefined;
+  if (serviceAccountJson) {
+    let serviceAccount: { project_id?: string; client_email?: string; private_key?: string };
+    try {
+      serviceAccount = JSON.parse(serviceAccountJson);
+    } catch {
+      throw new Error('FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.');
+    }
+    if (serviceAccount.project_id && serviceAccount.project_id !== projectId) {
+      throw new Error('Firebase Admin service-account project does not match FIREBASE_PROJECT_ID.');
+    }
+    const privateKey = normalizePrivateKey(serviceAccount.private_key);
+    if (!privateKey || !serviceAccount.client_email) {
+      throw new Error('Firebase Admin service-account JSON is missing client_email or private_key.');
+    }
+    serviceAccountCredential = cert({
+      projectId,
+      clientEmail: serviceAccount.client_email,
+      privateKey,
+    });
+  }
   const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);
   const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim();
 
   const app = getApps().find(app => app.name === 'myjpg-server') || initializeApp({
     projectId,
-    credential: privateKey && clientEmail
+    credential: serviceAccountCredential || (privateKey && clientEmail
       ? cert({
           projectId,
           clientEmail,
           privateKey,
         })
-      : applicationDefault(),
+      : applicationDefault()),
   }, 'myjpg-server');
   const db = databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
   if (!(db as any).__myjpgIgnoreUndefinedConfigured) {
