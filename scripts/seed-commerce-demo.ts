@@ -32,7 +32,17 @@ await db.runTransaction(async transaction => {
     }, { merge: true });
   });
   transaction.set(root.collection('settings').doc('marketplace'), {
+    configVersion: 1,
+    shopsAvailable: true,
+    foodCafesAvailable: true,
     demoListingsEnabled: true,
+    demoOrderingAvailable: true,
+    cashOnDeliveryAvailable: true,
+    razorpayTestPaymentsAvailable: true,
+    platformFeePaise: 1_000,
+    standardDeliveryPaise: 3_000,
+    freeDeliveryThresholdPaise: 29_900,
+    realOrderingAvailable: false,
     updatedAt: now,
     catalogVersion: 1,
     source: 'idempotent-demo-seed',

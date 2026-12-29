@@ -13,7 +13,7 @@ export class CommerceError extends Error {
 }
 
 export function commerceEnabled() {
-  const project = process.env.FIREBASE_PROJECT_ID?.trim();
+  const project = process.env.FIREBASE_PROJECT_ID?.trim() || production.projectId;
   const emulated = process.env.NODE_ENV === 'test' && Boolean(
     process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST,
   );

@@ -285,8 +285,11 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
     (!category || store.category === category) &&
     query.trim().toLowerCase().split(/\s+/).every(term => [store.name, store.category, store.locality, ...store.shelves.map(shelf => shelf.label)]
       .join(' ').toLowerCase().includes(term)));
-  const active = Boolean(current?.count || stores.length);
-  const confirmedEmpty = !loading && !error && Boolean(current) && !current?.count && !stores.length &&
+  const demoListingCount = uniqueListings.filter(entry => entry.isDemo).length + visibleStores.length;
+  const registeredListingCount = uniqueListings.filter(entry => !entry.isDemo).length;
+  const visibleBusinessCount = demoListingCount + registeredListingCount;
+  const active = visibleBusinessCount > 0;
+  const confirmedEmpty = !loading && !error && Boolean(current) && !visibleBusinessCount &&
     commerce.ready && (!commerce.active || commerce.catalogReady);
 
   return <main className={`${frame} marketplace-screen flex min-h-full flex-col`} data-hidden={hidden}>
@@ -295,14 +298,21 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
       {active && <>
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{type === 'shop' ? 'আপনার এলাকার দোকান' : 'আপনার এলাকার ক্যাফে ও খাবার'}</p>
         <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={16}/>{locality}</button>
-        <p role="status" className="text-sm">{Math.max(0, (current?.count ?? 0) + stores.length - listings.filter(entry => entry.isDemo).length)} {isBengali ? 'টি ব্যবসা, ডেমো স্টোরসহ' : 'businesses, including clearly labelled demo stores'}</p>
+        <p role="status" className="text-sm">{isBengali
+          ? `${visibleBusinessCount} টি ব্যবসা (${registeredListingCount} নিবন্ধিত, ${demoListingCount} ডেমো)`
+          : `${visibleBusinessCount} businesses · ${registeredListingCount} registered · ${demoListingCount} demo`}</p>
       </>}
     </MarketHeader>
     {!active && !confirmedEmpty && !error && !commerce.catalogError &&
       <p role="status" className="p-4 text-sm">Checking registered listings · নিবন্ধিত তালিকা খোঁজা হচ্ছে</p>}
-    {(error || commerce.catalogError) && <div role="alert" className={`${panel} marketplace-enter space-y-3 p-5`}>
-      <WifiOff className="text-sky-600" size={24}/><p>{error || commerce.catalogError}</p><button type="button" className={control} onClick={() => { setRetry(n => n + 1); commerce.retryCatalog(); }}>Retry · আবার চেষ্টা করুন</button>
+    {(error || commerce.catalogError) && <div role="alert" className={visibleBusinessCount
+      ? 'flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200'
+      : `${panel} marketplace-enter space-y-3 p-5`}>
+      <WifiOff className="shrink-0 text-sky-600" size={visibleBusinessCount ? 16 : 24}/>
+      <p className="min-w-0 flex-1">{error || commerce.catalogError}</p>
+      <button type="button" className={visibleBusinessCount ? 'min-h-9 rounded-lg px-2 font-semibold underline' : control} onClick={() => { setRetry(n => n + 1); commerce.retryCatalog(); }}>Retry · আবার চেষ্টা করুন</button>
     </div>}
+    {commerce.catalogNotice && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{commerce.catalogNotice}</p>}
     {confirmedEmpty && <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
       <Store className="mx-auto text-sky-600" size={30}/>
       <h2 className="text-lg font-bold">{isBengali ? 'এখন কোনো তালিকা নেই' : 'No listings available right now'}</h2>

@@ -61,6 +61,10 @@ export const CheckoutView: React.FC = () => {
     setQuote(null);
     setQuoteError('');
     if (!commerce.active || !cart) return;
+    if (!commerce.demoOrderingAvailable) {
+      setQuoteError('The bundled demo catalogue is browse-only while the backend is unavailable. Your cart stays saved.');
+      return;
+    }
     if (!firebaseUser || firebaseUser.isAnonymous) {
       setQuoteError('Sign in to place a demo test order. Browsing stays available as a guest.');
       return;
@@ -72,7 +76,7 @@ export const CheckoutView: React.FC = () => {
       if (!controller.signal.aborted) setQuoteError(err.message);
     });
     return () => controller.abort();
-  }, [cart, coupon, commerce.active, currentStore?.isOpen, inventory.products, retry, firebaseUser?.uid]);
+  }, [cart, coupon, commerce.active, commerce.demoOrderingAvailable, currentStore?.isOpen, inventory.products, retry, firebaseUser?.uid]);
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -94,6 +98,7 @@ export const CheckoutView: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
+      if (!commerce.demoOrderingAvailable) throw new Error('Demo checkout is unavailable while the backend connection is down. Your cart stays saved.');
       if (!quote || !address.trim()) throw new Error('Enter your delivery address and review the order total.');
       const { order } = await commerceFetch<{ order: OrderRecord }>('/api/commerce/orders', {
         storeId: cart.storeId, items: cart.items, paymentMethod, coupon, expectedTotalPaise: quote.bill.totalPayablePaise,
@@ -245,6 +250,7 @@ export const CheckoutView: React.FC = () => {
         {/* 4. Bill Details */}
         <section className="rounded-2xl border border-white/10 bg-[#0D2136] p-4 space-y-2.5 text-sm">
           <h2 className="text-base font-extrabold">Bill details</h2>
+          {!quote && <p className="rounded-lg bg-amber-950/60 p-2 text-xs text-amber-200">Shown totals are estimates until the backend returns an order quote. No order can be placed without a verified quote.</p>}
           <div className="flex justify-between text-slate-300">
             <span>{cart.isDemo ? 'Demo cart subtotal' : 'Item subtotal'}</span>
             <span className="font-semibold text-white">{formatPaise(bill.subtotalPaise)}</span>
@@ -327,6 +333,7 @@ export const CheckoutView: React.FC = () => {
         </section>
 
         {quoteError && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-sm">{quoteError} <button type="button" onClick={() => setRetry(value => value + 1)} className="font-bold underline">Retry</button></p>}
+        {!commerce.demoOrderingAvailable && <p role="status" className="rounded-xl bg-slate-800 p-3 text-sm text-slate-200">Demo ordering is currently disabled. You can browse listings and keep your cart for later.</p>}
         {commerce.active && (!firebaseUser || firebaseUser.isAnonymous) && <button type="button" className="min-h-11 rounded-xl bg-sky-700 px-4 font-bold" onClick={() => navigate('auth')}>Sign in to place a test order</button>}
         {error && (
           <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-3 text-xs font-semibold text-rose-200">

@@ -3,11 +3,12 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { adminServices } from './firebaseAdmin';
 import { requireFirebaseUser } from './phoneAuth';
-import { CommerceError, commerceAccessRouter, commerceRoute, demoData, requireCommerceAdmin, requireDemo } from './commerceAccess';
+import { CommerceError, commerceAccessRouter, commerceRoute, demoData, isDemoMarketplaceEnabled, requireCommerceAdmin, requireDemo } from './commerceAccess';
 import { DEMO_PRODUCTS, DEMO_STORES, DEMO_PARTNER_PROFILE } from './commerceDemoData';
 import { calculateBill, EARNINGS_CLEARANCE_MS, stripUndefinedDeep } from '../src/utils/commercePricing';
 import { DEFAULT_PRICING_CONFIG, type CartItem, type CommerceProduct, type CommerceStore,
   type DeliveryOpportunity, type OrderRecord, type OrderStatus, type PartnerProfile, type SelectedCustomization } from '../src/types/commerce';
+import { resolveMarketplaceConfig } from './marketplaceConfig';
 
 type Order = OrderRecord & {
   pickupPin?: string; pickupPinAttempts: number; paymentCreationAt?: number;
@@ -23,6 +24,50 @@ export function commerceId(value: unknown): string {
   if (typeof value !== 'string' || !/^[\w-]{1,100}$/.test(value)) throw new CommerceError(400, 'Invalid record identifier.');
   return value;
 }
+
+function isPublicDemoStore(store: CommerceStore | undefined): store is CommerceStore {
+  return store?.isDemo === true && store.isApproved === true && store.publicListing === true &&
+    store.publicationStatus === 'published';
+}
+
+commerceRouter.get('/stores', commerceRoute(async (req, res) => {
+  const root = demoData();
+  if (!await isDemoMarketplaceEnabled(root)) return res.json({ stores: [] });
+  const requestedModule = typeof req.query.module === 'string' ? req.query.module : undefined;
+  if (requestedModule && requestedModule !== 'shop' && requestedModule !== 'food') {
+    throw new CommerceError(400, 'Choose a supported marketplace category.');
+  }
+  const snapshot = await root.collection('stores')
+    .where('isDemo', '==', true).where('publicListing', '==', true).get();
+  const stores = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as CommerceStore))
+    .filter(store => isPublicDemoStore(store) && (!requestedModule || store.module === requestedModule))
+    .sort((a, b) => a.module.localeCompare(b.module) || a.name.localeCompare(b.name));
+  return res.json({ stores });
+}));
+
+commerceRouter.get('/stores/:storeId', commerceRoute(async (req, res) => {
+  const root = demoData();
+  if (!await isDemoMarketplaceEnabled(root)) throw new CommerceError(404, 'Demo store not found.');
+  const storeId = commerceId(req.params.storeId);
+  const snapshot = await root.collection('stores').doc(storeId).get();
+  const store = snapshot.exists ? { ...snapshot.data(), id: snapshot.id } as CommerceStore : undefined;
+  if (!isPublicDemoStore(store)) throw new CommerceError(404, 'Demo store not found.');
+  return res.json({ store });
+}));
+
+commerceRouter.get('/stores/:storeId/products', commerceRoute(async (req, res) => {
+  const root = demoData();
+  if (!await isDemoMarketplaceEnabled(root)) throw new CommerceError(404, 'Demo store not found.');
+  const storeId = commerceId(req.params.storeId);
+  const storeSnapshot = await root.collection('stores').doc(storeId).get();
+  const store = storeSnapshot.exists ? { ...storeSnapshot.data(), id: storeSnapshot.id } as CommerceStore : undefined;
+  if (!isPublicDemoStore(store)) throw new CommerceError(404, 'Demo store not found.');
+  const snapshot = await root.collection('products').where('storeId', '==', storeId)
+    .where('isDemo', '==', true).where('publicListing', '==', true).get();
+  const products = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as CommerceProduct))
+    .sort((a, b) => a.shelfId.localeCompare(b.shelfId) || a.shelfSlot - b.shelfSlot);
+  return res.json({ products });
+}));
 
 export function notify(tx: Transaction, root: Root, uid: string) {
   tx.set(root.collection('signals').doc(uid), { revision: FieldValue.serverTimestamp() });
@@ -81,13 +126,18 @@ async function priceCart(root: Root, tx: Transaction, body: Record<string, any>)
   const storeId = commerceId(body.storeId);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 40) throw new CommerceError(400, 'Add products to your cart.');
   const ids = [...new Set(body.items.map(item => commerceId(item?.productId)))];
-  const [storeDoc, ...docs] = await tx.getAll(root.collection('stores').doc(storeId),
-    ...ids.map(id => root.collection('products').doc(id)));
+  const docs = await tx.getAll(root.collection('stores').doc(storeId),
+    ...ids.map(id => root.collection('products').doc(id)), root.collection('settings').doc('marketplace'));
+  const storeDoc = docs[0];
+  const settingsDoc = docs.at(-1);
+  const productDocs = docs.slice(1, -1);
   const store = storeDoc.data() as CommerceStore | undefined;
   if (!store?.isDemo || !store.isApproved || !store.isOpen || !store.deliveryEnabled) {
     throw new CommerceError(409, 'This test store is closed for orders.');
   }
-  const products = new Map(docs.map(doc => [doc.id, doc.data() as CommerceProduct | undefined]));
+  const marketplaceConfig = resolveMarketplaceConfig(settingsDoc?.data(), paymentConfigured());
+  if (!marketplaceConfig.demoOrderingAvailable) throw new CommerceError(503, 'Demo ordering is unavailable right now.');
+  const products = new Map(productDocs.map(doc => [doc.id, doc.data() as CommerceProduct | undefined]));
   const counts = new Map<string, number>();
   const items: CartItem[] = body.items.map(raw => {
     const product = products.get(raw.productId);
@@ -108,8 +158,8 @@ async function priceCart(root: Root, tx: Transaction, body: Record<string, any>)
   });
   const coupon = typeof body.coupon === 'string' ? body.coupon.trim().toUpperCase() : '';
   if (coupon && coupon !== 'MYJPG20') throw new CommerceError(400, 'That test coupon is invalid.');
-  const bill = calculateBill(items, { ...DEFAULT_PRICING_CONFIG,
-    freeDeliveryThresholdPaise: store.freeDeliveryThresholdPaise ?? DEFAULT_PRICING_CONFIG.freeDeliveryThresholdPaise,
+  const bill = calculateBill(items, { ...DEFAULT_PRICING_CONFIG, ...marketplaceConfig.pricing,
+    freeDeliveryThresholdPaise: store.freeDeliveryThresholdPaise ?? marketplaceConfig.pricing.freeDeliveryThresholdPaise,
     discountPaise: coupon ? 2000 : 0 });
   return { store, items, bill, counts, products };
 }
@@ -335,7 +385,18 @@ commerceRouter.post('/admin/seed', requireFirebaseUser, commerceRoute(async (req
       }
     }
     tx.set(root.collection('settings').doc('marketplace'), {
-      demoListingsEnabled: true, updatedBy: uid, updatedAt: now, catalogVersion: 1,
+      configVersion: 1,
+      shopsAvailable: true,
+      foodCafesAvailable: true,
+      demoListingsEnabled: true,
+      demoOrderingAvailable: true,
+      cashOnDeliveryAvailable: true,
+      razorpayTestPaymentsAvailable: true,
+      platformFeePaise: 1_000,
+      standardDeliveryPaise: 3_000,
+      freeDeliveryThresholdPaise: 29_900,
+      realOrderingAvailable: false,
+      updatedBy: uid, updatedAt: now, catalogVersion: 1,
     }, { merge: true });
   });
   return res.json({ seeded: true, partnerSeeded: Boolean(partner) });

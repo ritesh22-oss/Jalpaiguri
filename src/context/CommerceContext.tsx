@@ -1,13 +1,22 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { isUnsupportedApi, recordBackendFailure } from '../lib/backendDiagnostics';
 import { authenticatedFetch, db } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import type { CommerceProduct, CommerceStore } from '../types/commerce';
+import {
+  DEFAULT_MARKETPLACE_CONFIG,
+  type CommerceProduct,
+  type CommerceStore,
+  type MarketplaceConfig,
+} from '../types/commerce';
 
 type Role = 'admin' | 'customer' | 'partner';
 type Session = { role: Role | null; active: boolean };
 export const demoRoot = doc(db, 'commerceDemos', 'catalog');
+
+export class CommerceApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 export async function commerceFetch<T>(path: string, body?: object, method = body ? 'POST' : 'GET', signal?: AbortSignal): Promise<T> {
   const response = await authenticatedFetch(path, {
@@ -17,19 +26,49 @@ export async function commerceFetch<T>(path: string, body?: object, method = bod
   if (!response.ok) {
     const unsupported = isUnsupportedApi(response.status, data.code, data.error);
     recordBackendFailure(path, response.status, unsupported ? 'API_ROUTE_NOT_FOUND' : undefined);
-    throw new Error(unsupported ? 'This service needs the current MYJPG backend deployment.' :
-      data.error || 'Commerce is temporarily unavailable.');
+    throw new CommerceApiError(unsupported ? 'This service needs the current MYJPG backend deployment.' :
+      data.error || 'Commerce is temporarily unavailable.', response.status);
   }
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
     recordBackendFailure(path, response.status, 'INVALID_API_RESPONSE');
-    throw new Error('The connected backend returned an invalid Commerce response.');
+    throw new CommerceApiError('The connected backend returned an invalid Commerce response.', response.status);
   }
   return data as T;
 }
 
-const CommerceContext = createContext({
-  role: null as Role | null, active: false, ready: false, stores: [] as CommerceStore[],
-  catalogReady: false, catalogError: '', retryCatalog: () => {}, changeMode: async (_active: boolean) => {},
+async function bundledDemoData() {
+  const { DEMO_PRODUCTS, DEMO_STORES } = await import('../../server/commerceDemoData');
+  return { stores: DEMO_STORES, products: DEMO_PRODUCTS };
+}
+
+interface CommerceContextValue {
+  role: Role | null;
+  active: boolean;
+  ready: boolean;
+  stores: CommerceStore[];
+  catalogReady: boolean;
+  catalogError: string;
+  catalogNotice: string;
+  config: MarketplaceConfig;
+  usingBundledConfig: boolean;
+  demoOrderingAvailable: boolean;
+  retryCatalog: () => void;
+  changeMode: (active: boolean) => Promise<void>;
+}
+
+const CommerceContext = createContext<CommerceContextValue>({
+  role: null,
+  active: false,
+  ready: false,
+  stores: [],
+  catalogReady: false,
+  catalogError: '',
+  catalogNotice: '',
+  config: DEFAULT_MARKETPLACE_CONFIG,
+  usingBundledConfig: false,
+  demoOrderingAvailable: false,
+  retryCatalog: () => {},
+  changeMode: async () => {},
 });
 
 export function CommerceProvider({ children }: { children: ReactNode }) {
@@ -37,34 +76,77 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   const uid = firebaseUser?.uid;
   const [role, setRole] = useState<Role | null>(null);
   const [roleReady, setRoleReady] = useState(!uid);
-  const [enabled, setEnabled] = useState(false);
+  const [config, setConfig] = useState<MarketplaceConfig>(DEFAULT_MARKETPLACE_CONFIG);
   const [configReady, setConfigReady] = useState(false);
+  const [usingBundledConfig, setUsingBundledConfig] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
-  const [catalog, setCatalog] = useState<{ stores: CommerceStore[]; ready: boolean; error: string }>({
-    stores: [], ready: false, error: '',
+  const [catalog, setCatalog] = useState<{ stores: CommerceStore[]; ready: boolean; error: string; notice: string }>({
+    stores: [], ready: false, error: '', notice: '',
   });
 
-  useEffect(() => onSnapshot(doc(demoRoot, 'settings', 'marketplace'), { includeMetadataChanges: true }, snapshot => {
-    if (snapshot.metadata.fromCache) return;
-    setEnabled(snapshot.get('demoListingsEnabled') === true);
-    setConfigReady(true);
-  }, () => {
-    setEnabled(false);
-    setCatalog({ stores: [], ready: false, error: 'Marketplace configuration is temporarily unavailable.' });
-    setConfigReady(true);
-  }), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setConfigReady(false);
+    void commerceFetch<MarketplaceConfig>('/api/marketplace/config', undefined, 'GET', controller.signal)
+      .then(remote => {
+        if (controller.signal.aborted) return;
+        setConfig(remote);
+        setUsingBundledConfig(false);
+        setConfigReady(true);
+      })
+      .catch(async () => {
+        if (controller.signal.aborted) return;
+        const bundled = await bundledDemoData();
+        if (controller.signal.aborted) return;
+        setConfig({
+          ...DEFAULT_MARKETPLACE_CONFIG,
+          source: 'bundled',
+          demoBusinessesEnabled: true,
+          demoOrderingAvailable: false,
+        });
+        setUsingBundledConfig(true);
+        setCatalog({
+          stores: bundled.stores,
+          ready: true,
+          error: '',
+          notice: 'Built-in demo catalogue · checkout and delivery need a connection.',
+        });
+        setConfigReady(true);
+      });
+    return () => controller.abort();
+  }, [catalogRetry]);
 
   useEffect(() => {
-    if (!enabled) {
-      setCatalog({ stores: [], ready: true, error: '' });
+    if (!configReady) return;
+    if (!config.demoBusinessesEnabled) {
+      setCatalog({ stores: [], ready: true, error: '', notice: '' });
       return;
     }
-    return onSnapshot(query(collection(demoRoot, 'stores'), where('isDemo', '==', true), where('publicListing', '==', true)),
-      { includeMetadataChanges: true }, snapshot => {
-        if (snapshot.metadata.fromCache) return;
-        setCatalog({ stores: snapshot.docs.map(row => row.data() as CommerceStore).filter(store => store.isApproved), ready: true, error: '' });
-      }, () => setCatalog({ stores: [], ready: false, error: 'Demo listings are temporarily unavailable. Retry when connected.' }));
-  }, [enabled, catalogRetry]);
+    if (usingBundledConfig) return;
+
+    const controller = new AbortController();
+    setCatalog(current => ({ ...current, ready: false, error: '' }));
+    void commerceFetch<{ stores: CommerceStore[] }>('/api/commerce/stores', undefined, 'GET', controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setCatalog({ stores: result.stores, ready: true, error: '', notice: '' });
+      })
+      .catch(async error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof CommerceApiError && error.status === 404) {
+          setCatalog({ stores: [], ready: true, error: 'No published demo stores were found.', notice: '' });
+          return;
+        }
+        const bundled = await bundledDemoData();
+        if (controller.signal.aborted) return;
+        setCatalog({
+          stores: bundled.stores,
+          ready: true,
+          error: '',
+          notice: 'Showing the bundled demo catalogue. Orders are still checked by the backend.',
+        });
+      });
+    return () => controller.abort();
+  }, [configReady, config.demoBusinessesEnabled, usingBundledConfig, catalogRetry]);
 
   useEffect(() => {
     if (!uid || firebaseUser?.isAnonymous) {
@@ -83,13 +165,21 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   }, [uid, firebaseUser?.isAnonymous]);
 
   return <CommerceContext.Provider value={{
-    role, active: enabled, ready: configReady && roleReady, stores: enabled ? catalog.stores : [],
-    catalogReady: !enabled || catalog.ready,
+    role,
+    active: config.demoBusinessesEnabled,
+    ready: configReady && roleReady,
+    stores: config.demoBusinessesEnabled ? catalog.stores : [],
+    catalogReady: !config.demoBusinessesEnabled || catalog.ready,
     catalogError: configReady ? catalog.error : '',
+    catalogNotice: configReady ? catalog.notice : '',
+    config,
+    usingBundledConfig,
+    demoOrderingAvailable: config.demoOrderingAvailable && !usingBundledConfig,
     retryCatalog: () => setCatalogRetry(attempt => attempt + 1),
     changeMode: async active => {
       const next = await commerceFetch<Session>('/api/commerce/session', { active });
-      setEnabled(next.active);
+      setConfig(previous => ({ ...previous, demoBusinessesEnabled: next.active, demoOrderingAvailable: next.active }));
+      setCatalogRetry(attempt => attempt + 1);
     },
   }}>{children}</CommerceContext.Provider>;
 }
@@ -108,12 +198,34 @@ export function useDemoProducts(storeId?: string) {
       setResult({ products: [], ready: false, error: '' });
       return;
     }
-    return onSnapshot(query(collection(demoRoot, 'products'),
-      where('storeId', '==', storeId), where('isDemo', '==', true), where('publicListing', '==', true)),
-    { includeMetadataChanges: true }, snap => {
-      if (!snap.metadata.fromCache) setResult({ storeId, products: snap.docs.map(row => row.data() as CommerceProduct), ready: true, error: '' });
-    }, () => setResult({ storeId, products: [], ready: false, error: 'Inventory is temporarily unavailable.' }));
-  }, [commerce.active, storeId]);
+    const controller = new AbortController();
+    if (commerce.usingBundledConfig) {
+      void bundledDemoData().then(bundled => {
+        if (!controller.signal.aborted) setResult({ storeId, products: bundled.products.filter(item => item.storeId === storeId), ready: true, error: '' });
+      });
+      return () => controller.abort();
+    }
+    setResult({ storeId, products: [], ready: false, error: '' });
+    void commerceFetch<{ products: CommerceProduct[] }>(`/api/commerce/stores/${encodeURIComponent(storeId)}/products`, undefined, 'GET', controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setResult({ storeId, products: data.products, ready: true, error: '' });
+      })
+      .catch(async error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof CommerceApiError && error.status === 404) {
+          setResult({ storeId, products: [], ready: true, error: 'This demo store is no longer published.' });
+          return;
+        }
+        const bundled = await bundledDemoData();
+        if (!controller.signal.aborted) setResult({
+          storeId,
+          products: bundled.products.filter(item => item.storeId === storeId),
+          ready: true,
+          error: '',
+        });
+      });
+    return () => controller.abort();
+  }, [commerce.active, commerce.usingBundledConfig, storeId]);
   return commerce.active && result.storeId === storeId ? result : emptyInventory;
 }
 

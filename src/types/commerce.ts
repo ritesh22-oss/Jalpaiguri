@@ -173,6 +173,39 @@ export interface PricingConfig {
   freeDeliveryFundedBy?: 'none' | 'merchant_promo' | 'myjpg_subsidy';
 }
 
+export interface MarketplaceConfig {
+  configVersion: number;
+  source: 'firestore' | 'defaults' | 'bundled';
+  shopsAvailable: boolean;
+  foodCafesAvailable: boolean;
+  demoBusinessesEnabled: boolean;
+  demoOrderingAvailable: boolean;
+  realOrderingAvailable: boolean;
+  pricing: Pick<PricingConfig, 'platformFeePaise' | 'standardDeliveryPaise' | 'freeDeliveryThresholdPaise'>;
+  paymentMethods: {
+    cashOnDelivery: boolean;
+    razorpayTest: boolean;
+  };
+  supportedPaymentMethods: Array<'cod' | 'razorpay_test'>;
+}
+
+export const DEFAULT_MARKETPLACE_CONFIG: MarketplaceConfig = {
+  configVersion: 1,
+  source: 'defaults',
+  shopsAvailable: true,
+  foodCafesAvailable: true,
+  demoBusinessesEnabled: false,
+  demoOrderingAvailable: false,
+  realOrderingAvailable: false,
+  pricing: {
+    platformFeePaise: 1000,
+    standardDeliveryPaise: 3000,
+    freeDeliveryThresholdPaise: 29900,
+  },
+  paymentMethods: { cashOnDelivery: false, razorpayTest: false },
+  supportedPaymentMethods: [],
+};
+
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   standardDeliveryPaise: 3000,
   platformFeePaise: 1000,

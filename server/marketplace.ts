@@ -16,6 +16,7 @@ import {
 } from '../src/types/marketplace';
 import { businessSearchIndex, eligibleBusiness, PERPETUAL, projectBusiness, searchWords } from './marketplacePolicy';
 import { projectDemoStore } from './marketplaceDemo';
+import { resolveMarketplaceConfig } from './marketplaceConfig';
 
 const router = express.Router();
 const applications = 'merchantApplications';
@@ -54,6 +55,19 @@ router.use((_req, res, next) => {
   res.set({ 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff' });
   next();
 });
+
+router.get('/config', route(async (_req, res) => {
+  const db = adminServices().db;
+  const snapshot = await db.collection('commerceDemos').doc('catalog')
+    .collection('settings').doc('marketplace').get();
+  const razorpayTestConfigured = Boolean(
+    process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') && process.env.RAZORPAY_KEY_SECRET,
+  );
+  return res.json(resolveMarketplaceConfig(
+    snapshot.exists ? snapshot.data() : undefined,
+    razorpayTestConfigured,
+  ));
+}));
 
 function actor(res: Response, administrator = false) {
   const user = res.locals.firebaseUser;
