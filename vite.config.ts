@@ -32,6 +32,7 @@ export default defineConfig(({mode}) => {
     define: {
       'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
       'import.meta.env.VITE_GOOGLE_MAPS_MAP_ID': JSON.stringify(mapId),
+      __MYJPG_BUILD_ID__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12) || `local-${Date.now().toString(36)}`),
     },
     resolve: {
       alias: {

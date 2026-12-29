@@ -6,6 +6,7 @@ import { jobsRouter } from './server/jobs';
 import { marketplaceRouter, expireBusinessListings } from './server/marketplace';
 import { commerceRouter } from './server/commerce';
 import { earnRouter } from './server/earn';
+import { appUpdatesRouter } from './server/appUpdates';
 import { backendHealth } from './server/backendHealth';
 import { API_ROUTE_MISSING } from './src/lib/commerceApiVersion';
 import { healthcareRouter } from './server/healthcare';
@@ -1556,6 +1557,7 @@ app.use('/api/notifications', notificationsRouter);
 app.use('/api/jobs', jobsRouter);
 app.use('/api/marketplace', marketplaceRouter);
 app.use('/api/earn', earnRouter);
+app.use(['/api/app', '/api/updates'], appUpdatesRouter);
 app.use(['/api/dining', '/api/shops', '/api/restaurants'], (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.status(410).json({ error: 'Use the MYJPG registered marketplace / নিবন্ধিত মার্কেটপ্লেস ব্যবহার করুন' });

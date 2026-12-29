@@ -614,6 +614,12 @@ export const ProfileView: React.FC = () => {
                   title={isBengali ? 'বিজ্ঞপ্তি' : 'Notifications'}
                   onClick={() => navigate('notifications')}
                 />
+                <SettingsRow
+                  icon={RefreshCw}
+                  iconClass="bg-cyan-50 text-[#0891B2] dark:bg-cyan-500/15 dark:text-[#22D3EE]"
+                  title={isBengali ? 'সফটওয়্যার আপডেট' : 'Software Update'}
+                  onClick={() => navigate('software-update')}
+                />
 
                 {/* City Pulse Alerts Toggle */}
                 <div className="px-4 py-3 flex items-center justify-between gap-3 min-h-[54px]">

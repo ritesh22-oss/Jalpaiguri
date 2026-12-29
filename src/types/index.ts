@@ -71,6 +71,7 @@ export type ViewType =
   | 'profile'
   | 'edit-profile'
   | 'settings'
+  | 'software-update'
   | 'admin-dashboard'
   | 'admin-notifications'
   | 'maps-explorer'

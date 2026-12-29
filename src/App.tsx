@@ -165,6 +165,8 @@ const CheckoutView = lazyNamed(() => import('./components/commerce/CheckoutView'
 const LiveDeliveryTrackingView = lazyNamed(() => import('./components/commerce/LiveDeliveryTrackingView'), 'LiveDeliveryTrackingView');
 const EarnDashboardView = lazyNamed(() => import('./components/earn/EarnDashboardView'), 'EarnDashboardView');
 const PartnerRegistrationView = lazyNamed(() => import('./components/earn/PartnerRegistrationView'), 'PartnerRegistrationView');
+const SoftwareUpdateView = lazyNamed(() => import('./components/settings/SoftwareUpdateView'), 'SoftwareUpdateView');
+import { installNativeUpdateListener, markWebBundleHealthy } from './services/updateManager';
 
 // Lazy-loaded overlays & modals
 const FiltersBottomSheet = lazyNamed(() => import('./components/common/FiltersBottomSheet'), 'FiltersBottomSheet');
@@ -186,6 +188,8 @@ const AppContent: React.FC = () => {
   const contentScrollRef = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
+    installNativeUpdateListener();
+    markWebBundleHealthy();
     const onQuotaExceeded = (event: Event) => {
       const reason = (event as CustomEvent<{ reason?: string }>)?.detail?.reason || 'quota';
       setMapsIssueReason(reason);
@@ -664,6 +668,8 @@ const AppContent: React.FC = () => {
         return <EarnDashboardView />;
       case 'earn-register':
         return <PartnerRegistrationView />;
+      case 'software-update':
+        return <SoftwareUpdateView />;
       case 'transport':
         return <TransportView />;
       case 'courier':

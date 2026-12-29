@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var phoneAuthManager: PhoneAuthManager
     private lateinit var googleAuthManager: GoogleAuthManager
+    private lateinit var webUpdateManager: WebUpdateManager
     private lateinit var webViewAssetLoader: WebViewAssetLoader
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
@@ -257,12 +258,18 @@ class MainActivity : ComponentActivity() {
         configureSystemBars()
 
         googleAuthManager = GoogleAuthManager(this)
+        webUpdateManager = WebUpdateManager(this)
+        webUpdateManager.checkPendingHealthRollback()
         webViewAssetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", WebViewAssetLoader.PathHandler { assetPath ->
+                webUpdateManager.serveAsset(assetPath)
+                    ?: WebViewAssetLoader.AssetsPathHandler(this).handle(assetPath)
+            })
             // Public web assets use root URLs, while generated JS/CSS live under /assets/www/.
             .addPathHandler("/", WebViewAssetLoader.PathHandler { assetPath ->
                 if (assetPath.startsWith("api/")) null
-                else WebViewAssetLoader.AssetsPathHandler(this).handle("www/$assetPath")
+                else webUpdateManager.serveAsset("www/$assetPath")
+                    ?: WebViewAssetLoader.AssetsPathHandler(this).handle("www/$assetPath")
             })
             .build()
 
@@ -487,6 +494,56 @@ class MainActivity : ComponentActivity() {
                     if (trustedPushPage()) {
                         webView.evaluateJavascript("window.onMYJPGPushToken?.(${JSONObject.quote(newToken)});", null)
                     }
+                }
+            }
+            WebViewCompat.addWebMessageListener(
+                webView, "MYJPGUpdates", setOf("https://appassets.androidplatform.net")
+            ) { _, message, _, isMainFrame, _ ->
+                if (!isMainFrame) return@addWebMessageListener
+                val data = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
+                val reqId = data.optString("id")
+                fun sendResult(ok: Boolean, result: Any? = null, error: String? = null) {
+                    val payload = JSONObject().put("id", reqId).put("ok", ok)
+                    if (result != null) payload.put("data", result)
+                    if (error != null) payload.put("error", error)
+                    runOnUiThread {
+                        if (trustedPushPage()) {
+                            webView.evaluateJavascript("window.onMYJPGUpdateEvent?.(${JSONObject.quote(payload.toString())});", null)
+                        }
+                    }
+                }
+                when (data.optString("action")) {
+                    "getInfo" -> sendResult(true, webUpdateManager.getInfo())
+                    "markReady" -> {
+                        webUpdateManager.markReady(data.optInt("releaseSequence", 0))
+                        sendResult(true, JSONObject().put("confirmed", true))
+                    }
+                    "rollback" -> {
+                        webUpdateManager.rollback("manual")
+                        sendResult(true, JSONObject().put("rolledBack", true))
+                        runOnUiThread {
+                            webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+                        }
+                    }
+                    "applyWebUpdate" -> {
+                        val manifestObj = data.optJSONObject("manifest")
+                        if (manifestObj == null) {
+                            sendResult(false, error = "Missing release manifest.")
+                            return@addWebMessageListener
+                        }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val activated = webUpdateManager.downloadAndActivate(manifestObj)
+                                sendResult(true, activated)
+                                runOnUiThread {
+                                    webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+                                }
+                            } catch (err: Exception) {
+                                sendResult(false, error = err.message ?: "Web update failed.")
+                            }
+                        }
+                    }
+                    else -> sendResult(false, error = "Unknown update action.")
                 }
             }
             WebViewCompat.addWebMessageListener(
