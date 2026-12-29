@@ -132,17 +132,22 @@ const grocery: Record<string, ProductSeed[]> = {
     ['atta-5kg', 'Atta', '5 kg', 225, 20, 'pouch', '#92400E'],
     ['basmati-rice', 'Basmati Rice', '1 kg', 145, 18, 'pouch', '#0F766E'],
     ['flattened-rice', 'Flattened Rice', '500 g', 48, 25, 'pouch', '#B45309'],
+    ['maida', 'Maida', '500 g', 30, 24, 'pouch', '#D6D3D1'],
+    ['besan', 'Besan', '500 g', 65, 22, 'pouch', '#EAB308'],
+    ['suji', 'Suji', '500 g', 35, 24, 'pouch', '#FDE68A'],
   ],
   'dal-pulses': [
     ['masoor', 'Masoor Dal', '500 g', 65, 30, 'pouch', '#C2410C'],
     ['moong', 'Moong Dal', '500 g', 75, 30, 'pouch', '#3F6212'],
     ['toor', 'Toor Dal', '1 kg', 150, 25, 'pouch', '#A16207'],
     ['chana-dal', 'Chana Dal', '500 g', 58, 30, 'pouch', '#CA8A04'],
+    ['rajma', 'Rajma', '500 g', 85, 20, 'pouch', '#7F1D1D'],
   ],
   'oils-ghee': [
     ['mustard-oil', 'Mustard Oil', '1 L', 155, 25, 'bottle', '#92400E'],
     ['sunflower-oil', 'Sunflower Oil', '1 L', 140, 25, 'bottle', '#CA8A04'],
     ['rice-bran-oil', 'Rice Bran Oil', '1 L', 165, 20, 'bottle', '#65A30D'],
+    ['ghee', 'Ghee', '500 ml', 310, 12, 'jar', '#F59E0B'],
   ],
   spices: [
     ['sugar', 'Sugar', '1 kg', 48, 40, 'pouch', '#475569'],
@@ -178,6 +183,8 @@ const stationery: Record<string, ProductSeed[]> = {
     ['drawing-book', 'Drawing Book', '1 book', 85, 20, 'notebook', '#DB2777'],
     ['graph-book', 'Graph Notebook', '1 book', 55, 20, 'notebook', '#059669'],
     ['loose-sheets', 'Ruled Paper', '100 sheets', 40, 35, 'box', '#475569'],
+    ['a4-notebook', 'A4 Notebook', '1 book', 85, 24, 'notebook', '#0EA5E9'],
+    ['practical-record', 'Practical Record Book', '1 book', 95, 18, 'notebook', '#4F46E5'],
   ],
   writing: [
     ['blue-pen', 'Blue Ball Pen', '1 piece', 10, 100, 'box', '#1D4ED8'],
@@ -185,12 +192,14 @@ const stationery: Record<string, ProductSeed[]> = {
     ['pencil-set', 'Pencil Set', '5 pieces', 35, 35, 'box', '#CA8A04'],
     ['eraser', 'Eraser', '1 piece', 8, 50, 'box', '#F472B6'],
     ['sharpener', 'Sharpener', '1 piece', 12, 45, 'box', '#0F766E'],
+    ['gel-pen', 'Gel Pen', '1 piece', 15, 60, 'box', '#2563EB'],
   ],
   school: [
     ['geometry-box', 'Geometry Box', '1 set', 120, 20, 'box', '#0284C7'],
     ['file-folder', 'File Folder', '1 piece', 35, 25, 'box', '#7C3AED'],
     ['school-notebook-set', 'Notebook Set', '4 books', 160, 15, 'notebook', '#059669'],
     ['pencil-box', 'Pencil Box', '1 piece', 90, 18, 'box', '#DB2777'],
+    ['school-stationery-kit', 'School Stationery Kit', '1 kit', 220, 16, 'box', '#0891B2'],
   ],
   art: [
     ['crayon-set', 'Crayon Set', '12 colours', 95, 20, 'box', '#EA580C'],
@@ -198,6 +207,8 @@ const stationery: Record<string, ProductSeed[]> = {
     ['watercolours', 'Watercolour Set', '1 set', 110, 16, 'box', '#0D9488'],
     ['paint-brushes', 'Paint Brushes', '3 pieces', 75, 15, 'box', '#B45309'],
     ['sketch-pad', 'Sketch Pad', '1 pad', 90, 15, 'notebook', '#475569'],
+    ['chart-paper', 'Chart Paper', '10 sheets', 55, 24, 'box', '#EC4899'],
+    ['ruler', 'Ruler', '30 cm', 20, 40, 'box', '#0D9488'],
   ],
 };
 
@@ -207,6 +218,8 @@ const bakery: Record<string, ProductSeed[]> = {
     ['black-forest-cake', 'Black Forest Cake', '500 g', 400, 12, 'cake', '#3E1E18'],
     ['butterscotch-cake', 'Butterscotch Cake', '500 g', 380, 12, 'cake', '#B77942'],
     ['vanilla-cake', 'Vanilla Cake', '500 g', 300, 12, 'cake', '#F0D6A7'],
+    ['red-velvet-cake', 'Red Velvet Cake', '500 g', 420, 10, 'cake', '#B91C1C'],
+    ['pineapple-cake', 'Pineapple Cake', '500 g', 360, 10, 'cake', '#EAB308'],
   ],
   pastries: [
     ['chocolate-pastry', 'Chocolate Pastry', '1 piece', 65, 24, 'pastry', '#78350F'],
@@ -214,6 +227,9 @@ const bakery: Record<string, ProductSeed[]> = {
     ['brownie', 'Brownie', '1 piece', 80, 24, 'pastry', '#522718'],
     ['cupcake', 'Cupcake', '1 piece', 50, 24, 'pastry', '#E894A5'],
     ['veg-puff', 'Veg Puff', '1 piece', 35, 24, 'pastry', '#C89152'],
+    ['vanilla-pastry', 'Vanilla Pastry', '1 piece', 60, 20, 'pastry', '#FDE68A'],
+    ['fruit-pastry', 'Fruit Pastry', '1 piece', 85, 18, 'pastry', '#F472B6'],
+    ['chocolate-muffin', 'Chocolate Muffin', '1 piece', 55, 20, 'pastry', '#7C2D12'],
   ],
   'bread-sweets': [
     ['paneer-sandwich', 'Paneer Sandwich', '1 serving', 90, 24, 'box', '#C39852'],
@@ -232,6 +248,8 @@ const cafe: Record<string, ProductSeed[]> = {
     ['cold-coffee-cafe', 'Cold Coffee', '1 glass', 120, 24, 'bottle', '#78350F'],
     ['lemon-soda', 'Lemon Soda', '1 glass', 65, 25, 'bottle', '#65A30D'],
     ['iced-tea', 'Iced Tea', '1 glass', 80, 20, 'bottle', '#B45309'],
+    ['chocolate-shake-cafe', 'Chocolate Shake', '1 glass', 130, 18, 'bottle', '#6F3523'],
+    ['mango-shake', 'Mango Shake', '1 glass', 120, 18, 'bottle', '#F59E0B'],
   ],
   tea: [
     ['milk-tea', 'Milk Tea', '1 cup', 35, 40, 'bottle', '#92400E'],
@@ -246,6 +264,14 @@ const cafe: Record<string, ProductSeed[]> = {
     ['french-fries-cafe', 'French Fries', '1 serving', 95, 20, 'carton', '#CA8A04'],
     ['paneer-wrap', 'Paneer Wrap', '1 serving', 145, 15, 'box', '#B45309'],
     ['meal-combo', 'Snack Combo', '1 combo', 185, 12, 'box', '#7C3AED'],
+    ['paneer-burger', 'Paneer Burger', '1 serving', 145, 18, 'box', '#B45309'],
+    ['grilled-sandwich', 'Grilled Sandwich', '1 serving', 125, 18, 'box', '#D97706'],
+    ['garlic-bread', 'Garlic Bread', '1 serving', 110, 18, 'box', '#F59E0B'],
+    ['peri-peri-fries', 'Peri-peri Fries', '1 serving', 115, 18, 'carton', '#DC2626'],
+    ['veg-pizza', 'Vegetable Pizza', '1 serving', 240, 12, 'box', '#EF4444'],
+    ['paneer-pizza', 'Paneer Pizza', '1 serving', 280, 12, 'box', '#B91C1C'],
+    ['white-sauce-pasta', 'White Sauce Pasta', '1 serving', 195, 15, 'box', '#F5DEB3'],
+    ['veg-noodles', 'Vegetable Noodles', '1 serving', 150, 18, 'box', '#CA8A04'],
   ],
 };
 

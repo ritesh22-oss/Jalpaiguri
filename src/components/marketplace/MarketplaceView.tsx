@@ -94,13 +94,16 @@ export function BusinessCard({ business, detailed = false, saved, toggle }: {
     ? calculateHaversineDistance(location.lat, location.lng, business.coordinates.lat, business.coordinates.lng) : null;
   const point = business.coordinates ? `${business.coordinates.lat},${business.coordinates.lng}` : `${business.address}, ${business.locality}, ${business.pin}, Jalpaiguri`;
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(point)}`;
-  const openDetail = () => navigate(business.type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id: business.id });
+  const openDetail = () => business.isDemo
+    ? navigate('virtual-store', { storeId: business.id })
+    : navigate(business.type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id: business.id });
   return <article className={`${panel} flex h-full min-w-0 flex-col overflow-hidden`}>
     <div className={`relative overflow-hidden bg-slate-100 dark:bg-slate-800 ${detailed ? 'h-52 sm:h-72' : 'h-32 sm:h-36'}`}>
       {photo && !photoFailed ? <img className="h-full w-full object-cover" src={publicMedia(business.id, photo)} alt={name} onError={() => setPhotoFailed(true)}/> :
         <><BusinessArtwork category={business.category} food={business.type === 'food'}/><span className="absolute bottom-2 left-2 rounded bg-slate-950/80 px-2 py-1 text-[10px] text-white">{isBengali ? 'ইলাস্ট্রেশন' : 'Illustration'}</span></>}
     </div>
     <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
+      {business.isDemo && <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Demo Store — Test Orders Only</p>}
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
         <span>{business.category}</span>
         {distance !== null && Number.isFinite(distance) && <span>{distance.toFixed(1)} km</span>}
@@ -123,7 +126,7 @@ export function BusinessCard({ business, detailed = false, saved, toggle }: {
         </div>
       </div>}
       <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
-        {!detailed && <button type="button" className={primary} onClick={openDetail}>{isBengali ? 'বিবরণ' : 'Details'}</button>}
+        {!detailed && <button type="button" className={primary} onClick={openDetail}>{business.isDemo ? 'Enter demo store' : isBengali ? 'বিবরণ' : 'Details'}</button>}
         <a className={`${control} inline-flex items-center gap-1.5`} href={directions} target="_blank" rel="noreferrer"><Navigation size={16}/>{isBengali ? 'পথ' : 'Directions'}</a>
         {business.menu && <a className={control} href={publicMedia(business.id, business.menu)} target="_blank" rel="noreferrer">{isBengali ? 'মেনু' : 'View Menu'}</a>}
         <button type="button" aria-pressed={saved} aria-label="Save · সেভ করুন" className={control} onClick={toggle}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'}/></button>
@@ -179,7 +182,9 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
   const [retry, setRetry] = useState(0);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [loading, setLoading] = useState(true);
-  const detail = (id: string) => navigate(type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id });
+  const detail = (id: string) => current?.listings.some(listing => listing.id === id && listing.isDemo)
+    ? navigate('virtual-store', { storeId: id })
+    : navigate(type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id });
   const [hidden, setHidden] = useState(document.hidden);
   useEffect(() => {
     const visibility = () => setHidden(document.hidden);
@@ -274,6 +279,8 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
     Number(isOpenAt(b.hours, day, previousDay, time)) - Number(isOpenAt(a.hours, day, previousDay, time)));
   const stores = commerce.stores.filter(store => store.module === type).sort((a, b) =>
     Number(b.isOpen) - Number(a.isOpen) || isLocal(b) - isLocal(a) || (purchaseHistory[b.id] ?? 0) - (purchaseHistory[a.id] ?? 0));
+  const storeIds = new Set(stores.map(store => store.id));
+  const uniqueListings = listings.filter(entry => !entry.isDemo || !storeIds.has(entry.id));
   const visibleStores = mode === 'saved' ? [] : stores.filter(store =>
     (!category || store.category === category) &&
     query.trim().toLowerCase().split(/\s+/).every(term => [store.name, store.category, store.locality, ...store.shelves.map(shelf => shelf.label)]
@@ -288,7 +295,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
       {active && <>
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{type === 'shop' ? 'আপনার এলাকার দোকান' : 'আপনার এলাকার ক্যাফে ও খাবার'}</p>
         <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={16}/>{locality}</button>
-        <p role="status" className="text-sm">{(current?.count ?? 0) + stores.length} {isBengali ? 'টি ব্যবসা, ডেমো স্টোরসহ' : 'businesses, including clearly labelled demo stores'}</p>
+        <p role="status" className="text-sm">{Math.max(0, (current?.count ?? 0) + stores.length - listings.filter(entry => entry.isDemo).length)} {isBengali ? 'টি ব্যবসা, ডেমো স্টোরসহ' : 'businesses, including clearly labelled demo stores'}</p>
       </>}
     </MarketHeader>
     {!active && !confirmedEmpty && !error && !commerce.catalogError &&
@@ -328,11 +335,11 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
           </div>
         </article>)}
       </section>}
-      {mode === 'map' && <BusinessMap places={listings} onSelect={detail}/>}
-      {listings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {listings.map(business => <BusinessCard key={business.id} business={business} saved={saved.includes(business.id)} toggle={() => updateSaved(setSaved(business.id))}/>)}
+      {mode === 'map' && <BusinessMap places={uniqueListings} onSelect={detail}/>}
+      {uniqueListings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {uniqueListings.map(business => <BusinessCard key={business.id} business={business} saved={saved.includes(business.id)} toggle={() => updateSaved(setSaved(business.id))}/>)}
       </section>}
-      {!loading && !listings.length && !visibleStores.length && !current?.next && <p role="status" className={`${panel} p-5 text-sm`}>
+      {!loading && !uniqueListings.length && !visibleStores.length && !current?.next && <p role="status" className={`${panel} p-5 text-sm`}>
         {mode === 'saved' ? 'No saved listings · সেভ করা তালিকা নেই' : 'No matching businesses · মিলে যায় এমন ব্যবসা নেই'}
       </p>}
       {current?.next && <button type="button" className={control} disabled={loading} onClick={() => setPages(n => n + 1)}>Load more · আরও দেখুন</button>}

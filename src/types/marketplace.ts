@@ -59,7 +59,7 @@ export interface BusinessApplication {
   entitlement: { kind: 'free' | 'complimentary' | 'paid'; expiresAt: number | null; reason?: string } | null;
 }
 
-export type PublicBusiness = Pick<BusinessDetails, 'type' | 'name' | 'nameBengali' | 'category' | 'address' | 'locality' | 'pin' | 'coordinates' | 'hours' | 'delivery' | 'products' | 'description' | 'photos' | 'menu'> & { id: string; expiresAt: number | null; phone?: string; whatsapp?: string; email?: string };
+export type PublicBusiness = Pick<BusinessDetails, 'type' | 'name' | 'nameBengali' | 'category' | 'address' | 'locality' | 'pin' | 'coordinates' | 'hours' | 'delivery' | 'products' | 'description' | 'photos' | 'menu'> & { id: string; expiresAt: number | null; isDemo?: true; phone?: string; whatsapp?: string; email?: string };
 export type PublicBusinessPage = { listings: PublicBusiness[]; count: number; launched: boolean; next: string | null; categories: string[] };
 
 export const TERMS_VERSION = 1;

@@ -1,64 +1,47 @@
-# MYJPG Marketplace Implementation Report
+# MYJPG Marketplace and Backend Deployment Report
 
-Date: 2026-12-28  
-Branch: `myjpg-production-upgrade`
+Date: 2026-12-29
+Working branch: `myjpg-production-upgrade`
 
-## Results
+## Production findings
 
-The app no longer requires a developer preview URL and starts directly in the normal application. The separate Developer Access card, sign-in and preview gate were removed. Existing administrator authorization remains required for demo marketplace controls and administrative API operations.
+- `GET /api/health` returned HTTP 200, but reported backend `1.1.11`, commit `4f68690f3612`, and only marketplace/Earn modules. The commerce module and update handlers are absent from that deployed version.
+- `GET /api/marketplace/listings?type=shop&q=&category=&facets=1` returned HTTP 200 with `count: 0`, `launched: false`, and no listings. The food endpoint returned the same result.
+- The installed update client requests `/api/app/version`. Production returned HTTP 404 with `API_ROUTE_NOT_FOUND`. `/api/updates/latest` also returned HTTP 404.
+- Production commit `4f68690f3612` is `origin/main`. The latest source on `myjpg-production-upgrade` is `0fecafc`, a separate branch. The local `vercel.json` disables Git deployments. This explains why pushing the feature branch did not update production. The linked Vercel project is `jalpaiguri`; the Vercel CLI/dashboard branch setting was not available to inspect here.
+- The registered-business listing query reads `publicBusinessListings`. The commerce seed and customer store subscription use `commerceDemos/catalog`. Before this follow-up, the listing API did not include published demo catalog records, so seeding that catalog alone could leave the API response empty.
+- Direct local Admin SDK reads failed with gRPC `16 UNAUTHENTICATED` (“Request had invalid authentication credentials”). The configured project ID matches the app, but the local Admin client email/private-key pair is not accepted. The read-only public listing API worked, so this does not establish that Vercel’s server credentials are invalid.
 
-Four fictional demo businesses and 79 test products are defined for an idempotent, database-backed catalog: Fresh Mart (30), Stationery Hub (19), Bakehouse (15), and Café & Kitchen (15). Demo listings and products carry explicit `isDemo` and `publicListing` fields. Their labels identify them as “Demo Store — Test Orders Only.” Grocery, stationery, bakery and restaurant scenes use their existing distinct 3D layouts. Demo orders retain server-calculated pricing and inventory transactions. COD is labelled as a test order, and Razorpay is available only when test credentials are configured.
+## Source changes prepared on the feature branch
 
-The seed script and visibility switch target the existing Firebase project and `commerceDemos/catalog` namespace. The production database was **not seeded** and Firestore rules/backend were **not deployed**, because the production host could not be reached. The APK therefore contains the updated client and points at the existing configured backend, but it will not see demo listings until the matching backend and rules are deployed and the seed is run.
+- Added a projection from eligible, explicitly marked demo stores into the existing public marketplace listing response. It only includes records when the server-controlled `demoListingsEnabled` setting is true and each store is approved, published, demo-marked, and public. Registered listings remain supported.
+- Kept the customer app’s existing catalog subscription and avoided duplicate demo cards when both listing sources return the same store. API-projected demo cards carry the test-only label and open the virtual store.
+- Expanded the idempotent demo catalog to 105 products: Fresh Mart 35, Stationery Hub 25, Bakehouse 20, and Café & Kitchen 25.
+- Added Firestore composite indexes for the published demo store and product queries.
+- Added packaged-backend assertions for both update route aliases and their release metadata. The existing route is mounted before the API 404 handler; the normal build generates `dist/web-release-manifest.json`.
 
-## Root cause findings
+The branch source is prepared; it is not deployed. No Firebase records or production rules were changed. The seed was not run because the local Admin SDK credentials fail authentication, and production publication requires approval.
 
-- The removed preview gate and preview environment configuration made normal app startup depend on private-preview configuration.
-- Commerce code referenced the separate `commerceDemos/staging` namespace and a staging project gate. That prevented the normal app and existing Firebase project from sharing a catalog.
-- The source tree contains the current commerce and Earn API routes, but the deployed backend version could not be inspected. The prior “Unknown MYJPG API route” may indicate that production is running an older backend; this remains **unverified**.
-- A direct request to `https://jalpaiguri-9xup.vercel.app/api/health` failed at DNS resolution (`curl: (6) Could not resolve host`). No HTTP status or response body was available. This report does not claim production route health.
+## Verification
 
-## Implementation map
-
-- Removed private preview workflows, URL guards, routes, components, scripts and tests. The regular verified-admin and Firestore authorization paths remain.
-- Updated `CommerceContext` to observe the global demo visibility setting and query published demo stores/products in the existing catalog namespace.
-- Restricted customer Firestore reads to published demo records while the global setting is enabled; client writes remain denied.
-- Added and updated four demo catalogs, store metadata and category-specific 3D scene details.
-- Updated marketplace labels and empty states, admin demo controls, test-only checkout copy and guest checkout sign-in handling.
-- Extended `/api/health` to report marketplace, commerce and Earn module availability without exposing project credentials.
-- Added `scripts/seed-commerce-demo.ts`, guarded by `MYJPG_DEMO_SEED_CONFIRM=YES`; it checks the existing configured project and uses stable document IDs.
-- Added `MYJPG_MARKETPLACE_IMPLEMENTATION_REPORT.md` (this file).
-
-## Configuration and deployment
-
-- The Android build uses `VITE_API_BASE_URL` when set, otherwise its existing production backend default. `.env` does not set `VITE_API_BASE_URL`; it continues to use that existing default.
-- Backend deployment still needs the existing Firebase Admin credentials, matching `FIREBASE_PROJECT_ID` and database ID, and a strong `COMMERCE_PIN_SECRET`. Keep these server-only.
-- Razorpay Test Mode needs `RAZORPAY_KEY_ID` beginning with `rzp_test_` and `RAZORPAY_KEY_SECRET`. No Razorpay test configuration was present in the inspected environment; online test payment was not exercised. COD remains a test transaction.
-- To publish the demo records after the backend/rules deployment is authorized, run `MYJPG_DEMO_SEED_CONFIRM=YES npm run seed:commerce-demo` with the existing project credentials. The seed is idempotent. Do not point it at another Firebase project.
-- Firestore rules changed for public reads of enabled published demo catalog records; those rules must be deployed with the backend before normal clients can read the new catalog.
-
-## Verification status
-
-| Check | Status | Evidence / limitation |
+| Check | Status | Evidence |
 |---|---|---|
-| TypeScript | PASS | `npm run lint` |
-| Demo catalog and pricing tests | PASS | `npm run test:commerce` — 10 tests passed |
-| Production web/API build | PASS | `npm run build` |
-| Android debug APK | PASS | `:androidApp:assembleDebug` completed |
-| APK local artifact | PASS | `MYJPG-updated-debug.apk`, 67,729,346 bytes |
-| Commerce Firebase emulator end-to-end | BLOCKED | `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and Playwright configuration were not available |
-| Live `/api/health` and marketplace/Earn HTTP checks | BLOCKED | Hostname DNS did not resolve; no HTTP status could be collected |
-| Firestore production seed/rules deployment | BLOCKED | Production reachability unavailable; no live data or rules were changed |
-| Release AAB | BLOCKED | Build reached R8 release minification but stopped producing output; the task was interrupted. The existing older AAB was not refreshed. |
-| Physical Android install/upgrade and feature exercise | NOT TESTED | No device session was available |
-| Live payments, real dispatch, KYC or bank payout | NOT TESTED | No live provider/account operation was attempted; demo dispatch requires a configured synthetic test partner |
+| Production health | PASS | HTTP 200; deployed version/commit reported above |
+| Production shop/food listing endpoints | FAIL | HTTP 200, zero eligible records in both responses |
+| Production `/api/app/version` | FAIL | HTTP 404 `API_ROUTE_NOT_FOUND` |
+| Production `/api/updates/latest` | FAIL | HTTP 404 `API_ROUTE_NOT_FOUND` |
+| Local TypeScript check | PASS | `npm run lint` |
+| Local demo catalog/pricing/projection tests | PASS | `npm run test:commerce` — 12 passed |
+| Local update-manager tests | PASS | 5 passed |
+| Production web/backend build | PASS | `npm run build`; generated the release asset manifest and bundled `build/server.cjs` |
+| Packaged backend route test | PASS | `npm run test:packaged-backend`; update route aliases returned valid metadata locally |
+| Local Admin SDK Firestore read | BLOCKED | gRPC 16 UNAUTHENTICATED; no database counts verified |
+| Demo seed and production rules deployment | BLOCKED | No writes made; Admin credentials need repair and production publishing needs your approval |
+| APK rebuild | NOT BUILT | Explicitly held until the backend and listing acceptance checks pass |
+| Physical Android end-to-end | NOT TESTED | No device test performed |
 
-## Known limits
+## Deployment boundary
 
-The debug build proves that the Android bundle compiles and packages; it does not prove network connectivity from a physical device or production backend compatibility. The production seed must not be considered complete until the existing Vercel host resolves, the routes/rules are deployed, and the health/catalog/order checks pass. The release signing material was not inspected or used. No demo partner account was created or promoted to a real KYC status.
+The feature branch already contains the update endpoint and commerce backend source, but production runs a different commit on `main`. Git-based Vercel deployments are disabled in the repository configuration. A production deployment therefore needs an authorized deployment path for the existing linked Vercel project and your approval before replacing the public release.
 
-## Install the debug APK
-
-Copy `MYJPG-updated-debug.apk` to the Android phone and open it, allowing installation from that file source if Android asks. It is a debug-signed APK. Android will only accept it as an upgrade over an install signed with the same debug key; otherwise uninstall the prior debug build first. Keep the existing production-signed app installed separately if its signing key differs.
-
-After install, the regular app should open without Developer Access or a preview URL. Commerce listings will require production backend/rules deployment and the authorized seed described above. Physical-device checkout and order verification remain untested.
+The APK was not rebuilt in this follow-up. The existing APK file has local modifications and was left untouched.

@@ -5,6 +5,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { Jimp } from 'jimp';
 import firebaseConfig from '../firebase-applet-config.json';
 import { adminServices } from './firebaseAdmin';
+import type { CommerceStore } from '../src/types/commerce';
 import { enforceRateLimit, LimitError } from './authUtils';
 import { requireFirebaseUser } from './phoneAuth';
 import { canUseTestMode as isPlatformAdmin } from './publicSandbox';
@@ -14,6 +15,7 @@ import {
   type BusinessApplication, type BusinessType, type Pricing, type PublicBusiness,
 } from '../src/types/marketplace';
 import { businessSearchIndex, eligibleBusiness, PERPETUAL, projectBusiness, searchWords } from './marketplacePolicy';
+import { projectDemoStore } from './marketplaceDemo';
 
 const router = express.Router();
 const applications = 'merchantApplications';
@@ -99,6 +101,24 @@ function livePricing(pricing: Pricing): Pricing {
   return pricing.mode === 'manual' && process.env.MARKETPLACE_MANUAL_PAYMENTS !== 'enabled' ? UNCONFIGURED_PRICING : pricing;
 }
 
+async function publishedDemoBusinesses(db: Firestore, type: BusinessType) {
+  const root = db.collection('commerceDemos').doc('catalog');
+  const settings = await root.collection('settings').doc('marketplace').get();
+  if (settings.get('demoListingsEnabled') !== true) return [];
+  const stores = await root.collection('stores')
+    .where('module', '==', type)
+    .where('isDemo', '==', true)
+    .where('publicListing', '==', true)
+    .where('publicationStatus', '==', 'published')
+    .where('isApproved', '==', true)
+    .limit(100)
+    .get();
+  return stores.docs.flatMap(doc => {
+    const listing = projectDemoStore({ ...doc.data(), id: doc.id } as CommerceStore);
+    return listing ? [listing] : [];
+  });
+}
+
 export async function queryPublicBusinesses(db: Firestore, type: BusinessType, options: { query?: string; category?: string; cursor?: string; limit?: number; facets?: boolean } = {}) {
   const now = Date.now();
   const active = db.collection(listings).where('type', '==', type).where('validUntil', '>', now);
@@ -114,8 +134,9 @@ export async function queryPublicBusinesses(db: Firestore, type: BusinessType, o
     page = page.startAfter(Number(expiry), id);
   }
   const pageSize = options.limit || 24;
-  const [records, count, facets, signal] = options.facets
-    ? await db.runTransaction(async tx => {
+  const demoListingsPromise = publishedDemoBusinesses(db, type);
+  const listingDataPromise = options.facets
+    ? db.runTransaction(async tx => {
       const listingPage = await tx.get(page.limit(pageSize + 1));
       const total = await tx.get(active.count());
       const history = await tx.get(db.collection(signals).doc(type));
@@ -124,17 +145,36 @@ export async function queryPublicBusinesses(db: Firestore, type: BusinessType, o
       })));
       return [listingPage, total, categoryCounts, history] as const;
     }, { readOnly: true })
-    : [await page.limit(pageSize + 1).get(), null, [], null] as const;
-  const rows = records.docs.slice(0, pageSize);
-  const results = rows.flatMap(doc => {
-    const { validUntil, search, ...listing } = doc.data();
-    return validUntil > Date.now() && terms.every(word => search.includes(word)) ? [listing as PublicBusiness] : [];
+    : page.limit(pageSize + 1).get().then(records => [records, null, [], null] as const);
+  const [demoListings, [records, count, facets, signal]] = await Promise.all([demoListingsPromise, listingDataPromise]);
+  const candidates: Array<{ id: string; validUntil: number; listing: PublicBusiness }> = records.docs.flatMap(doc => {
+    const data = doc.data();
+    if (typeof data.validUntil !== 'number' || data.validUntil <= Date.now()) return [];
+    const search = Array.isArray(data.search) ? data.search : [];
+    const { validUntil, search: _search, ...listing } = data;
+    return terms.every(word => search.includes(word)) ? [{ id: doc.id, validUntil, listing: listing as PublicBusiness }] : [];
   });
-  const last = rows.at(-1);
-  return { listings: results, count: count?.data().count ?? results.length,
-    launched: signal?.get('launched') === true || (count?.data().count ?? results.length) > 0,
-    next: last && records.size > pageSize ? `${last.get('validUntil')}:${last.id}` : null,
-    categories: facets.filter(entry => entry.count > 0).map(entry => entry.category) };
+  const cursor = options.cursor ? (() => {
+    const [expiry, id] = options.cursor!.split(':');
+    return { expiry: Number(expiry), id };
+  })() : null;
+  for (const demo of demoListings) {
+    const { search, validUntil, ...listing } = demo;
+    if ((options.category && listing.category !== options.category) || !terms.every(word => search.includes(word))) continue;
+    if (cursor && (validUntil < cursor.expiry || (validUntil === cursor.expiry && demo.id <= cursor.id))) continue;
+    candidates.push({ id: demo.id, validUntil, listing });
+  }
+  candidates.sort((a, b) => a.validUntil - b.validUntil || a.id.localeCompare(b.id));
+  const results = candidates.slice(0, pageSize).map(item => item.listing);
+  const totalCount = count ? count.data().count + demoListings.length : results.length;
+  const demoFacetCounts = new Map<string, number>();
+  for (const listing of demoListings) demoFacetCounts.set(listing.category, (demoFacetCounts.get(listing.category) ?? 0) + 1);
+  return { listings: results, count: totalCount,
+    launched: signal?.get('launched') === true || totalCount > 0,
+    next: candidates.length > pageSize && results.length
+      ? `${candidates[pageSize - 1].validUntil}:${candidates[pageSize - 1].id}` : null,
+    categories: options.facets ? BUSINESS_CATEGORIES[type].filter(category =>
+      facets.find(entry => entry.category === category)?.count || demoFacetCounts.get(category)) : [] };
 }
 
 router.get('/listings', route(async (req, res) => {

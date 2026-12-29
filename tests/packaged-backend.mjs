@@ -27,6 +27,17 @@ try {
     assert.equal(response.status, 401);
     assert.match(response.headers.get('content-type'), /json/);
   }
+  for (const route of ['app/version', 'updates/latest']) {
+    const response = await fetch(`${base}/api/index?__myjpg_path=${encodeURIComponent(route)}`);
+    assert.equal(response.status, 200, `${route} should be available in the packaged backend`);
+    assert.match(response.headers.get('content-type'), /json/);
+    const manifest = await response.json();
+    assert.equal(manifest.status, 'published');
+    assert.equal(manifest.webVersion, '1.1.13');
+    assert.equal(manifest.releaseSequence, 113);
+    assert.equal(manifest.apiVersion, '1');
+    assert.equal(manifest.approvedOrigin, 'https://jalpaiguri-9xup.vercel.app');
+  }
   const missing = await fetch(`${base}/api/index?__myjpg_path=earn%2Funrecognized-route`);
   assert.equal(missing.status, 404);
   assert.equal((await missing.json()).code, 'API_ROUTE_NOT_FOUND');

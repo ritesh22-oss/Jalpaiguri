@@ -32,10 +32,10 @@ test('all demo products have unique stable ids and map to a real shelf in their 
 
 test('each demo store meets the requested catalog size and has its own environment', () => {
   const counts = new Map(DEMO_STORES.map(store => [store.id, DEMO_PRODUCTS.filter(product => product.storeId === store.id).length]));
-  assert.equal(counts.get('demo_grocery_kadamtala'), 30);
-  assert.equal(counts.get('demo_stationery_kadamtala'), 19);
-  assert.equal(counts.get('demo_bakery_kadamtala'), 15);
-  assert.equal(counts.get('demo_cafe_kadamtala'), 15);
+  assert.equal(counts.get('demo_grocery_kadamtala'), 35);
+  assert.equal(counts.get('demo_stationery_kadamtala'), 25);
+  assert.equal(counts.get('demo_bakery_kadamtala'), 20);
+  assert.equal(counts.get('demo_cafe_kadamtala'), 25);
   assert.equal(DEMO_STORES.find(store => store.id === 'demo_stationery_kadamtala')?.environmentType, 'stationery');
   assert.equal(DEMO_STORES.find(store => store.id === 'demo_bakery_kadamtala')?.environmentType, 'bakery');
   assert.equal(DEMO_STORES.find(store => store.id === 'demo_cafe_kadamtala')?.environmentType, 'restaurant');
