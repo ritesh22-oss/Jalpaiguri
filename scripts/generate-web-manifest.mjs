@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const distDir = path.resolve('dist');
 if (!fs.existsSync(distDir)) {
@@ -39,8 +40,15 @@ const seqMatch = /WEB_RELEASE_SEQUENCE\s*=\s*(\d+)/.exec(appVerSrc);
 const minNativeMatch = /MINIMUM_NATIVE_VERSION_CODE\s*=\s*(\d+)/.exec(appVerSrc);
 const releaseSequence = Number(seqMatch?.[1] || 113);
 const minimumNativeVersionCode = Number(minNativeMatch?.[1] || 119);
-const gitCommit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12) || null;
-const buildId = gitCommit || `build-${releaseSequence}-${Date.now().toString(36)}`;
+let gitCommit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12) || null;
+let dirty = false;
+if (!gitCommit) {
+  try {
+    gitCommit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim();
+    dirty = Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim());
+  } catch { /* Source archives need not contain Git metadata. */ }
+}
+const buildId = gitCommit ? `${gitCommit}${dirty ? '-dirty' : ''}` : 'unavailable';
 
 const manifest = {
   releaseId: `myjpg-web-${releaseSequence}-${buildId.slice(0, 8)}`,
@@ -48,6 +56,7 @@ const manifest = {
   releaseSequence,
   buildId,
   gitCommit,
+  dirty,
   generatedAt: new Date().toISOString(),
   minimumNativeVersionCode,
   totalFiles: files.length,

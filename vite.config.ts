@@ -1,9 +1,18 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
 import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
+  let commit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12);
+  let dirty = false;
+  if (!commit) {
+    try {
+      commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim();
+      dirty = Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim());
+    } catch { /* Git metadata may be absent from source archives. */ }
+  }
   const env = loadEnv(mode, process.cwd(), '');
   const rawMapsKey =
     env.VITE_GOOGLE_MAPS_API_KEY ||
@@ -32,7 +41,7 @@ export default defineConfig(({mode}) => {
     define: {
       'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
       'import.meta.env.VITE_GOOGLE_MAPS_MAP_ID': JSON.stringify(mapId),
-      __MYJPG_BUILD_ID__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 12) || `local-${Date.now().toString(36)}`),
+      __MYJPG_BUILD_ID__: JSON.stringify(commit ? `${commit}${dirty ? '-dirty' : ''}` : 'unavailable'),
     },
     resolve: {
       alias: {

@@ -116,6 +116,8 @@ function livePricing(pricing: Pricing): Pricing {
 }
 
 async function publishedDemoBusinesses(db: Firestore, type: BusinessType) {
+  // Fixtures may be exercised locally or in tests, but never enter the public production directory.
+  if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') return [];
   const root = db.collection('commerceDemos').doc('catalog');
   const settings = await root.collection('settings').doc('marketplace').get();
   if (settings.get('demoListingsEnabled') !== true) return [];

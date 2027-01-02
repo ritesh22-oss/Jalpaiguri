@@ -7,6 +7,7 @@ import { LocationProvider } from '../src/context/LocationContext';
 import { AuthProvider } from '../src/context/AuthContext';
 import { LanguageProvider, useLanguage } from '../src/context/LanguageContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
+import { CartProvider } from '../src/context/CartContext';
 import { BusinessDetail, MarketplaceView } from '../src/components/marketplace/MarketplaceView';
 import { HomeServiceGrid } from '../src/components/home/HomeServiceGrid';
 import '../src/index.css';
@@ -35,5 +36,5 @@ function TestApp() {
 }
 
 createRoot(document.getElementById('root')!).render(<ThemeProvider><LanguageProvider><AuthProvider>
-  <LocationProvider><NavigationProvider><TestApp/></NavigationProvider></LocationProvider>
+  <LocationProvider><NavigationProvider><CartProvider><TestApp/></CartProvider></NavigationProvider></LocationProvider>
 </AuthProvider></LanguageProvider></ThemeProvider>);

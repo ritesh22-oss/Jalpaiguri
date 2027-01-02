@@ -35,7 +35,7 @@ export const StoreExperienceView: React.FC = () => {
   const { products, nextCursor, loadingMore, loadMore } = inventory;
   const loading = !commerce.ready || (commerce.active && !commerce.catalogReady && !commerce.catalogError) || Boolean(store && !inventory.ready && !inventory.error);
   const error = commerce.catalogError || inventory.error;
-  const [viewMode, setViewMode] = useState<'3d' | 'list'>('3d');
+  const [viewMode, setViewMode] = useState<'3d' | 'list'>('list');
   const [activeShelfIndex, setActiveShelfIndex] = useState(0);
   const [shelfPage, setShelfPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);

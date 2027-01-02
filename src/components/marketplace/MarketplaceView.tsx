@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, MapPin, Navigation, Search, Share2, Store, WifiOff } from 'lucide-react';
+import { ArrowLeft, Bookmark, MapPin, Navigation, Search, Share2, ShoppingBag, WifiOff } from 'lucide-react';
 import { useNav } from '../../context/NavigationContext';
 import { useLocation } from '../../context/LocationContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -9,6 +9,8 @@ import { calculateHaversineDistance, JALPAIGURI_CITY_BOUNDARY } from '../../util
 import { marketWrite, publicMarket, publicMedia, isCurrentBusiness, MarketplaceReadError, watchPublicMarketplace } from '../../services/marketplace';
 import type { BusinessType, PublicBusiness, PublicBusinessPage } from '../../types/marketplace';
 import { BusinessArtwork } from './BusinessArtwork';
+import { MarketplaceComingSoon } from './MarketplaceComingSoon';
+import { useTrustedShops } from '../../hooks/useTrustedShops';
 import { commerceFetch, useCommerce, useDemoProducts } from '../../context/CommerceContext';
 import { useCart } from '../../context/CartContext';
 import { formatPaise } from '../../utils/commercePricing';
@@ -21,20 +23,6 @@ export const field = `${control} w-full font-normal`;
 export const frame = 'mx-auto w-full max-w-5xl space-y-4 px-3 py-4 sm:px-6';
 const LocalMap = lazy(() => import('../map/MapLibreLocalMap').then(module => ({ default: module.MapLibreLocalMap })));
 const titles = { shop: 'Nearby Shops', food: 'Food & Cafés' };
-const savedKey = 'myjpg_marketplace_saved_ids_v2';
-
-function readSaved(): string[] {
-  try {
-    const ids = JSON.parse(localStorage.getItem(savedKey) || '[]');
-    return Array.isArray(ids) ? ids.filter(id => typeof id === 'string').slice(0, 100) : [];
-  } catch { return []; }
-}
-function setSaved(id: string) {
-  const current = readSaved();
-  const next = current.includes(id) ? current.filter(value => id !== value) : [id, ...current].slice(0, 100);
-  try { localStorage.setItem(savedKey, JSON.stringify(next)); } catch { /* Storage disabled. */ }
-  return next;
-}
 export function MarketHeader({ children }: { children: React.ReactNode }) {
   const { goBack } = useNav();
   return <div className="flex items-start gap-3">
@@ -100,6 +88,18 @@ export function BusinessCard({ business, detailed = false, saved, toggle }: {
   const openDetail = () => business.isDemo
     ? navigate('virtual-store', { storeId: business.id })
     : navigate(business.type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id: business.id });
+  if (!detailed) return <article className={`${panel} flex min-w-0 items-center gap-3 p-3`}>
+    <button type="button" onClick={openDetail} aria-label={name} className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+      {photo && !photoFailed ? <img loading="lazy" className="h-full w-full object-cover" src={publicMedia(business.id, photo)} alt="" onError={() => setPhotoFailed(true)}/> : <BusinessArtwork category={business.category} food={business.type === 'food'}/>}
+    </button>
+    <button type="button" onClick={openDetail} className="min-w-0 flex-1 text-left">
+      <span className="block break-words text-sm font-bold">{name}</span>
+      <span className="mt-1 block text-xs text-slate-600 dark:text-slate-300">{business.category} · {business.locality}</span>
+      {distance !== null && Number.isFinite(distance) && <span className="mt-1 block text-xs text-slate-500">{distance.toFixed(1)} km</span>}
+      <span className="mt-1 block text-xs font-semibold text-sky-700 dark:text-sky-300">{isBengali ? 'দেখুন' : business.type === 'food' ? 'View restaurant' : 'View shop'}</span>
+    </button>
+    <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved shops' : 'Save shop'} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sky-700 dark:text-sky-300" onClick={toggle}><Bookmark size={19} fill={saved ? 'currentColor' : 'none'}/></button>
+  </article>;
   return <article className={`${panel} flex h-full min-w-0 flex-col overflow-hidden`}>
     <div className={`relative overflow-hidden bg-slate-100 dark:bg-slate-800 ${detailed ? 'h-52 sm:h-72' : 'h-32 sm:h-36'}`}>
       {photo && !photoFailed ? <img className="h-full w-full object-cover" src={publicMedia(business.id, photo)} alt={name} onError={() => setPhotoFailed(true)}/> :
@@ -222,14 +222,19 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
   const [purchaseHistory, setPurchaseHistory] = useState<Record<string, number>>({});
   const [query, setQuery] = useState(String(params?.query || ''));
   const [category, setCategory] = useState('');
-  const [mode, setMode] = useState<'list' | 'map' | 'saved'>('list');
-  const [saved, updateSaved] = useState(readSaved);
+  const [mode, setMode] = useState<'list' | 'map' | 'saved'>(params?.mode === 'saved' ? 'saved' : 'list');
+  const { itemCount } = useCart();
+  const { ids: saved, toggle: toggleSaved, error: savedError } = useTrustedShops();
   const [pages, setPages] = useState(1);
   const [result, setResult] = useState<PublicBusinessPage | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (params?.mode === 'saved') setMode('saved');
+    else if (params?.mode === 'list') setMode('list');
+  }, [params?.mode]);
   const detail = (id: string) => current?.listings.some(listing => listing.id === id && listing.isDemo)
     ? navigate('virtual-store', { storeId: id })
     : navigate(type === 'shop' ? 'shop-detail' : 'restaurant-detail', { id });
@@ -325,7 +330,7 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
   const isLocal = (place: { locality: string }) => Number(place.locality.toLowerCase() === locality.toLowerCase());
   const listings = (current?.listings || []).filter(isCurrentBusiness).sort((a, b) => isLocal(b) - isLocal(a) ||
     Number(isOpenAt(b.hours, day, previousDay, time)) - Number(isOpenAt(a.hours, day, previousDay, time)));
-  const stores = commerce.stores.filter(store => store.module === type).sort((a, b) =>
+  const stores = (import.meta.env.DEV ? commerce.stores : []).filter(store => store.module === type).sort((a, b) =>
     Number(b.isOpen) - Number(a.isOpen) || isLocal(b) - isLocal(a) || (purchaseHistory[b.id] ?? 0) - (purchaseHistory[a.id] ?? 0));
   const storeIds = new Set(stores.map(store => store.id));
   const uniqueListings = listings.filter(entry => !entry.isDemo || !storeIds.has(entry.id));
@@ -336,57 +341,69 @@ export function MarketplaceView({ type }: { type: BusinessType }) {
   const demoListingCount = uniqueListings.filter(entry => entry.isDemo).length + visibleStores.length;
   const registeredListingCount = uniqueListings.filter(entry => !entry.isDemo).length;
   const visibleBusinessCount = demoListingCount + registeredListingCount;
-  const active = visibleBusinessCount > 0;
-  const confirmedEmpty = !loading && !error && Boolean(current) && !visibleBusinessCount &&
-    commerce.ready && (!commerce.active || commerce.catalogReady);
+  const active = visibleBusinessCount > 0 || Boolean(current?.count);
+  const confirmedEmpty = !loading && !error && Boolean(current) && current!.count === 0 && !visibleBusinessCount;
+  const catalogueError = import.meta.env.DEV ? commerce.catalogError : '';
 
   return <main className={`${frame} marketplace-screen flex min-h-full flex-col`} data-hidden={hidden}>
     <MarketHeader>
-      <h1 className="pt-1.5 text-2xl font-black">{titles[type]}</h1>
+      <div className="flex items-center gap-1"><h1 className="min-w-0 flex-1 text-lg font-bold">{titles[type]}</h1>
+        {active && <><button type="button" className="grid h-11 w-11 place-items-center" onClick={() => setMode('saved')} aria-label="My trusted shops"><Bookmark size={19}/></button>
+        <button type="button" className="relative grid h-11 w-11 place-items-center" onClick={() => navigate('commerce-cart')} aria-label={`Basket, ${itemCount} items`}><ShoppingBag size={19}/>{itemCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-emerald-700 px-1.5 text-xs text-white">{itemCount}</span>}</button></>}
+      </div>
       {active && <>
-        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{type === 'shop' ? 'আপনার এলাকার দোকান' : 'আপনার এলাকার ক্যাফে ও খাবার'}</p>
-        <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={16}/>{locality}</button>
-        <p role="status" className="text-sm">{isBengali
-          ? `${visibleBusinessCount} টি ব্যবসা (${registeredListingCount} নিবন্ধিত, ${demoListingCount} ডেমো)`
-          : `${visibleBusinessCount} businesses · ${registeredListingCount} registered · ${demoListingCount} demo`}</p>
+        <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-xs text-sky-700 dark:text-sky-300" onClick={() => setIsLocationSelectorOpen(true)}><MapPin size={15}/>{locality} · {isBengali ? 'ঠিকানা বদলান' : 'Change address'}</button>
       </>}
     </MarketHeader>
-    {!active && !confirmedEmpty && !error && !commerce.catalogError &&
+    {!active && !confirmedEmpty && !error && !catalogueError &&
       <p role="status" className="p-4 text-sm">Checking registered listings · নিবন্ধিত তালিকা খোঁজা হচ্ছে</p>}
-    {(error || commerce.catalogError) && <div role="alert" className={visibleBusinessCount
+    {(error || catalogueError) && <div role="alert" className={visibleBusinessCount
       ? 'flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200'
       : `${panel} marketplace-enter space-y-3 p-5`}>
       <WifiOff className="shrink-0 text-sky-600" size={visibleBusinessCount ? 16 : 24}/>
-      <p className="min-w-0 flex-1">{error || commerce.catalogError}</p>
+      <p className="min-w-0 flex-1">{error || catalogueError}</p>
       <button type="button" className={visibleBusinessCount ? 'min-h-9 rounded-lg px-2 font-semibold underline' : control} onClick={() => { setRetry(n => n + 1); commerce.retryCatalog(); }}>Retry · আবার চেষ্টা করুন</button>
     </div>}
-    {commerce.catalogNotice && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{commerce.catalogNotice}</p>}
-    {confirmedEmpty && <section className={`${panel} marketplace-enter space-y-2 p-6 text-center`} aria-label="Marketplace empty">
-      <Store className="mx-auto text-sky-600" size={30}/>
-      <h2 className="text-lg font-bold">{isBengali ? 'এখন কোনো তালিকা নেই' : 'No listings available right now'}</h2>
-      <p className="text-sm">{isBengali ? 'নিবন্ধিত ব্যবসা প্রকাশিত হলে এখানে দেখা যাবে।' : 'Registered businesses will appear here as they’re published.'}</p>
-    </section>}
+    {import.meta.env.DEV && commerce.catalogNotice && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{commerce.catalogNotice}</p>}
+    {confirmedEmpty && <MarketplaceComingSoon type={type}/>}
+    {savedError && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{savedError}</p>}
     {active && <div className="marketplace-enter space-y-4" aria-label="Active marketplace">
       {offline && current?.count ? <p role="status" className="text-sm">Showing last known business listings.</p> : null}
-      <div className="flex flex-wrap gap-2">
-        {(['list', 'map', 'saved'] as const).map(item => <button className={mode === item ? primary : control} type="button" key={item} aria-pressed={mode === item} onClick={() => { setMode(item); setPages(1); }}>{isBengali ? { list: 'তালিকা', map: 'ম্যাপ', saved: 'সেভ করা' }[item] : { list: 'List', map: 'Map', saved: 'Saved' }[item]}</button>)}
+      <div className="flex gap-1 border-b border-slate-200 dark:border-white/10">
+        {(['list', 'saved', 'map'] as const).map(item => <button className={`min-h-11 px-3 text-xs font-bold ${mode === item ? 'border-b-2 border-sky-600 text-sky-700 dark:text-sky-300' : 'text-slate-500'}`} type="button" key={item} aria-pressed={mode === item} onClick={() => { setMode(item); setPages(1); }}>{isBengali ? { list: 'সব', map: 'ম্যাপ', saved: 'সেভ করা' }[item] : { list: type === 'food' ? 'Discover food' : 'Market', map: 'Map', saved: 'My Shops' }[item]}</button>)}
       </div>
       {mode !== 'saved' && <>
-        <label className="relative block"><Search size={17} className="absolute left-3 top-3.5 text-slate-500"/><input className={`${field} pl-10`} aria-label="Search registered businesses · নিবন্ধিত ব্যবসা খুঁজুন" placeholder={isBengali ? 'নাম, পাড়া, পণ্য বা খাবার খুঁজুন' : 'Search name, locality, products or cuisine'} type="search" maxLength={120}
+        <label className="relative block"><Search size={17} className="absolute left-3 top-3.5 text-slate-500"/><input id="marketplace-search" className={`${field} pl-10`} aria-label="Search registered businesses · নিবন্ধিত ব্যবসা খুঁজুন" placeholder={isBengali ? 'নাম, পাড়া, পণ্য বা খাবার খুঁজুন' : 'Search name, locality, products or cuisine'} type="search" maxLength={120}
           value={query} onChange={e => { setQuery(e.target.value); setPages(1); }}/></label>
         <div id="marketplace-categories" className="flex gap-2 overflow-x-auto pb-1 scroll-mt-3" aria-label="Categories">
           {['', ...new Set([...(current?.categories ?? []), ...stores.map(store => store.category), ...(category ? [category] : [])])].map(value => <button type="button" key={value} className={`shrink-0 ${category === value ? primary : control}`} aria-pressed={category === value} onClick={() => { setCategory(value); setPages(1); }}>{value || (isBengali ? 'সব' : 'All')}</button>)}
         </div>
+        {mode === 'list' && !query && !category && (current?.categories.length || 0) > 0 && <>
+          <section className={`rounded-2xl px-4 py-4 ${type === 'food' ? 'bg-orange-100 text-orange-950 dark:bg-orange-950/50 dark:text-orange-100' : 'bg-teal-100 text-teal-950 dark:bg-teal-950/50 dark:text-teal-100'}`}>
+            <p className="text-xs font-bold uppercase tracking-wide">{type === 'food' ? 'Food & Cafés' : 'Shop local'}</p>
+            <h2 className="mt-1 text-lg font-bold">{type === 'food' ? 'Good food. Local favourites.' : 'Your city. Your local shops.'}</h2>
+            <p className="mt-1 text-sm">{type === 'food' ? 'Explore local restaurants, cafés and bakeries.' : 'Discover businesses in and around Jalpaiguri.'}</p>
+          </section>
+          <section aria-label={type === 'food' ? 'Food categories' : 'Shop categories'}>
+            <h2 className="mb-2 text-lg font-bold">{type === 'food' ? 'Explore food & cafés' : 'Explore categories'}</h2>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {current?.categories.map(value => <button type="button" key={value} onClick={() => { setCategory(value); setPages(1); }} className="min-w-0 text-left">
+                <span className="relative block aspect-square overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800"><BusinessArtwork category={value} food={type === 'food'}/></span>
+                <span className="mt-1 block min-h-10 break-words text-xs font-semibold">{value}</span>
+              </button>)}
+            </div>
+          </section>
+        </>}
       </>}
       {visibleStores.length > 0 && <section aria-label="Demo catalogue stores" className="grid grid-cols-1 gap-2.5">
         {visibleStores.map(store => <DemoMarketplaceCard key={store.id} store={store} food={type === 'food'} onOpen={() => navigate('virtual-store', { storeId: store.id })}/>)}
       </section>}
       {mode === 'map' && <BusinessMap places={uniqueListings} onSelect={detail}/>}
-      {uniqueListings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {uniqueListings.map(business => <BusinessCard key={business.id} business={business} saved={saved.includes(business.id)} toggle={() => updateSaved(setSaved(business.id))}/>)}
+      {uniqueListings.length > 0 && <section aria-label="Registered businesses" aria-busy={loading} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {uniqueListings.map(business => <BusinessCard key={business.id} business={business} saved={saved.includes(business.id)} toggle={() => toggleSaved(business.id)}/>)}
       </section>}
       {!loading && !uniqueListings.length && !visibleStores.length && !current?.next && <p role="status" className={`${panel} p-5 text-sm`}>
-        {mode === 'saved' ? 'No saved listings · সেভ করা তালিকা নেই' : 'No matching businesses · মিলে যায় এমন ব্যবসা নেই'}
+        {mode === 'saved' ? 'No saved shops yet · সেভ করা দোকান নেই' : 'No matching businesses · মিলে যায় এমন ব্যবসা নেই'}
       </p>}
       {current?.next && <button type="button" className={control} disabled={loading} onClick={() => setPages(n => n + 1)}>Load more · আরও দেখুন</button>}
     </div>}
@@ -398,7 +415,7 @@ export function BusinessDetail({ type }: { type: BusinessType }) {
   const id = String(params?.id || params?.shopId || params?.restaurantId || '');
   const [business, setBusiness] = useState<PublicBusiness | null>(null);
   const [error, setError] = useState('');
-  const [saved, updateSaved] = useState(readSaved);
+  const { ids: saved, toggle: toggleSaved, error: savedError } = useTrustedShops();
   useEffect(() => {
     let controller = new AbortController();
     setBusiness(null); setError('');
@@ -420,7 +437,8 @@ export function BusinessDetail({ type }: { type: BusinessType }) {
   return <main className={`${frame} max-w-2xl`}>
     <MarketHeader><h1 className="pt-2 text-xl font-black">{titles[type]}</h1></MarketHeader>
     {business && business.id === id && isCurrentBusiness(business) ? <>
-      <BusinessCard key={id} business={business} detailed saved={saved.includes(id)} toggle={() => updateSaved(setSaved(id))}/>
+      <BusinessCard key={id} business={business} detailed saved={saved.includes(id)} toggle={() => toggleSaved(id)}/>
+      {savedError && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{savedError}</p>}
       {business.photos.length > 1 && <div className="grid grid-cols-2 gap-2">{business.photos.slice(1).map(photo => <img className="aspect-video w-full rounded-xl object-cover" key={photo} src={publicMedia(id, photo)} alt={business.name}/>)}</div>}
       <PrivateLead type={type} id={id}/>
     </> : <div className={`${panel} space-y-3 p-4`}>

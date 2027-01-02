@@ -641,10 +641,26 @@ export function searchUniversalIndex(
   const q = normalizeQuery(query);
   if (!q) return { flat: [], grouped: [] };
 
+  // These words describe a shopping request, not an available product. The
+  // shortcut opens the marketplace with the original query; it makes no stock claim.
+  const shoppingIntent = /(?:^|\s)(?:rice|chal|chaal|basmati|gobindobhog|govindobhog|miniket|mustard oil|sorisher tel|sorsher tel|notebook|khata|atta|dal)(?:$|\s)/u.test(q) ||
+    /চাল|গোবিন্দভোগ|সরিষার তেল|খাতা/u.test(q);
+
   const scored: ScoredSearchResult[] = [];
   for (const item of items) {
+    if (shoppingIntent && !['product', 'shop', 'restaurant', 'cafe'].includes(item.entityType)) continue;
     const res = scoreSearchItem(item, q);
     if (res) scored.push(res);
+  }
+  if (shoppingIntent) {
+    const item: UniversalSearchItem = {
+      id: 'marketplace-query', title: `Search marketplace for “${query.trim()}”`,
+      titleBn: `বাজারে খুঁজুন “${query.trim()}”`, subtitle: 'Search local shops',
+      entityType: 'product', group: 'businesses', icon: 'shopping-bag',
+      route: { view: 'shop-marketplace', params: { query: query.trim() } },
+      keywords: [], source: 'registry',
+    };
+    scored.push({ item, score: 200, matchType: 'exact', highlightRanges: [] });
   }
 
   scored.sort((a, b) => {
